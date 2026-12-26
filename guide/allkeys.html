@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All keys – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html" aria-current="page">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="allkeys">
+    <h2>All keys</h2>
+    <div class="scroll">
+    <table>
+      <tr><th>Everywhere</th><th></th></tr>
+      <tr><td><kbd>Ctrl+1</kbd> <kbd>Ctrl+2</kbd> <kbd>Ctrl+3</kbd></td><td>Timeline, Write, Novel</td></tr>
+      <tr><td><kbd>Ctrl+S</kbd></td><td>Save now</td></tr>
+      <tr><td><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Shift+Z</kbd></td><td>Undo, redo</td></tr>
+      <tr><td><kbd>Ctrl+Shift+C</kbd></td><td>Back to the calendar shown before</td></tr>
+      <tr class="mac" hidden><td><kbd>⌘,</kbd></td><td>Settings</td></tr>
+      <tr><th>On the timeline</th><th></th></tr>
+      <tr><td><kbd>N</kbd> <kbd>B</kbd> <kbd>P</kbd></td><td>New card: next, branch, parallel</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>Write in the selected card</td></tr>
+      <tr><td><kbd>H</kbd></td><td>Hide the selected card</td></tr>
+      <tr><td><kbd>Delete</kbd></td><td>Delete the selected card or connection</td></tr>
+      <tr><td><kbd>Ctrl+C</kbd> <kbd>Ctrl+X</kbd> <kbd>Ctrl+V</kbd> <kbd>Ctrl+D</kbd></td><td>Copy, cut, paste, duplicate cards</td></tr>
+      <tr><td><kbd>Ctrl+A</kbd> <kbd>Esc</kbd></td><td>Select all cards, select nothing</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Go to the start of the story, and show as much as fits</td></tr>
+      <tr><td>Scroll, <kbd>Ctrl+scroll</kbd>, <kbd>Shift+scroll</kbd></td><td>Zoom time, zoom the view, move sideways</td></tr>
+      <tr><th>In a list of entries</th><th></th></tr>
+      <tr><td><kbd>Ctrl+click</kbd></td><td>Select one more</td></tr>
+      <tr><td><kbd>Shift+click</kbd></td><td>Select everything in between</td></tr>
+      <tr><th>In a text</th><th></th></tr>
+      <tr><td><kbd>Ctrl+B</kbd> <kbd>Ctrl+I</kbd> <kbd>Ctrl+U</kbd></td><td>Bold, italic, underlined</td></tr>
+      <tr><td><kbd>Ctrl+Shift+S</kbd> <kbd>Ctrl+Shift+H</kbd></td><td>Struck through, yellow highlight</td></tr>
+      <tr><td><kbd>Ctrl+click</kbd> on a link</td><td>Open the entry or the web page</td></tr>
+      <tr><td><kbd>Ctrl+Shift+F</kbd> <kbd>Esc</kbd></td><td>Focus mode on, off</td></tr>
+      <tr><td><kbd>Ctrl+Shift+Enter</kbd></td><td>New scene, in a novel</td></tr>
+    </table>
+    </div>
+    <p class="what mac" hidden>The Mac keys come from Polychronicon’s own list of keys. This guide was checked on Windows only.</p>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="settings.html" rel="prev"><small>← Previous</small>Settings</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

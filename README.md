@@ -6,6 +6,8 @@ timeline that can branch, and you write in the same app.
 **Status: in development.** There is no release yet, and nothing to download. This repository holds only the
 project's [web page](https://polychronicon.github.io/polychronicon/), not the app or its source code.
 
+The [user guide](https://polychronicon.github.io/polychronicon/guide/) explains how the app works, chapter by chapter.
+
 > [!IMPORTANT]
 > **This project is developed entirely by AI.** See [How it is made](#how-it-is-made).
 

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saving and undo – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html" aria-current="page">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="saving">
+    <h2>Saving and undo</h2>
+    <p class="what">Polychronicon saves after every change. The badge at the top right then says <b>Saved</b>.</p>
+    <ul>
+      <li><kbd>Ctrl+S</kbd> saves right now. So does a click on the badge.</li>
+      <li>Under <b>Settings → Autosave</b> you can save every 5, 10, 15 or 30 minutes instead, or turn it off. When it is off and you changed something, Polychronicon asks before it closes: <b>Save</b>, <b>Don’t Save</b> or <b>Cancel</b>.</li>
+      <li>Is saving not done after 8 seconds when you close Polychronicon? Then it asks what to do. See <a href="help.html#stillsaving">Polychronicon is still saving the project</a>.</li>
+      <li>Next time, the window has the same size and place, and your project opens with the same tabs and panels.</li>
+    </ul>
+    <h3>Undo</h3>
+    <table>
+      <tr><td>On the timeline</td><td><kbd>Ctrl+Z</kbd> takes back changes to cards, dates, connections, tags and calendars. <kbd>Ctrl+Shift+Z</kbd> does them again.</td></tr>
+      <tr><td>In a text</td><td><kbd>Ctrl+Z</kbd> takes back typing and formatting only.</td></tr>
+      <tr><td>In a novel</td><td><kbd>Ctrl+Z</kbd> takes back everything you did there. See <a href="novel.html#novelundo">Undo in a novel</a>.</td></tr>
+    </table>
+    <p>Did you delete an entry in the writing view? Press <kbd>Ctrl+1</kbd> to go to the timeline, then <kbd>Ctrl+Z</kbd>.</p>
+    <h3 id="trash">What .trash is for</h3>
+    <p>Polychronicon never throws an entry away. When you delete an entry, its file moves to the folder <code>.trash</code> in your project. When you empty a text, rename an entry or delete a novel, the old file is kept there too. The date and time are in front of the file name.</p>
+    <p>To bring back an entry when undo no longer can:</p>
+    <ol class="steps">
+      <li>Click <b>Project ▾ → Show project folder</b>, then close the project.</li>
+      <li>Open <code>.trash</code> and move the file to the folder <code>entries</code>. If the entry is still there with another text, Polychronicon will ask <a href="#versions">which version you want</a>.<span class="mac" hidden> If you do not see <code>.trash</code> in Finder, press <kbd>⇧⌘.</kbd></span></li>
+      <li>Open the project again. The entry is back with its text, date and tags. Connect it again on the timeline.</li>
+    </ol>
+    <p>Polychronicon does not empty <code>.trash</code> itself.</p>
+    <h3 id="versions">Two versions of one entry</h3>
+    <p>Do you keep your project on two computers, with a program such as Dropbox, OneDrive or Syncthing? Then an entry can be changed on both. When you open the project, Polychronicon shows the versions beside each other and asks which one you want.</p>
+    <figure><a href="images/versions.png"><img src="images/versions.png" alt="A window with two versions of the entry Mira finds the letter beside each other. Words that are only in one of them are marked. Below are the buttons Cancel, Keep version 1, Keep version 2 and Keep both" width="1375" height="598"></a><figcaption>What is only in one version is marked. Long parts that are the same are folded up.</figcaption></figure>
+    <table>
+      <tr><td><b>Keep version 1</b>, <b>Keep version 2</b></td><td>The entry gets that version. The other one goes to <code>.trash</code>.</td></tr>
+      <tr><td><b>Keep both</b></td><td>Version 1 stays the entry, with its connections and its place in your novels. Version 2 becomes a new entry with “(copy)” behind its title.</td></tr>
+      <tr><td><b>Cancel</b></td><td>The project stays closed, and nothing is changed.</td></tr>
+    </table>
+    <p>The same window comes up when another program changed the file of an entry while your project is open, and you change that entry too. It has no <b>Cancel</b> then. Both texts are in <code>.trash</code> before it asks, so nothing is lost, whatever you choose.</p>
+    <h3 id="otherfiles">Connections, calendars and novels from another computer</h3>
+    <p>Polychronicon keeps connections and places of cards in <code>timeline.json</code>, and calendars and tag types in <code>project.json</code>. It cannot put two versions of these together. So close the project on one computer, and let the sync finish, before you open it on the other. If it goes wrong, a message at the bottom of the window tells you. It stays until you click <b>OK</b>.</p>
+    <table>
+      <tr><td><b>“Changed outside Polychronicon while this project was open”</b></td><td>Your sync program brought in another version while you were working. Polychronicon kept what you see. The other version is in <code>.trash</code>, with “(in the file)” in its name.</td></tr>
+      <tr><td><b>“There is a second timeline.json”</b> or <b>project.json</b></td><td>Your sync program put the version of the other computer beside yours. Polychronicon does not read it. If connections or calendars are missing, they are in that file. Make them again, and move the file out of the folder. The message comes back until you do.</td></tr>
+    </table>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="calendars.html" rel="prev"><small>← Previous</small>Calendars</a>
+    <a href="export.html" rel="next"><small>Next →</small>Exporting</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

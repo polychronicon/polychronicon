@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendars – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html" aria-current="page">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="calendars">
+    <h2>Calendars</h2>
+    <p class="what">Your world can have its own months, weeks, eras and moons, and more than one calendar.</p>
+    <p>You do not have to do anything here. A new project has the calendar <b>Standard</b>, with the months January to December.</p>
+    <h3>Make your own calendar</h3>
+    <ol class="steps">
+      <li>Click <b>Project ▾</b>, then <b>Calendars…</b>.</li>
+      <li>Click <b>+ New calendar</b>, then <b>Step by step</b>. Six short steps ask about the name, months, leap years, week, years and moons. You can also start from a template.</li>
+      <li>If you want this to be the most important calendar, click <b>Make main</b>.</li>
+      <li>Open <b>Matching</b> and click <b>+ Match by a date</b>. Fill in one day that is the same in both calendars. Without this, Polychronicon cannot translate dates.</li>
+      <li>Click <b>Done</b>.</li>
+    </ol>
+    <div class="tip"><p>Do this before you date many entries. If you delete a calendar that is not matched, the dates that were written in it are lost. Polychronicon warns you first, and <kbd>Ctrl+Z</kbd> on the timeline brings everything back.</p></div>
+    <figure><a href="images/calendar-editor.png"><img src="images/calendar-editor.png" alt="The calendar editor: calendars on the left, months in the middle, a preview of the year on the right" width="2049" height="1178"></a><figcaption>The calendar editor. The right side shows a whole year and warns you if something does not add up. In a narrow window, the parts stand below each other.</figcaption></figure>
+    <div class="pair">
+      <div>
+        <h3>Use several calendars</h3>
+        <ul>
+          <li>With two or more calendars, a menu appears at the top of the window. It chooses the calendar in which all dates are shown.</li>
+          <li><b>⇄</b> or <kbd>Ctrl+Shift+C</kbd> switches back to the one before.</li>
+          <li>Under <b>When</b>, choose the calendar in which you want to write the date. The other calendars show the same day below it.</li>
+          <li>A ≈ in front of a date means “about”. You see it when a date is less exact, for example a year without a day.</li>
+          <li><b>+ date in another calendar</b> writes down a second date. Polychronicon tells you if the two do not agree.</li>
+          <li><b>+ time of day</b> adds an hour.</li>
+        </ul>
+        <p>In the sample world, people use the Reckoning of Aldmoor and elves count moons. Try the menu there. <b>How they relate</b> in the calendar window compares the two.</p>
+      </div>
+      <figure class="panel"><img src="images/when.png" alt="The date of The Ember Pact in two calendars" width="409" height="626"></figure>
+    </div>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="links.html" rel="prev"><small>← Previous</small>Links and entry cards</a>
+    <a href="saving.html" rel="next"><small>Next →</small>Saving and undo</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

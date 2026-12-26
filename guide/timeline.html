@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The timeline view – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html" aria-current="page">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="timeline">
+    <h2>The timeline view</h2>
+    <p class="what">Your story from left to right: earlier on the left, later on the right.</p>
+    <figure><a href="images/timeline.png"><img src="images/timeline.png" alt="The timeline view of the sample world with numbers at its main parts" width="2119" height="948"></a><figcaption>The sample world. The story goes on to the right. Click the picture to see it larger. In a wide window, the buttons at the top fit on one row.</figcaption></figure>
+    <ol class="legend">
+      <li>Switch between <b>Timeline</b>, <b>Write</b> and <b>Novel</b>.</li>
+      <li><b>+ Entry</b> adds a loose card. <b>Undo</b> and <b>Redo</b> are next to it.</li>
+      <li><b>Auto-arrange</b> places the cards for you.</li>
+      <li><b>Entries</b> opens a list of everything, also of hidden cards.</li>
+      <li>The calendar in which dates are shown. It is only there if the project has more than one.</li>
+      <li>The <b>Project</b> menu, with <b>Settings</b> on its left and the save badge on its right.</li>
+      <li>The time axis. A zigzag marks a long time in which nothing happens.</li>
+      <li>A card. Its colour shows the type.</li>
+      <li>A connection. An orange <i>i</i> means it has a note.</li>
+      <li>The details of the selected card.</li>
+    </ol>
+    <h3>Moving around</h3>
+    <table>
+      <tr><td>Move the view</td><td>Drag an empty spot, or <kbd>Shift+scroll</kbd> to go sideways</td></tr>
+      <tr><td>Zoom through time, from centuries to days</td><td>Scroll</td></tr>
+      <tr><td>Make everything larger or smaller</td><td><kbd>Ctrl+scroll</kbd><span class="mac" hidden> or pinch</span></td></tr>
+      <tr><td>Go back to the start of the story</td><td><kbd>F</kbd> or the <b>Fit</b> button. A short story fits on the screen as a whole.</td></tr>
+      <tr><td>Find one card</td><td>Click <b>Entries</b>, then the title</td></tr>
+    </table>
+    <h3>Choosing how it looks</h3>
+    <ul>
+      <li><b>Compact</b> squeezes long empty times together. <b>True scale</b> gives every year the same width.</li>
+      <li><b>Axis top</b>, <b>Middle</b> and <b>Bottom</b> choose where the time axis runs.</li>
+      <li>With <b>Auto-arrange</b> on, cards find their own place. If you drag a card, it stays where you put it and gets a 📌. To let it go again, tick <b>Follow auto-arrange</b> in the panel on the right.</li>
+      <li>With <b>Auto-arrange</b> off, every card stays where you put it. <b>Re-arrange</b> tidies up once.</li>
+    </ul>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="projects.html" rel="prev"><small>← Previous</small>Projects and files</a>
+    <a href="cards.html" rel="next"><small>Next →</small>Cards</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

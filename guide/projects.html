@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects and files – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html" aria-current="page">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="projects">
+    <h2>Projects and files</h2>
+    <p class="what">A project is an ordinary folder on your computer. One world or one book is one project.</p>
+    <table>
+      <tr><td><b>New project…</b></td><td>Makes a new folder. The project gets the name of the folder.</td></tr>
+      <tr><td><b>Open project…</b></td><td>Opens a project that is not under <b>Recent</b>. Choose the project folder itself, not a file in it.</td></tr>
+      <tr><td><b>Recent</b></td><td>The projects you opened before. Click one to open it.</td></tr>
+      <tr><td><b>Project ▾ → Close project</b></td><td>Goes back to the start screen.</td></tr>
+      <tr><td><b>Project ▾ → Show project folder</b></td><td>Shows the files in <span class="win">Explorer</span><span class="mac" hidden>Finder</span>.</td></tr>
+    </table>
+    <p>To rename a project, click an empty spot on the timeline and change the name at the top of the panel on the right. The folder keeps its old name.</p>
+    <h3>What is in the folder</h3>
+    <table>
+      <tr><td><code>entries</code></td><td>One text file for each entry. You can read them in any text program.</td></tr>
+      <tr><td><code>novels</code></td><td>One small file for each novel, with its chapters and the order of its scenes. The text itself is in <code>entries</code>.</td></tr>
+      <tr><td><code>assets</code></td><td>The pictures you added.</td></tr>
+      <tr><td><code>project.json</code>, <code>timeline.json</code></td><td>Your calendars, tag types and connections. Leave these to Polychronicon.</td></tr>
+      <tr><td><code>.trash</code></td><td>Old copies, and deleted entries and novels. See <a href="saving.html#trash">what .trash is for</a>.</td></tr>
+    </table>
+    <div class="tip"><p><b>Making a backup:</b> close the project and copy the whole folder to another place.</p></div>
+    <h3 id="older">Projects made with Chronicle</h3>
+    <p>Up to version 0.8, this program was called Chronicle. Its projects open here as before, and your settings and the list under <b>Recent</b> come along. Entries of the old type Bible are now of the type Lore.</p>
+    <p>Looking around in an old project changes nothing in its files. After your first change, Chronicle can no longer open that project. If you still want to use the old program, copy the project folder first.</p>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="first.html" rel="prev"><small>← Previous</small>Your first half hour</a>
+    <a href="timeline.html" rel="next"><small>Next →</small>The timeline view</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

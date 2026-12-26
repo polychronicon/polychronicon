@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The novel view – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html" aria-current="page">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="novel">
+    <h2>The novel view</h2>
+    <p class="what">The scenes you choose, in the order you choose, as one long text. You read and write from top to bottom.</p>
+    <p>Each scene stays an entry of its own, with its own card, date and file. The novel only remembers which scenes it has, and in which order. If you change a text here, it is also changed in Write, and in every other novel with that scene. Entries of every type can be in a novel. This guide calls them all scenes.</p>
+    <figure><a href="images/novel.png"><img src="images/novel.png" alt="The novel view with chapters and scenes on the left and their text in the middle, with numbers at its main parts" width="2119" height="1123"></a></figure>
+    <ol class="legend">
+      <li>The name of the novel. Click it to choose, create, rename or delete a novel.</li>
+      <li><b>+ Scene</b> starts a scene after the one you are in. <b>+ Chapter</b> adds a chapter at the end.</li>
+      <li><b>Add scenes</b> puts in <a href="adding.html">scenes you already have</a>.</li>
+      <li>The chapters and scenes, with their number of words. Click one to go to it.</li>
+      <li>The title of a chapter. Click in it to change it.</li>
+      <li>A line shows where a new scene begins. Point at it to see the title of that scene.</li>
+      <li>The words of the whole novel.</li>
+      <li>The details of the scene you are in.</li>
+    </ol>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Press <kbd>Ctrl+3</kbd> or click <b>Novel</b>. Click <b>Create a novel</b>, type a name and press <kbd>Enter</kbd>.</li>
+      <li>Click <b>New scene</b> and write. Or click <b>Add scenes</b> to use <a href="adding.html">scenes you already have</a>.</li>
+      <li>Press <kbd>Ctrl+Shift+Enter</kbd> when the next scene begins.</li>
+      <li>A new scene is called “New scene”. Give it a better title at the top of the details panel.</li>
+    </ol>
+    <p>On the timeline, a new scene is a loose card without a date. Connect it when you know where it belongs.</p>
+    <p>When you come back to a novel, it opens at the line where you were. Each novel remembers its own place, also after you close the program.</p>
+    <h3>Changing scenes</h3>
+    <table>
+      <tr><td>Change the order</td><td>Drag a scene in the list on the left. The timeline stays as it is, so you can tell a flashback later. To put a scene last, drop it below the last one.</td></tr>
+      <tr><td>Split a scene in two</td><td>Click where the second half begins. Right-click there and choose <b>Split scene here</b>. The second half gets the same title with “(2)”. On the timeline it comes right after the first half, with the same date.</td></tr>
+      <tr><td>Take a scene out</td><td>Right-click it in the list and choose <b>Take out of novel</b>. The entry stays in your project.</td></tr>
+      <tr><td>Delete a scene for good</td><td>Delete the entry on the timeline or in Write. It then leaves every novel.</td></tr>
+    </table>
+    <h3>Chapters</h3>
+    <p>You can use chapters, but you do not have to.</p>
+    <ul>
+      <li>Click <b>+ Chapter</b> for a chapter at the end. Or right-click a scene and choose <b>Start chapter here</b>. Then type a title.</li>
+      <li>Drag a chapter in the list to move it with all its scenes.</li>
+      <li>Right-click the title of a chapter, in the list or in the text. <b>Add scenes here</b> puts <a href="adding.html">scenes you already have</a> at the end of it. <b>Remove chapter</b> only takes the title away. The scenes stay.</li>
+    </ul>
+    <h3 id="across">Writing across scenes</h3>
+    <p>You can select text from one scene into the next, and delete it or type over it. Each scene keeps the rest of its own text. Scenes never merge, not even if you press <kbd class="win">Backspace</kbd><kbd class="mac" hidden>Delete</kbd> at the start of one. A scene without text stays in the novel until you take it out.</p>
+    <figure class="small"><img src="images/scene-borders.png" alt="Two scenes with a line between them. The title of the second scene stands in the line" width="614" height="276"><figcaption>With <b>Settings → Scene borders → Title</b>, the titles are always there. With <b>Line</b>, you see a title when you point at the line.</figcaption></figure>
+    <p>Formatting, spelling, links and <a href="focus.html">focus mode</a> work as in the writing view. If you follow a link with <kbd>Ctrl+click</kbd>, the entry opens in Write. <kbd>Ctrl+3</kbd> brings you back. You are then back at the link.</p>
+    <h3 id="novelundo">Undo in a novel</h3>
+    <p><kbd>Ctrl+Z</kbd> takes back text, but also a new scene, a split, a chapter or another order. This works until you leave the novel view or open another novel. After that, go to the timeline and press <kbd>Ctrl+Z</kbd> there.</p>
+    <p>Did you undo a split, change the date of the first half, and then do the split again? Then the date of the second half may not fit any more. A window asks you for another one. Type a date and click <b>Use this date</b>, or click <b>No date</b>.</p>
+    <h3>More than one novel</h3>
+    <p>Click the name of the novel and choose <b>New novel…</b>. A scene can be in several novels, for example in a long and a short version. If you delete a novel, its scenes stay in your project.</p>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="focus.html" rel="prev"><small>← Previous</small>Focus mode</a>
+    <a href="adding.html" rel="next"><small>Next →</small>Adding scenes to a novel</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

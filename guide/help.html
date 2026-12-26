@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When something seems wrong – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html" aria-current="page">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="help">
+    <h2>When something seems wrong</h2>
+    <h3>A card is gone</h3>
+    <p>It may be hidden. Click <b>Entries</b>, then <b>Hidden</b>. If it is not there, it may be deleted: press <kbd>Ctrl+Z</kbd> on the timeline, or look in <a href="saving.html#trash">.trash</a>.</p>
+    <h3>A key does nothing</h3>
+    <p>Click a card or an empty spot on the timeline first. The single letters only work there. Focus mode does not start from the timeline.</p>
+    <h3>I cannot connect two cards, or a date is refused</h3>
+    <p>It would make time run backwards. The message names the entry that is in the way.</p>
+    <h3>The list of a novel says “file missing”</h3>
+    <p>The file of that scene is not in the folder <code>entries</code>, or it is empty. That can happen if the folder is copied between computers and not everything has arrived yet. When the whole file is there, close the project and open it again. The scene is back in its place, with its connections. If the file is gone for good, right-click the grey row and choose <b>Take out of novel</b>.</p>
+    <h3>“There are 2 versions of …”</h3>
+    <p>The same entry was changed in two places. See <a href="saving.html#versions">Two versions of one entry</a>.</p>
+    <h3>“Changed outside Polychronicon” or “There is a second …”</h3>
+    <p>Another program, such as Dropbox, changed files of your project. See <a href="saving.html#otherfiles">Connections, calendars and novels from another computer</a>.</p>
+    <h3 id="stillsaving">“Polychronicon is still saving the project”</h3>
+    <p>The drive with your project may not be answering. <b>Keep Waiting</b> closes Polychronicon as soon as everything is saved. <b>Close Without Saving</b> closes it now, and your last changes are lost. <b>Cancel</b> leaves it open.</p>
+    <h3>The badge says “Save failed”</h3>
+    <p>Hold the mouse on the badge to read why. Click it to try again. Your text is still in Polychronicon, and it asks before it closes.</p>
+    <h3>I cannot join two scenes of a novel</h3>
+    <p>That is on purpose. Each scene keeps its own text. See <a href="novel.html#across">Writing across scenes</a>.</p>
+    <h3>I cannot change the text in an entry card</h3>
+    <p>The entry is a scene of the novel that is open. Change its text on the page.</p>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="export.html" rel="prev"><small>← Previous</small>Exporting</a>
+    <a href="settings.html" rel="next"><small>Next →</small>Settings</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

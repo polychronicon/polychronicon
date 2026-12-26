@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hiding cards, the entry list – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html" aria-current="page">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="hiding">
+    <h2>Hiding cards, and the entry list</h2>
+    <p class="what">Not every entry needs a card. Hide what clutters the view. The entry stays in your project.</p>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Select a card and press <kbd>H</kbd>. The card disappears. If it stood between other cards, a dashed line joins those.</li>
+      <li>Click <b>Entries</b> at the top. The button also counts what is hidden.</li>
+      <li>Tick the box in front of the entry to show its card again.</li>
+    </ol>
+    <figure><a href="images/entry-list.png"><img src="images/entry-list.png" alt="The entry list beside the timeline. The Ember Pact is not ticked, and dashed lines run where its card was" width="1694" height="836"></a><figcaption>“The Ember Pact” is hidden. Dashed lines keep the order visible.</figcaption></figure>
+    <h3>What else the list can do</h3>
+    <ul>
+      <li>Click a title to go to its card.</li>
+      <li>Search in titles and tags. “Mira” also finds entries that only have Mira as a tag.</li>
+      <li>Show <b>All</b>, <b>On timeline</b> or <b>Hidden</b>.</li>
+      <li><b>hide all</b> and <b>show all</b> work on a whole group.</li>
+    </ul>
+    <p>Every new entry starts with a card. If you do not want that for a type, such as Lore, click an empty spot on the timeline. In the panel, under <b>New entries start on the timeline</b>, untick that type.</p>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="undated.html" rel="prev"><small>← Previous</small>Entries without a date</a>
+    <a href="writing.html" rel="next"><small>Next →</small>The writing view</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

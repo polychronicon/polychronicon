@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html" aria-current="page">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="settings">
+    <h2>Settings</h2>
+    <div class="pair">
+      <div>
+        <p class="what">Click <b>Settings</b> at the top right. What you choose counts for every project.</p>
+        <h3>Timeline</h3>
+        <ul>
+          <li><b>Create from a dropped connection:</b> drop a line on an empty spot to make a new entry there.</li>
+          <li><b>Dragging empty space</b> either moves the view or draws a box to select cards. Hold <kbd>Shift</kbd> for the other one.</li>
+        </ul>
+        <h3>Saving</h3>
+        <ul><li><b>Autosave:</b> see <a href="saving.html">Saving and undo</a>.</li></ul>
+        <h3>Writing</h3>
+        <ul>
+          <li><b>Font</b>, <b>Size</b> and <b>Line width</b> of the text on your screen.</li>
+          <li><b>Scene borders</b> in a <a href="novel.html#across">novel</a>.</li>
+          <li>Three options for <a href="focus.html">Focus mode</a>.</li>
+        </ul>
+      </div>
+      <figure class="panel"><img src="images/settings.png" alt="The settings: timeline, saving and writing" width="413" height="990"></figure>
+    </div>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="help.html" rel="prev"><small>← Previous</small>When something seems wrong</a>
+    <a href="allkeys.html" rel="next"><small>Next →</small>All keys</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

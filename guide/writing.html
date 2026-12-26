@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The writing view – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html" aria-current="page">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="writing">
+    <h2>The writing view</h2>
+    <p class="what">The place for the text. Open one entry, or up to four next to each other.</p>
+    <figure><a href="images/writing.png"><img src="images/writing.png" alt="The writing view with two entries side by side and numbers at its main parts" width="2119" height="948"></a></figure>
+    <ol class="legend">
+      <li>The entry list. Click a title to open it. Type in <b>Find entry…</b> to search.</li>
+      <li>The format bar.</li>
+      <li>One pane, side by side, stacked, or four panes. <b>List</b> and <b>Details</b> hide the panels at the sides.</li>
+      <li><b>Focus</b> hides everything except the text.</li>
+      <li>Tabs. A pane can hold several entries. If there are many, the tabs go on in a second row.</li>
+      <li><b>⇢ Timeline</b> goes to the card of this entry.</li>
+      <li>Words in this entry and reading time, words in the project, and words written this session.</li>
+      <li>The same details panel as on the timeline.</li>
+    </ol>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Press <kbd>Ctrl+2</kbd>, or double-click a card on the timeline.</li>
+      <li>Click an entry in the list. Click in the text and type.</li>
+      <li>For a new entry, choose a layout with an empty pane and click <b>+ New entry here</b>. Type a title, press <kbd>Enter</kbd>, and write on.</li>
+    </ol>
+    <h3>Two texts next to each other</h3>
+    <ul>
+      <li>Click one of the four layout buttons (3 in the picture).</li>
+      <li>Click a pane, then a title in the list. It opens in that pane. Or drag a title into a pane.</li>
+      <li>Drag tabs from one pane to another. Drag the line between panes to change their width.</li>
+      <li>Right-click a tab or a title in the list for more options.</li>
+    </ul>
+    <h3 id="several">Several entries at once</h3>
+    <p>In the list, hold <kbd>Ctrl</kbd> and click the titles you want. To take all titles between two others, click the first one, hold <kbd>Shift</kbd> and click the last one. The list on the timeline works the same way.</p>
+    <p>Then right-click one of them. You can copy, hide or delete them all, give them a type or a category, or add them to a novel.</p>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="hiding.html" rel="prev"><small>← Previous</small>Hiding cards, the entry list</a>
+    <a href="format.html" rel="next"><small>Next →</small>Formatting and spelling</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

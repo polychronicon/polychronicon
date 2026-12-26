@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Types, categories and tags – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html" aria-current="page">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="organise">
+    <h2>Types, categories and tags</h2>
+    <p class="what">Three ways to keep order. Use as few or as many as you like.</p>
+    <h3>Types: what kind of entry is it?</h3>
+    <table>
+      <tr><td><b>Scene</b></td><td>A part of the story you are telling.</td></tr>
+      <tr><td><b>Lore</b></td><td>Everything about your world: history, legends, people, places, objects.</td></tr>
+      <tr><td><b>Map</b></td><td>Notes about a map or an area. For now it works like the other types.</td></tr>
+    </table>
+    <div class="pair">
+      <div>
+        <h3>Categories: your own groups</h3>
+        <ol class="steps">
+          <li>In the writing view, click <b>+ Category</b> above the list. Type a name, such as “Book One”.</li>
+          <li>Drag entries onto that name. If you selected <a href="writing.html#several">several entries</a>, they all go along.</li>
+          <li>To take an entry out, drag it onto an era.</li>
+        </ol>
+        <p>Entries without a category are grouped by era. Right-click a category to rename, move or delete it. Click its name to fold it in.</p>
+        <p>With <b>Group</b> you can also sort the list by era, by type, in <a href="connections.html#order">timeline order</a>, or by a tag such as character.</p>
+        <h3>Tags: who, where and anything else</h3>
+        <ol class="steps">
+          <li>In the details panel, under <b>Tags</b>, choose a kind: <b>character</b>, <b>location</b> or <b>thread</b> (a storyline).</li>
+          <li>Type a name and press <kbd>Enter</kbd>.</li>
+          <li>If an entry with that name exists, Polychronicon suggests it. Choose it with <kbd>↓</kbd> and <kbd>Enter</kbd>. The tag then points at that entry. Click the tag to go there.</li>
+        </ol>
+        <p>You need other kinds of tags? Choose <b>New type…</b> in the same list. <b>Project ▾ → Tag types…</b> is where you rename, colour, sort and delete them.</p>
+        <p><b>Project ▾ → Point tags at matching entries</b> does step 3 for all tags at once, where the name fits exactly one entry.</p>
+      </div>
+      <figure class="panel"><img src="images/categories.png" alt="The entry list with the category Book One above the eras Age of Embers and Age of Men" width="300" height="725"></figure>
+    </div>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="details.html" rel="prev"><small>← Previous</small>The details panel</a>
+    <a href="links.html" rel="next"><small>Next →</small>Links and entry cards</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

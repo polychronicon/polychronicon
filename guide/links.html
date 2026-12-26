@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Links and entry cards – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html" aria-current="page">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="links">
+    <h2>Links and entry cards</h2>
+    <p class="what">Connect words in your text to the entry they are about. Then the facts are one glance away while you write.</p>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Select a name in your text and right-click it.</li>
+      <li>If an entry has exactly that title, click <b>Link to “…”</b>. If not, choose <b>Link to entry…</b> and search.</li>
+      <li>There is no such entry yet? Choose a type after <b>New entry from selection</b>. A small card opens, in which you can start writing about it right away.</li>
+    </ol>
+    <figure class="small"><img src="images/link-menu.png" alt="The right-click menu on selected words, with Link to The First Crown at the top" width="710" height="428"></figure>
+    <h3>Using a link</h3>
+    <figure class="small"><img src="images/entry-card.png" alt="The card of Kessel Harbour, opened below the linked words" width="628" height="333"></figure>
+    <table>
+      <tr><td>Point at the words</td><td>Shows the entry in a small card.</td></tr>
+      <tr><td>Click the words</td><td>The card stays open. You can change its title and text in it. <kbd>Esc</kbd> closes it.</td></tr>
+      <tr><td><kbd>Ctrl+click</kbd></td><td>Opens the entry in a pane next to your text. From a novel, it opens in Write.</td></tr>
+      <tr><td>Right-click the words</td><td><b>Change link…</b> or <b>Remove link</b>. Your words stay.</td></tr>
+    </table>
+    <h3>Good to know</h3>
+    <ul>
+      <li><b>Linked from</b>, low in the details panel, lists every entry that mentions this one.</li>
+      <li>Does a person have a second name? Give their entry a tag of the kind <b>alias</b> with that name. Polychronicon then suggests the entry for both names.</li>
+      <li>If you rename an entry, links and tags still find it. Tags show the new name. The words in your text stay as you wrote them.</li>
+      <li>If you delete an entry, the words linked to it get a red line.</li>
+    </ul>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="organise.html" rel="prev"><small>← Previous</small>Types, categories and tags</a>
+    <a href="calendars.html" rel="next"><small>Next →</small>Calendars</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your first half hour – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html" aria-current="page">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="first">
+    <h2>Your first half hour</h2>
+    <p class="what">First look around in a world that is already there. Then start your own.</p>
+
+    <h3>Look around in the sample world</h3>
+    <ol class="steps">
+      <li>On the start screen, click <b>New sample world…</b>. Type a name, such as “Sample”, and click <b>Create project</b>. The timeline opens with nine cards.</li>
+      <li>Drag an empty spot to the left to follow the story. Press <kbd>F</kbd> to go back to the start.</li>
+      <li>Point at the orange <b><i>i</i></b> between “The Creation of the World” and “The Coming of Man”. It says why one leads to the other.</li>
+      <li>Click the card “The Creation of the World”. The panel on the right shows its details.</li>
+      <li>Double-click the same card. It opens in <b>Write</b>. Type a sentence.</li>
+      <li>Press <kbd>Ctrl+1</kbd> to go back to the timeline. <kbd>Ctrl+2</kbd> goes to Write again. <kbd>Ctrl+3</kbd> goes to Novel, which is still empty.</li>
+    </ol>
+    <p>Change whatever you like here. You can make a new sample world at any time.</p>
+
+    <h3>Start your own project</h3>
+    <figure class="small" style="max-width:460px"><img src="images/start.png" alt="The start screen: the logo, the buttons New project, Open project and New sample world, and a list of recent projects" width="675" height="713"></figure>
+    <ol class="steps">
+      <li>Click <b>Project ▾</b> at the top right, then <b>Close project</b>. You are back on the start screen.</li>
+      <li>Click <b>New project…</b>, type a name such as “Harbour Lights”, and click <b>Create project</b>.</li>
+      <li>Double-click an empty spot on the timeline and type <b>The storm</b>. That is your first card.</li>
+      <li>In the panel on the right, under <b>When</b>, type <b>1200</b> in <b>Year</b> and press <kbd>Enter</kbd>. The card now has a date and a time axis appears.</li>
+      <li>Click the card and press <kbd>N</kbd>, for “next”. Type <b>Wreck on the shore</b>.</li>
+      <li>Click “The storm” again and press <kbd>B</kbd>, for “branch”. Type <b>The empty harbour</b>. The story now goes two ways.</li>
+      <li>Click “Wreck on the shore” and press <kbd>P</kbd>, for “parallel”. Type <b>A light at sea</b>. This happens at the same time.</li>
+      <li>Double-click “The storm” and write its first lines.</li>
+      <li>Close the window. Polychronicon has already saved your work. Next time, your project is under <b>Recent</b> on the start screen.</li>
+    </ol>
+    <figure class="small"><img src="images/first-cards.png" alt="Four cards. The storm, dated 1200, leads to A light at sea, Wreck on the shore and The empty harbour" width="763" height="585"><figcaption>What you have now. The dashed part of the axis holds entries that come later but have no date yet.</figcaption></figure>
+    <div class="tip"><p>The keys <kbd>N</kbd>, <kbd>B</kbd> and <kbd>P</kbd> work when a card is selected. If a letter ends up in a text field instead, click the card first.</p></div>
+    <p>Do you want to read and write these scenes as one text? Go on with <a href="novel.html">The novel view</a>.</p>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="index.html" rel="prev"><small>← Previous</small>What Polychronicon is</a>
+    <a href="projects.html" rel="next"><small>Next →</small>Projects and files</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

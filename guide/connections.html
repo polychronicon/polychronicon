@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connections and branches – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html" aria-current="page">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="connections">
+    <h2>Connections and branches</h2>
+    <p class="what">A line from one card to another says: this comes first, and that follows. Where several lines leave one card, the story branches. Branches can meet again.</p>
+    <h3>Get started</h3>
+    <p>Select a card and press a key, or use the buttons under <b>Add</b> in the panel:</p>
+    <table>
+      <tr><td><kbd>N</kbd> <b>+ Next</b></td><td>A new card after this one. If something already followed, the new card goes in between.</td></tr>
+      <tr><td><kbd>B</kbd> <b>+ Branch</b></td><td>A new card after this one, on a path of its own.</td></tr>
+      <tr><td><kbd>P</kbd> <b>+ Parallel</b></td><td>A new card at the same time as this one, between the same neighbours.</td></tr>
+    </table>
+    <p>To connect two cards that are already there, drag from the small circle on the right edge of the first card to the second card. To cancel while dragging, right-click. In <a href="settings.html">Settings</a> you can choose that a line dropped on an empty spot makes a new entry there.</p>
+    <h3>Notes on a connection</h3>
+    <figure class="small"><img src="images/connection-note.png" alt="A small window at a connection: Men only arrive once the world has been shaped" width="850" height="193"></figure>
+    <p>Click the dot in the middle of a line to write why one thing leads to another. The dot becomes an orange <b><i>i</i></b>. Point at it to read the note. The same window has <b>Remove connection</b>. Right-click the dot for <b>Insert entry here</b>.</p>
+    <h3>When Polychronicon says no</h3>
+    <p>Time only goes forward. Polychronicon refuses a connection that runs backwards, and a date that does not fit the connections, and tells you why. Change the date or remove the connection first. If you go on to another entry instead, the old date stays, and a message says so.</p>
+    <h3 id="order">Timeline order</h3>
+    <p>Lists, exports and novels need all entries in one row. Polychronicon then uses the timeline order: an entry comes after everything that leads to it. Dates place what is not connected. Entries with no date and no connection come last, in the order in which you made them.</p>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="cards.html" rel="prev"><small>← Previous</small>Cards</a>
+    <a href="undated.html" rel="next"><small>Next →</small>Entries without a date</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>
