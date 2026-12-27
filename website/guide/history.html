@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Version history – Polychronicon guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <a class="site" href="../index.html">← Website</a>
+  <div class="name"><a href="index.html">Polychronicon guide</a></div>
+  <details class="menu" open><summary>All chapters</summary>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="index.html">What Polychronicon is</a></li>
+    <li><a href="first.html">Your first half hour</a></li>
+    <li><a href="projects.html">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="timeline.html">The timeline view</a></li>
+    <li><a href="cards.html">Cards</a></li>
+    <li><a href="connections.html">Connections and branches</a></li>
+    <li><a href="undated.html">Entries without a date</a></li>
+    <li><a href="hiding.html">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="writing.html">The writing view</a></li>
+    <li><a href="format.html">Formatting and spelling</a></li>
+    <li><a href="focus.html">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="novel.html">The novel view</a></li>
+    <li><a href="adding.html">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="details.html">The details panel</a></li>
+    <li><a href="organise.html">Types, categories and tags</a></li>
+    <li><a href="links.html">Links and entry cards</a></li>
+    <li><a href="calendars.html">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="history.html" aria-current="page">Version history</a></li>
+    <li><a href="export.html">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="help.html">When something seems wrong</a></li>
+    <li><a href="settings.html">Settings</a></li>
+    <li><a href="allkeys.html">All keys</a></li>
+  </ul>
+</details>
+  <script>{ const menu = document.querySelector('.menu'), wide = matchMedia('(min-width: 961px)'); menu.open = wide.matches; wide.addEventListener('change', () => { menu.open = wide.matches; }); }</script>
+</nav>
+
+<main>
+  <section id="history">
+    <h2>Version history</h2>
+    <p class="what">Polychronicon keeps earlier versions of your whole project: texts, dates, tags, connections, calendars and novels. You can look at them, and put back all of it or only a part.</p>
+    <h3>Get something back</h3>
+    <ol class="steps">
+      <li>Click <b>Project ▾</b>, then <b>Version history…</b>.</li>
+      <li>Click a version on the left. On the right you see what is different now.</li>
+      <li>Click a line to see both texts beside each other.</li>
+      <li>Tick what you want back, and click <b>Restore what is ticked</b>. Everything else stays as it is.</li>
+    </ol>
+    <figure><a href="images/history.png"><img src="images/history.png" alt="The window Version history. On the left are three versions, one of them with the name First draft. On the right is what is different now: a deleted entry, and a changed entry with both texts beside each other" width="1475" height="849"></a><figcaption>What is only in one of the two texts is marked.</figcaption></figure>
+    <p>Restoring never costs you anything: Polychronicon first keeps your project as it is now, as one more version. You can also go to the timeline and press <kbd>Ctrl+Z</kbd>.</p>
+    <table>
+      <tr><td><b>One entry</b></td><td>Right-click it, and click <b>Earlier versions…</b>. You see only the versions of that entry.</td></tr>
+      <tr><td><b>A deleted entry</b></td><td>It comes back with its connections, and in its place in your novels.</td></tr>
+      <tr><td><b>A deleted novel</b></td><td>It comes back with its chapters, and with those of its scenes that were deleted.</td></tr>
+      <tr><td><b>Restore the whole project…</b></td><td>Everything goes back. What you made since then goes away, so it asks first.</td></tr>
+    </table>
+    <h3>When a version is kept</h3>
+    <ul>
+      <li>When you change something for the first time after opening the project. This version is the project as it was before that.</li>
+      <li>Every 10 minutes while you write.</li>
+      <li>When 50 words or more go away. This version is the project from right before that.</li>
+      <li>When you want: click <b>Keep the present version…</b> in the window, and give it a name, such as “First draft”.</li>
+    </ul>
+    <h3>Good to know</h3>
+    <ul>
+      <li>Pictures are not in the version history. Your entries still say which picture they had.</li>
+      <li>The versions are in the folder <code>.history</code> in your project. Polychronicon does not delete old ones. They are no backup: if you lose the folder of your project, you lose them too.</li>
+      <li>If you want the room back, close the project and delete the folder <code>.history</code>. All earlier versions are gone then. Your project itself stays as it is.</li>
+    </ul>
+  </section>
+  <nav class="pager" aria-label="Previous and next chapter">
+    <a href="saving.html" rel="prev"><small>← Previous</small>Saving and undo</a>
+    <a href="export.html" rel="next"><small>Next →</small>Exporting</a>
+  </nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

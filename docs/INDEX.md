@@ -342,11 +342,14 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **The website is the folder `website/`:** the web page, and the user guide as pages. `.github/workflows/website.yml` puts it online. **A push to `main` that changes
     `website/` is a publication.** The app does not use the folder. In the settings on GitHub, Pages must have "GitHub Actions" as its source: with a branch as its source,
     GitHub would show the app's own `index.html`, which is an empty page there.
-*   `website/guide/` is made from `docs/guide` with `node website/make-guide.mjs`: do not edit its pages by hand. The pages there are still those for version 0.9. The line at
-    the top of the guide's first page is in the script (`status`), and says that there is no download yet.
+*   `website/guide/` is made from `docs/guide` with `node website/make-guide.mjs`: do not edit its pages by hand. The line at the top of the
+    guide's first page is in the script (`status`).
+*   `website/index.html` has the addresses of the two downloads, and their sizes. They hold the version and the names of the files, so a new release
+    needs new ones there and in the README. The release has two files, the installer and the zip, and is tag `1.0.0`: a tag that begins with `v` starts `.github/workflows/build.yml`. The names of the
+    files have no spaces, because GitHub changes them.
 *   `README.md` is the first thing a visitor sees, so it begins with the logo, the notice that the project is developed entirely by AI, and links to the guide on the web
     (GitHub shows `docs/guide/index.html` as code). Its logo is `build/logo-on-dark.svg`: the name in `logo-with-name.svg` has light letters, which can't be
-    read on a white page. When the installer can be downloaded, change the line that says it is coming.
+    read on a white page.
 *   Commit after each version. A release has four files: `Polychronicon-vX.Y-windows.zip`, `-mac-apple-silicon.zip`,
     `-mac-intel.zip` and `-source.zip`. After `npm run build`, `npx electron-builder --win zip` makes the first in `release/`,
     `npx electron-builder --mac zip --x64 --arm64` the next two (`…-arm64-mac.zip` is Apple Silicon, `…-mac.zip` Intel), and

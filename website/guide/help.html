@@ -41,6 +41,7 @@
     <li><a href="calendars.html">Calendars</a></li>
     <li class="group">Keeping your work</li>
     <li><a href="saving.html">Saving and undo</a></li>
+    <li><a href="history.html">Version history</a></li>
     <li><a href="export.html">Exporting</a></li>
     <li class="group">Look up</li>
     <li><a href="help.html" aria-current="page">When something seems wrong</a></li>
@@ -55,7 +56,9 @@
   <section id="help">
     <h2>When something seems wrong</h2>
     <h3>A card is gone</h3>
-    <p>It may be hidden. Click <b>Entries</b>, then <b>Hidden</b>. If it is not there, it may be deleted: press <kbd>Ctrl+Z</kbd> on the timeline, or look in <a href="saving.html#trash">.trash</a>.</p>
+    <p>It may be hidden. Click <b>Entries</b>, then <b>Hidden</b>. If it is not there, it may be deleted: press <kbd>Ctrl+Z</kbd> on the timeline, or look in the <a href="history.html">version history</a>.</p>
+    <h3>A text is gone</h3>
+    <p>Press <kbd>Ctrl+Z</kbd> in the text. If that does not help, right-click the entry and click <b>Earlier versions…</b>. See <a href="history.html">Version history</a>.</p>
     <h3>A key does nothing</h3>
     <p>Click a card or an empty spot on the timeline first. The single letters only work there. Focus mode does not start from the timeline.</p>
     <h3>I cannot connect two cards, or a date is refused</h3>
@@ -68,8 +71,16 @@
     <p>Another program, such as Dropbox, changed files of your project. See <a href="saving.html#otherfiles">Connections, calendars and novels from another computer</a>.</p>
     <h3 id="stillsaving">“Polychronicon is still saving the project”</h3>
     <p>The drive with your project may not be answering. <b>Keep Waiting</b> closes Polychronicon as soon as everything is saved. <b>Close Without Saving</b> closes it now, and your last changes are lost. <b>Cancel</b> leaves it open.</p>
+    <h3>“The last save did not work, so the project was left open”</h3>
+    <p>You closed the project with <b>Don’t Save</b> while an earlier save was still running, and that save went wrong. The message says why. Everything is still there: press <kbd>Ctrl+S</kbd> to try again, or choose <b>Don’t Save</b> once more to close the project without it.</p>
+    <h3>“The last save of … before it was closed was not complete”</h3>
+    <p>Saving did not work, and you closed the project with <b>Don’t Save</b>. The message says why. Open the project and look at what you wrote last. If another program had changed the same entry, both versions are in the folder <code>.trash</code> of your project.</p>
     <h3>The badge says “Save failed”</h3>
     <p>Hold the mouse on the badge to read why. Click it to try again. Your text is still in Polychronicon, and it asks before it closes.</p>
+    <h3>“The version history of this project could not be written”</h3>
+    <p>Your project itself is saved. Polychronicon only could not keep an earlier version of it, and it tries again. The message says why, for example because the drive is full.</p>
+    <h3>A version says “Not all of it is there”</h3>
+    <p>Its files did not all arrive yet from your other computer. Let your sync program finish, and open the window again.</p>
     <h3>I cannot join two scenes of a novel</h3>
     <p>That is on purpose. Each scene keeps its own text. See <a href="novel.html#across">Writing across scenes</a>.</p>
     <h3>I cannot change the text in an entry card</h3>

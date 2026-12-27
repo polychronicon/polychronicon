@@ -3,7 +3,8 @@
 Polychronicon is a desktop app for writing stories and building worlds. Everything you make has a place on a
 timeline that can branch, and you write in the same app.
 
-**Version 1.0.0, for Windows.** The installer is coming. Until then you can [run the app from its source](#running-it-windows).
+**Version 1.0.0, for Windows:** [download the installer or the zip file](https://github.com/polychronicon/polychronicon/releases/tag/1.0.0). You can
+also [run the app from its source](#running-it-windows).
 
 - The [user guide](https://polychronicon.github.io/polychronicon/guide/) explains how the app works. This project
   has it too, for version 1.0, as one page that needs no internet: open `docs/guide/index.html` in a browser.

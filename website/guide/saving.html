@@ -41,6 +41,7 @@
     <li><a href="calendars.html">Calendars</a></li>
     <li class="group">Keeping your work</li>
     <li><a href="saving.html" aria-current="page">Saving and undo</a></li>
+    <li><a href="history.html">Version history</a></li>
     <li><a href="export.html">Exporting</a></li>
     <li class="group">Look up</li>
     <li><a href="help.html">When something seems wrong</a></li>
@@ -58,6 +59,7 @@
     <ul>
       <li><kbd>Ctrl+S</kbd> saves right now. So does a click on the badge.</li>
       <li>Under <b>Settings → Autosave</b> you can save every 5, 10, 15 or 30 minutes instead, or turn it off. When it is off and you changed something, Polychronicon asks before it closes: <b>Save</b>, <b>Don’t Save</b> or <b>Cancel</b>.</li>
+      <li><b>Don’t Save</b> drops only what you typed after the last save.</li>
       <li>Is saving not done after 8 seconds when you close Polychronicon? Then it asks what to do. See <a href="help.html#stillsaving">Polychronicon is still saving the project</a>.</li>
       <li>Next time, the window has the same size and place, and your project opens with the same tabs and panels.</li>
     </ul>
@@ -70,7 +72,7 @@
     <p>Did you delete an entry in the writing view? Press <kbd>Ctrl+1</kbd> to go to the timeline, then <kbd>Ctrl+Z</kbd>.</p>
     <h3 id="trash">What .trash is for</h3>
     <p>Polychronicon never throws an entry away. When you delete an entry, its file moves to the folder <code>.trash</code> in your project. When you empty a text, rename an entry or delete a novel, the old file is kept there too. The date and time are in front of the file name.</p>
-    <p>To bring back an entry when undo no longer can:</p>
+    <p>The easiest way to bring something back is the <a href="history.html">version history</a>. You can also do it by hand:</p>
     <ol class="steps">
       <li>Click <b>Project ▾ → Show project folder</b>, then close the project.</li>
       <li>Open <code>.trash</code> and move the file to the folder <code>entries</code>. If the entry is still there with another text, Polychronicon will ask <a href="#versions">which version you want</a>.<span class="mac" hidden> If you do not see <code>.trash</code> in Finder, press <kbd>⇧⌘.</kbd></span></li>
@@ -95,7 +97,7 @@
   </section>
   <nav class="pager" aria-label="Previous and next chapter">
     <a href="calendars.html" rel="prev"><small>← Previous</small>Calendars</a>
-    <a href="export.html" rel="next"><small>Next →</small>Exporting</a>
+    <a href="history.html" rel="next"><small>Next →</small>Version history</a>
   </nav>
 </main>
 </div>

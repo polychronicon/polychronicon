@@ -12,7 +12,7 @@ const source = process.argv[2] ?? join(here, '../docs/guide');
 const out = join(here, 'guide');
 
 // The line at the top of the start page.
-const status = (version) => `Polychronicon is in development, and there is no download yet. This guide describes version ${version}.`;
+const status = (version) => `This guide describes version ${version}. For the download, see the <a href="../index.html">front page</a>.`;
 
 const extraCss = `
   /* Added for the separate pages */
