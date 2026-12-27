@@ -542,9 +542,12 @@ export function Timeline(props: Props) {
         {breakEls}
         {tickEls}
         {!layout.hasDates && (
-          <text x={16} y={labelBelow ? axisY + 20 : axisY - 12} className="tick-label hint-label" style={{ textAnchor: 'start' }}>
-            No dates yet — give any entry a year to start the time axis
-          </text>
+          // text in a drawing does not wrap; this has room for two lines, which is enough in the smallest window
+          <foreignObject x={16} y={labelBelow ? axisY + 8 : axisY - 39} width={Math.max(0, size.w - 16)} height={30}>
+            <div className="hint-label" style={{ alignItems: labelBelow ? 'start' : 'end' }}>
+              No dates yet — give any entry a year to start the time axis
+            </div>
+          </foreignObject>
         )}
       </svg>
 

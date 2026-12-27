@@ -292,8 +292,9 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     backwards in time, do no harm and are shown. `docs/handover/2026-12-26-missing-file.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
-*   The line "No dates yet" of a project without dates was cut off on the left, because `.tick-label` centres its text. Repaired;
-    the last step of `e2e-organise` checks it in an empty project, with the axis at the top, in the middle and at the bottom.
+*   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
+    two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
+    for each place of the axis, down to 900 by 600 with the entry list open.
 *   Write calendars with `cleanCalendar`, which keeps the order of the fields. Otherwise every save changes the file.
 *   Cycles: year offset+1 is position 1. All options: `docs/CALENDARS.md`
 *   The code of the calendars, `src/core/cal/`: `rules.ts` counts how often a rule applies, `structure.ts` builds years, months and
@@ -400,8 +401,6 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `docs/handover/2026-12-26-sync-closing-fixes.md`, "Found and left"
 *   Two small faults that were found and left: Esc in a window that asks for a name after OK was refused, and the badge with
     the scale over the note of a connection. `docs/handover/2026-12-26-menu-words.md`, which also has six choices the author has not seen.
-*   Found and left: the line "No dates yet" needs 297 px. At 900 by 600 with the entry list open, the timeline has 257, and the end of
-    the line (40 px) is cut off on the right.
 *   Nothing is known yet about using the app, or its novel view, for real work.
 *   Known limits: `docs/ROADMAP.md`. What could come next: H "What could come next"
 

@@ -188,15 +188,32 @@ await win.getByTestId('new-project').click();
 const hint = win.locator('.axis .hint-label');
 await hint.waitFor();
 assert.equal(await win.locator('.card').count(), 0);
-for (const which of ['top', 'bottom', 'middle']) {
-  await win.getByTestId(`align-${which}`).click();
-  await settle(300);
-  await win.screenshot({ path: `${shots}/04-empty-${which}.png` });
-  const [text, canvas] = [await hint.boundingBox(), await win.getByTestId('timeline').boundingBox()];
-  const room = { left: text.x - canvas.x, right: canvas.x + canvas.width - text.x - text.width, top: text.y - canvas.y, bottom: canvas.y + canvas.height - text.y - text.height };
-  assert.ok(text.width > 0 && Object.values(room).every((r) => r >= 0), `${which}: the line lies inside the timeline, with this much room: ${JSON.stringify(room)}`);
+async function hintCheck(lines, name) {
+  for (const which of ['top', 'bottom', 'middle']) {
+    await win.getByTestId(`align-${which}`).click();
+    await settle(300);
+    await win.screenshot({ path: `${shots}/04-empty-${name}-${which}.png` });
+    const text = await hint.evaluate((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      const { left, right, top, bottom } = words.getBoundingClientRect();
+      return { left, right, top, bottom, lines: words.getClientRects().length };
+    });
+    const [canvas, axis] = [await win.getByTestId('timeline').boundingBox(), await win.locator('.axis-line').boundingBox()];
+    const room = { left: text.left - canvas.x, right: canvas.x + canvas.width - text.right, top: text.top - canvas.y, bottom: canvas.y + canvas.height - text.bottom };
+    room.axis = which === 'bottom' ? text.top - axis.y - axis.height : axis.y - text.bottom;
+    assert.ok(text.right > text.left && Object.values(room).every((r) => r >= 0), `${name}, ${which}: the text lies inside the timeline and beside the axis, with this much room: ${JSON.stringify(room)}`);
+    assert.equal(text.lines, lines, `${name}, ${which}: the number of lines`);
+  }
 }
-step('in an empty project, “No dates yet” lies inside the timeline as a whole, with the axis at top / bottom / middle');
+await hintCheck(1, 'wide');
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 600));
+await hintCheck(1, 'small');
+await win.getByTestId('toggle-entry-list').click(); // the details panel is open too: the timeline can't be narrower than this
+await hintCheck(2, 'narrow');
+await win.getByTestId('toggle-entry-list').click();
+await hintCheck(1, 'small again');
+step('in an empty project, “No dates yet” lies inside the timeline as a whole, with the axis at top / bottom / middle, and wraps when the timeline is narrow');
 
 assert.deepEqual(errors, [], 'no renderer errors');
 await app.close();
