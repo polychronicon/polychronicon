@@ -408,8 +408,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `docs/handover/2026-12-26-sync-closing-fixes.md`, "Found and left"
 *   Two small faults that were found and left: Esc in a window that asks for a name after OK was refused, and the badge with
     the scale over the note of a connection. `docs/handover/2026-12-26-menu-words.md`, which also has six choices the author has not seen.
-*   The installer with the question and the license was built and read, but not run: its pages, replacing 1.0.0, and removing are not tried.
-    `docs/handover/2026-12-27-installer-consent.md`
+*   The installer with the question and the license was run on Windows: it replaced an installed 1.0.0, with one entry in the list of apps, and the
+    settings stayed. Not tried: removing the app. Not known: how its pages look at 125% or 150%. `docs/handover/2026-12-27-installer-consent.md`
 *   Nothing is known yet about using the app, or its novel view, for real work.
 *   Known limits: `docs/ROADMAP.md`. What could come next: H "What could come next"
 
