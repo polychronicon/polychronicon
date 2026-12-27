@@ -1,6 +1,6 @@
 {
   "name": "polychronicon",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Timeline-centred writing and worldbuilding app",
   "main": "dist-electron/main.cjs",
   "scripts": {

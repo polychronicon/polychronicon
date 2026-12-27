@@ -108,6 +108,11 @@
 - A project that takes long to open does not come in the place of another one that was opened meanwhile
 - An installer for Windows, and the license texts of all packages in the packed app
 
+## v1.0.1 — the installer asks first (done)
+- The installer asks whether to install Polychronicon, and shows the license with a box to tick, before it writes anything
+- The logo on the pages of the installer, and on those that remove the app
+- Fix: the line “No dates yet” on an empty timeline is no longer cut off on the left, and wraps when the timeline is narrow
+
 ## M3 — search, stats, maps
 - Project-wide search & replace
 - Writing stats over time
