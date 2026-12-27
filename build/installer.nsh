@@ -3,10 +3,13 @@
 
 !ifndef BUILD_UNINSTALLER
 
+; A box to tick on the license page. The button that goes on can't be used until it is ticked.
+!define MUI_LICENSEPAGE_CHECKBOX
+
 ; The first page. electron-builder has none by itself. The page after it shows the license.
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "Do you want to install ${PRODUCT_NAME} ${VERSION}?"
-  !define MUI_WELCOMEPAGE_TEXT "It is installed for you only, without administrator rights. A version that is installed already is replaced.$\r$\n$\r$\nThe next page shows the license. When you agree to it, the installation starts. Before that, nothing is installed.$\r$\n$\r$\nIf ${PRODUCT_NAME} is open, save your work and close it first.$\r$\n$\r$\n$_CLICK"
+  !define MUI_WELCOMEPAGE_TEXT "It is installed for you only, without administrator rights. A version that is installed already is replaced.$\r$\n$\r$\nThe next page shows the license. When you agree to it there and go on, the installation starts. Before that, nothing is installed.$\r$\n$\r$\nIf ${PRODUCT_NAME} is open, save your work and close it first.$\r$\n$\r$\n$_CLICK"
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 

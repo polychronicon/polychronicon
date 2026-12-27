@@ -416,7 +416,7 @@ of the window and the words added to the dictionary are copied from the old sett
 - `src/ui/` — React interface: timeline canvas, inspector, app shell; `src/ui/calendar/` is the calendar editor
 - `electron/` — the desktop shell: file access, dialogs, saving on close
 - `scripts/e2e*.mjs` — end-to-end tests that drive the real app (`npm run e2e` runs all thirteen)
-- `build/` — the logo, and the icon files made from it with `npm run icons`; and `installer.nsh`, what the installer for Windows does before it installs
+- `build/` — the logo, and the icon files and the picture of the installer made from it with `npm run icons`; and `installer.nsh`, what the installer for Windows does before it installs
 - `scripts/licenses.mjs` — collects the license texts of the packages in the app, each time that it is packed
 - `website/` — the web page and the guide on the web; the app does not use it
 

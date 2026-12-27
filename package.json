@@ -70,7 +70,8 @@
     "nsis": {
       "oneClick": false,
       "license": "dist/license-installer.txt",
-      "include": "build/installer.nsh"
+      "include": "build/installer.nsh",
+      "installerSidebar": "build/installerSidebar.bmp"
     },
     "mac": {
       "category": "public.app-category.productivity",

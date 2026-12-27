@@ -1,8 +1,10 @@
 // Makes the icon files from the drawings in build/: run `npm run icons` after a change to a drawing.
 //   logo.svg        32 pixels and more
 //   logo-small.svg  24 pixels and less, with thicker lines
+//   logo-with-name.svg  the picture of the installer for Windows
 // It writes icon.ico (Windows: the program, the window, the taskbar, the page), icon.icns (Mac), and logo-book.svg, which is
-// the book of logo.svg without the dark square; since version 0.9 the app does not use that one. Electron draws them in a window that is never shown.
+// the book of logo.svg without the dark square; since version 0.9 the app does not use that one. And it writes installerSidebar.bmp, which is on the
+// first and last page of the installer and of the program that removes the app. Electron draws them in a window that is never shown.
 import { app, BrowserWindow } from 'electron';
 import { mkdtempSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,20 +14,25 @@ app.setPath('userData', mkdtempSync(path.join(tmpdir(), 'polychronicon-icons-'))
 const dir = path.join(import.meta.dirname, '..', 'build');
 const normal = await fs.readFile(path.join(dir, 'logo.svg'), 'utf8');
 const small = await fs.readFile(path.join(dir, 'logo-small.svg'), 'utf8');
+const withName = await fs.readFile(path.join(dir, 'logo-with-name.svg'), 'utf8');
 
-/** a drawing at its own size: the picture as PNG, and its pixels as red, green, blue, alpha */
+/** a logo at its own size: the picture as PNG, and its pixels as red, green, blue, alpha */
 async function draw(win, size) {
   const svg = (size <= 24 ? small : normal).replace('<svg ', `<svg width="${size}" height="${size}" `);
+  return { size, ...(await picture(win, svg, size, size)) };
+}
+
+async function picture(win, svg, width, height) {
   const { png, rgba } = await win.webContents.executeJavaScript(`(async () => {
     const img = new Image();
     img.src = 'data:image/svg+xml,' + encodeURIComponent(${JSON.stringify(svg)});
     await img.decode();
-    const canvas = Object.assign(document.createElement('canvas'), { width: ${size}, height: ${size} });
+    const canvas = Object.assign(document.createElement('canvas'), { width: ${width}, height: ${height} });
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0);
-    return { png: canvas.toDataURL('image/png').split(',')[1], rgba: [...ctx.getImageData(0, 0, ${size}, ${size}).data] };
+    return { png: canvas.toDataURL('image/png').split(',')[1], rgba: [...ctx.getImageData(0, 0, ${width}, ${height}).data] };
   })()`);
-  return { size, png: Buffer.from(png, 'base64'), rgba: Buffer.from(rgba) };
+  return { png: Buffer.from(png, 'base64'), rgba: Buffer.from(rgba) };
 }
 
 // ---------------------------------------------------------------- Windows
@@ -66,6 +73,30 @@ async function windowsIcon(win) {
   await fs.writeFile(path.join(dir, 'icon.ico'), Buffer.concat([list, ...forWindows.map((x) => x.data)]));
 }
 
+/**
+ * The picture on the left of the installer's first and last page: the logo with its name, as large as on the start screen, on the dark colour of
+ * logo-on-dark.svg, because its letters are light. The installer needs a BMP of exactly this size. Windows enlarges the whole window with it, text and all.
+ */
+async function installerPicture(win) {
+  const [width, height] = [164, 314];
+  const logo = withName.replace('<svg ', '<svg x="14" y="104" ');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#15161a"/>${logo}</svg>`;
+  const { rgba } = await picture(win, svg, width, height);
+  const row = Math.ceil((width * 3) / 4) * 4;
+  const out = Buffer.alloc(54 + row * height);
+  out.write('BM', 'latin1');
+  out.writeUInt32LE(out.length, 2);
+  out.writeUInt32LE(54, 10);
+  out.writeUInt32LE(40, 14);
+  out.writeInt32LE(width, 18);
+  out.writeInt32LE(height, 22);
+  out.writeUInt16LE(1, 26);
+  out.writeUInt16LE(24, 28);
+  // lowest row first, and blue before red
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let c = 0; c < 3; c++) out[54 + (height - 1 - y) * row + x * 3 + c] = rgba[(y * width + x) * 4 + 2 - c];
+  await fs.writeFile(path.join(dir, 'installerSidebar.bmp'), out);
+}
+
 // ---------------------------------------------------------------- Mac
 
 const part = (type, data) => {
@@ -103,11 +134,12 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, focusable: false, skipTaskbar: true });
   await win.loadURL('about:blank');
   await windowsIcon(win);
+  await installerPicture(win);
   await macIcon(win);
   const book = normal.match(/<mask.*<\/g>/s)[0]; // 96 wide and 118 high, from 16,5
   await fs.writeFile(path.join(dir, 'logo-book.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 5 96 118">${book}</svg>\n`);
 
-  console.log('icon.ico, icon.icns and logo-book.svg are made');
+  console.log('icon.ico, icon.icns, logo-book.svg and installerSidebar.bmp are made');
   app.exit();
 }).catch((e) => {
   console.error(e);
