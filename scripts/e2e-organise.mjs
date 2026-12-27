@@ -179,6 +179,25 @@ for (const which of ['top', 'bottom']) {
 }
 step('no overlapping cards at top / bottom / middle, with loose, pinned and hand-placed cards');
 
+// A project without entries: the line that says how to start the time axis can be read in full
+await win.getByTestId('project-menu').click();
+await win.getByTestId('close-project').click();
+await win.getByTestId('new-project').waitFor();
+await app.evaluate((_, dir) => void (process.env.POLYCHRONICON_TEST_DIR = dir), path.join(base, 'Empty'));
+await win.getByTestId('new-project').click();
+const hint = win.locator('.axis .hint-label');
+await hint.waitFor();
+assert.equal(await win.locator('.card').count(), 0);
+for (const which of ['top', 'bottom', 'middle']) {
+  await win.getByTestId(`align-${which}`).click();
+  await settle(300);
+  await win.screenshot({ path: `${shots}/04-empty-${which}.png` });
+  const [text, canvas] = [await hint.boundingBox(), await win.getByTestId('timeline').boundingBox()];
+  const room = { left: text.x - canvas.x, right: canvas.x + canvas.width - text.x - text.width, top: text.y - canvas.y, bottom: canvas.y + canvas.height - text.y - text.height };
+  assert.ok(text.width > 0 && Object.values(room).every((r) => r >= 0), `${which}: the line lies inside the timeline, with this much room: ${JSON.stringify(room)}`);
+}
+step('in an empty project, “No dates yet” lies inside the timeline as a whole, with the axis at top / bottom / middle');
+
 assert.deepEqual(errors, [], 'no renderer errors');
 await app.close();
 console.log('E2E ORGANISE PASSED');

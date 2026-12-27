@@ -124,7 +124,6 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .tick.major { stroke: var(--accent); stroke-width: 1.5; }
 .tick-label { fill: var(--muted); font-size: 11px; text-anchor: middle; }
 .tick-label.major { fill: var(--accent-2); font-weight: 600; }
-text.tick-label:only-child { text-anchor: start; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .edges { position: absolute; left: 0; top: 0; overflow: visible; }
 .edge-line { fill: none; stroke: #7d7b88; stroke-width: 2; pointer-events: none; }
