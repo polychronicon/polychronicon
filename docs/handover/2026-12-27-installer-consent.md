@@ -1,6 +1,6 @@
 # The installer asks first, and shows the license
 
-27 December 2026, on top of `4dbe406`. The version is still 1.0.0, and nothing was published: the public installer of 1.0.0 does not have this.
+27 December 2026, on top of `c0c3f84`. The version is still 1.0.0, and nothing was published: the public installer of 1.0.0 does not have this.
 
 ## Why
 

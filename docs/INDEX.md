@@ -94,7 +94,7 @@ Do not ask these again, and do not undo them.
 *   **27 December 2026, the version and the license:** 1.0.0 is the version with version history, exporting and the first installer. Nobody may sell the app;
     writers may sell what they write in it. `docs/handover/2026-12-27-installer.md`
 *   **27 December 2026, the installer:** before it installs anything, it asks whether the person wants to install, and to agree to the license. The author wants a box to
-    tick for the license, our logo on the pages, and the question in English. The public installer of 1.0.0 has none of this yet. Five small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
+    tick for the license, our logo on the pages, and the question in English. Public since 1.0.1; the installer of 1.0.0 has none of this. Five small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.
@@ -351,15 +351,17 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   `website/guide/` is made from `docs/guide` with `node website/make-guide.mjs`: do not edit its pages by hand. The line at the top of the
     guide's first page is in the script (`status`).
 *   `website/index.html` has the addresses of the two downloads, and their sizes. They hold the version and the names of the files, so a new release
-    needs new ones there and in the README. The release has two files, the installer and the zip, and is tag `1.0.0`: a tag that begins with `v` starts `.github/workflows/build.yml`. The names of the
+    needs new ones there and in the README. A release has two files, the installer and the zip, and its tag is only the version, like `1.0.1`: a tag that begins with `v` starts `.github/workflows/build.yml`. The names of the
     files have no spaces, because GitHub changes them.
+*   **The public version is 1.0.1.** 1.0.0 stays online as it is. A release goes in this order, so that no link ever leads to a file that is not there: a commit with the version; the tests;
+    `npm run dist:win` from that commit; push it; a draft release on it with the two files; publish; download both and compare their SHA-256; and only then push a second commit, with
+    the links and sizes in `website/index.html` and the README. A size there is the number of bytes divided by a million, rounded.
 *   `README.md` is the first thing a visitor sees, so it begins with the logo, the notice that the project is developed entirely by AI, and links to the guide on the web
     (GitHub shows `docs/guide/index.html` as code). Its logo is `build/logo-on-dark.svg`: the name in `logo-with-name.svg` has light letters, which can't be
     read on a white page.
-*   Commit after each version. A release has four files: `Polychronicon-vX.Y-windows.zip`, `-mac-apple-silicon.zip`,
-    `-mac-intel.zip` and `-source.zip`. After `npm run build`, `npx electron-builder --win zip` makes the first in `release/`,
-    `npx electron-builder --mac zip --x64 --arm64` the next two (`…-arm64-mac.zip` is Apple Silicon, `…-mac.zip` Intel), and
-    `git archive --format=zip -o <file> HEAD` the last. The names are changed by hand.
+*   Commit after each version. A release has two files, named above; the names are changed by hand. There is no download for a Mac. After `npm run build`,
+    `npx electron-builder --mac zip --x64 --arm64` makes two zips for it in `release/` (`…-arm64-mac.zip` is Apple Silicon, `…-mac.zip` Intel).
+    GitHub adds the source to a release by itself; `git archive --format=zip -o <file> HEAD` makes such a zip here.
 *   On Linux without a screen, a suite runs with `xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/<suite>.mjs`.
 *   The license is the Sustainable Use License, version 1.0 (`SUL-1.0`): nobody may sell the app, and writers may sell what they write in it. The license does not say the
     second by itself: the author states it in the README and on top of `LICENSE.txt` in the packed app (`STATEMENT` in `scripts/licenses.mjs`). **Say that the source is
@@ -409,7 +411,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   Two small faults that were found and left: Esc in a window that asks for a name after OK was refused, and the badge with
     the scale over the note of a connection. `docs/handover/2026-12-26-menu-words.md`, which also has six choices the author has not seen.
 *   The installer with the question and the license was run on Windows: it replaced an installed 1.0.0, with one entry in the list of apps, and the
-    settings stayed. Not tried: removing the app. Not known: how its pages look at 125% or 150%. `docs/handover/2026-12-27-installer-consent.md`
+    settings stayed. That was a build from before 1.0.1, with the same pages; the installer of 1.0.1 itself was only read, not run. Not tried: removing the app. Not known: how its pages look at 125% or 150%. `docs/handover/2026-12-27-installer-consent.md`
 *   Nothing is known yet about using the app, or its novel view, for real work.
 *   Known limits: `docs/ROADMAP.md`. What could come next: H "What could come next"
 
