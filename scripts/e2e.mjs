@@ -1,0 +1,404 @@
+// End-to-end check: drives the real Electron app. Run with: xvfb-run -a node scripts/e2e.mjs
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import electronPath from 'electron';
+import { _electron as electron } from 'playwright-core';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { base } from './testFolder.mjs';
+
+const shots = process.env.E2E_SHOTS ?? path.join(base, 'shots');
+const projectDir = path.join(base, 'Sample World');
+await fs.rm(base, { recursive: true, force: true });
+await fs.mkdir(shots, { recursive: true });
+
+// a one-pixel picture for the background image check
+const image = path.join(base, 'dawn.png');
+await fs.writeFile(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8Dwn4EIwDiqkL4KAcT9GO0U4BxoAAAAAElFTkSuQmCC', 'base64'));
+
+const env = {
+  ...process.env,
+  POLYCHRONICON_TEST_DIR: projectDir,
+  POLYCHRONICON_USER_DATA: path.join(base, 'userdata'),
+  POLYCHRONICON_TEST_IMAGE: process.env.E2E_IMAGE ?? image,
+};
+
+async function launch() {
+  const app = await electron.launch({ args: ['.', '--no-sandbox'], env });
+  const win = await app.firstWindow();
+  await win.setViewportSize({ width: 1440, height: 880 }).catch(() => {});
+  const errors = [];
+  win.on('pageerror', (e) => errors.push(String(e)));
+  win.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  return { app, win, errors };
+}
+
+const card = (win, title) => win.locator('.card', { hasText: title }).first();
+const step = (s) => console.log('•', s);
+
+// ---------------------------------------------------------------- an app that can't start
+// Electron would show a box on the main screen. `-r` runs this before the app, so that no box comes up if the check fails.
+const noBox = path.join(base, 'no-box.cjs');
+await fs.writeFile(noBox, `const { app, BrowserWindow, dialog } = require('electron');
+dialog.showErrorBox = (title, text) => { console.log('BOX', title, text); process.exit(9); };
+if (process.env.E2E_NO_PAGE) BrowserWindow.prototype.loadFile = () => { throw new Error('no page'); };
+if (process.env.E2E_OLD) { // an app that goes on after all opens no window, and has settings of its own
+  app.setPath('userData', process.env.E2E_OLD);
+  app.whenReady = () => { console.log('WENT ON'); process.exit(9); };
+}`);
+const args = ['-r', noBox, '--remote-debugging-port=0', '.', '--no-sandbox']; // the port tells watch-windows.ps1 that this is a test
+const start = (env) => new Promise((resolve) => {
+  execFile(electronPath, args, { env, timeout: 8000 }, (err, out, errOut) => resolve([err?.code, out + errOut]));
+});
+for (const [wrong, error] of [[{ POLYCHRONICON_USER_DATA: 'no-drive' }, 'Path must be absolute'], [{ E2E_NO_PAGE: '1' }, 'no page']]) {
+  const [code, text] = await start({ ...env, ...wrong });
+  assert.deepEqual([code, text.includes(`Error: ${error}`), text.includes('BOX')], [1, true, false], `ends by itself, with the error in the console:\n${text}`);
+}
+step('an app that can’t start says why in the console and ends, without a box on the screen');
+
+// The variables had another name up to version 0.8. A script that still sets those would open the app on the screen, with the settings of the person there.
+const oldStart = path.join(base, 'old start', 'userdata');
+await fs.mkdir(path.join(oldStart, '..', 'chronicle'), { recursive: true });
+await fs.writeFile(path.join(oldStart, '..', 'chronicle', 'settings.json'), '{}'); // the app would copy this if it went on
+const { POLYCHRONICON_TEST_DIR: _dir, POLYCHRONICON_USER_DATA: _data, POLYCHRONICON_TEST_IMAGE: _image, ...none } = env;
+for (const [set, says] of [
+  [{ CHRONICLE_TEST_DIR: projectDir }, 'POLYCHRONICON_TEST_DIR instead of CHRONICLE_TEST_DIR'],
+  [{ POLYCHRONICON_TEST_DIR: projectDir, CHRONICLE_USER_DATA: oldStart }, 'POLYCHRONICON_USER_DATA instead of CHRONICLE_USER_DATA'],
+]) {
+  const [code, text] = await start({ ...none, ...set, E2E_OLD: oldStart });
+  assert.deepEqual([code, text.includes(says), /BOX|WENT ON/.test(text)], [1, true, false], `stops at once, with the new names in the console:\n${text}`);
+}
+await assert.rejects(fs.access(path.join(oldStart, 'settings.json')), 'and nothing of the app has run');
+step('a script with the variables of before the new name is stopped, without a window');
+
+// ---------------------------------------------------------------- the settings from before the new name
+// The old folder is the one beside the folder that the test uses, never the one of the person at the computer.
+{
+  const [folder, old] = ['userdata', 'chronicle'].map((x) => path.join(base, 'settings', x));
+  const known = path.join(base, 'settings', 'Known world');
+  await fs.mkdir(known, { recursive: true });
+  await fs.writeFile(path.join(known, 'project.json'), '{}'); // the start screen names only projects that are there
+  const words = 'Kessel\nQuenlith\n';
+  const had = {
+    'settings.json': JSON.stringify({ editorSize: 23, autosaveMinutes: -1 }),
+    'recent.json': JSON.stringify([{ path: known, name: 'The world from before' }]),
+    'window.json': JSON.stringify({ x: 40, y: 50, width: 1100, height: 720, maximized: false }),
+    'Custom Dictionary.txt': `${words}checksum_v1 = ${createHash('md5').update(words).digest('hex')}`,
+    'Something else.txt': 'stays behind',
+  };
+  const { 'Something else.txt': _, ...own } = had;
+  const read = async (dir) => Object.fromEntries(await Promise.all(Object.keys(had).map(async (f) => [f, await fs.readFile(path.join(dir, f), 'utf8').catch(() => undefined)])));
+  const put = (dir, files) => Promise.all(Object.entries(files).map(([f, text]) => fs.writeFile(path.join(dir, f), text)));
+  /** start with this folder; what the app then has */
+  const startWith = async () => {
+    const app = await electron.launch({ args: ['.', '--no-sandbox'], env: { ...env, POLYCHRONICON_USER_DATA: folder } });
+    assert.equal(await app.evaluate(({ app }) => app.getName()), 'polychronicon', 'without the variable of the tests, the folder has this name');
+    const win = await app.firstWindow();
+    await win.getByTestId('open-project').waitFor();
+    await win.waitForTimeout(300); // the list of projects comes a moment later
+    const has = {
+      recent: await win.locator('.recent-item span:first-child').allInnerTexts(),
+      words: await app.evaluate(({ session }) => session.defaultSession.listWordsInSpellCheckerDictionary()),
+    };
+    await win.getByTestId('new-sample').click();
+    await win.getByTestId('settings-btn').click();
+    has.autosaveOff = await win.getByTestId('autosave-off').evaluate((el) => el.classList.contains('on'));
+    await fs.rm(projectDir, { recursive: true });
+    await app.close();
+    return has;
+  };
+
+  await fs.mkdir(old, { recursive: true });
+  await put(old, had);
+  assert.deepEqual(await startWith(), { recent: ['The world from before'], words: ['Kessel', 'Quenlith'], autosaveOff: true });
+  const { 'recent.json': recent, ...copied } = await read(folder);
+  const { 'recent.json': _list, ...same } = own;
+  assert.deepEqual(copied, { ...same, 'Something else.txt': undefined }, 'the same files, and only those');
+  assert.deepEqual(JSON.parse(recent).map((r) => r.name), ['Sample World', 'The world from before'], 'the list goes on');
+  assert.deepEqual([await read(old), (await fs.readdir(old)).length], [had, 5], 'the old folder stays as it was');
+  step('the first start takes over the settings, recent projects, window place and own words from the old folder beside it');
+
+  await put(folder, { 'settings.json': '{"autosaveMinutes":0}' });
+  for (const f of ['recent.json', 'Custom Dictionary.txt']) await fs.rm(path.join(folder, f));
+  assert.deepEqual(await startWith(), { recent: [], words: [], autosaveOff: false }, 'a later start takes nothing over again');
+  assert.equal((await read(folder))['settings.json'], '{"autosaveMinutes":0}');
+  assert.deepEqual(await read(old), had);
+  step('a later start leaves the app’s own files alone, also when one of them is gone');
+
+  await fs.rm(folder, { recursive: true });
+  await fs.rm(path.join(old, 'settings.json'));
+  await fs.mkdir(path.join(old, 'settings.json')); // a file that can't be copied
+  assert.deepEqual(await startWith(), { recent: ['The world from before'], words: ['Kessel', 'Quenlith'], autosaveOff: false });
+  step('a file that can’t be copied stops neither the app nor the others');
+}
+
+// ---------------------------------------------------------------- session 1
+let { app, win, errors } = await launch();
+await win.getByTestId('new-sample').click();
+await win.waitForSelector('.card');
+await win.waitForTimeout(400);
+step(`sample world created with ${await win.locator('.card').count()} cards`);
+await win.screenshot({ path: `${shots}/01-sample.png` });
+
+const files = await fs.readdir(path.join(projectDir, 'entries'));
+assert.equal(files.length, 9, 'nine entry files on disk');
+step('9 entry files written');
+
+// Parallel entry next to "The Coming of Man"
+await reveal('The Coming of Man');
+await card(win, 'The Coming of Man').click();
+await win.getByRole('button', { name: '+ Parallel' }).click();
+await win.getByTestId('entry-title').fill('The Dwarves Go Under');
+await win.waitForTimeout(200);
+assert.equal(await win.locator('.card').count(), 10);
+step('parallel entry added');
+
+// Background image on it
+await win.getByRole('button', { name: 'Choose image…' }).click();
+await win.waitForSelector('.card.has-image');
+step('background image set');
+
+// Blocked connection: later scene -> creation
+// Pan the canvas so a card is comfortably on screen.
+async function reveal(title) {
+  const tlb = await win.getByTestId('timeline').boundingBox();
+  for (let i = 0; i < 6; i++) {
+    const b = await card(win, title).boundingBox();
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    const dx = cx < tlb.x + 150 || cx > tlb.x + tlb.width - 150 ? tlb.x + tlb.width / 2 - cx : 0;
+    const dy = cy < tlb.y + 100 || cy > tlb.y + tlb.height - 100 ? tlb.y + tlb.height / 2 - cy : 0;
+    if (!dx && !dy) return;
+    const sx = tlb.x + tlb.width / 2;
+    const sy = tlb.y + 30;
+    await win.mouse.move(sx, sy);
+    await win.mouse.down();
+    await win.mouse.move(sx + dx, sy + dy, { steps: 6 });
+    await win.mouse.up();
+    await win.waitForTimeout(80);
+  }
+}
+
+// Pan until both cards are on screen: a drag cannot end on a card outside the window.
+async function revealBoth(a, b) {
+  const tlb = await win.getByTestId('timeline').boundingBox();
+  const inside = (r) => r.x > tlb.x && r.x + r.width < tlb.x + tlb.width && r.y > tlb.y && r.y + r.height < tlb.y + tlb.height;
+  for (let i = 0; i < 12; i++) {
+    const ra = await card(win, a).boundingBox();
+    const rb = await card(win, b).boundingBox();
+    if (inside(ra) && inside(rb)) return;
+    const limit = (d, max) => Math.max(-max, Math.min(max, d));
+    const dx = limit(tlb.x + tlb.width / 2 - (Math.min(ra.x, rb.x) + Math.max(ra.x + ra.width, rb.x + rb.width)) / 2, tlb.width / 2 - 20);
+    const dy = limit(tlb.y + tlb.height / 2 - (Math.min(ra.y, rb.y) + Math.max(ra.y + ra.height, rb.y + rb.height)) / 2, tlb.height / 2 - 40);
+    const sx = tlb.x + tlb.width / 2;
+    const sy = tlb.y + (dy < 0 ? tlb.height - 30 : 30);
+    await win.mouse.move(sx, sy);
+    await win.mouse.down();
+    await win.mouse.move(sx + dx, sy + dy, { steps: 6 });
+    await win.mouse.up();
+    await win.waitForTimeout(80);
+  }
+  assert.fail(`“${a}” and “${b}” do not fit on screen together`);
+}
+
+async function dragConnect(fromTitle, toTitle) {
+  await revealBoth(fromTitle, toTitle);
+  const from = card(win, fromTitle).locator('.handle.out');
+  const fb = await from.boundingBox();
+  const tb = await card(win, toTitle).boundingBox();
+  await win.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 8 });
+  await win.waitForTimeout(100);
+  const shot = `${shots}/connect-${fromTitle.slice(0, 8)}-${toTitle.slice(0, 8)}.png`.replace(/ /g, '_');
+  await win.screenshot({ path: shot });
+  await win.mouse.up();
+  await win.waitForTimeout(200);
+}
+const linksBefore = await win.locator('g.edge').count();
+await dragConnect('The gates close', 'Mira finds the letter');
+const toastText = await win.getByTestId('toasts').innerText();
+assert.match(toastText, /backwards|before/i, 'blocked with a reason');
+step(`backwards connection blocked: “${toastText.trim().split('\n')[0]}”`);
+
+// Valid connection: dwarves -> ember pact
+await win.keyboard.press('Escape');
+await dragConnect('The Dwarves Go Under', 'The First Crown');
+await win.waitForTimeout(900);
+assert.equal(await win.locator('g.edge').count(), linksBefore + 1, 'one new connection');
+const tl = JSON.parse(await fs.readFile(path.join(projectDir, 'timeline.json'), 'utf8'));
+assert.equal(tl.links.length, linksBefore + 1, 'and it is saved');
+step('forward connection made and saved');
+
+// Hover a connection note
+await win.keyboard.press('f');
+await win.waitForTimeout(300);
+const dot = win.locator('.link-dot.filled').first();
+await dot.hover();
+await win.waitForSelector('.link-card');
+await win.screenshot({ path: `${shots}/02-link-note.png` });
+step('connection info card shows on hover');
+
+// Edit an empty connection's note
+await win.mouse.move(5, 300);
+await win.locator('.link-dot.empty').first().click();
+await win.locator('.link-card.editing textarea').fill('They flee the same fire.');
+await win.getByRole('button', { name: 'Save', exact: true }).click();
+step('connection note edited');
+
+// Date entry with a blocked date
+await reveal('Flight from Kessel');
+await card(win, 'Flight from Kessel').click();
+await win.getByTestId('date-era').selectOption('Age of Men');
+await win.getByTestId('date-year').fill('200');
+await win.getByTestId('date-year').press('Enter');
+await win.waitForSelector('[data-testid=date-error]');
+step(`invalid date refused: “${await win.getByTestId('date-error').innerText()}”`);
+await win.getByTestId('date-year').fill('312');
+await win.getByTestId('date-year').press('Enter');
+await win.getByTestId('date-month').selectOption('Longnight');
+await win.getByTestId('date-day').fill('2');
+await win.getByTestId('date-day').press('Enter');
+await win.waitForTimeout(200);
+assert.equal(await win.locator('[data-testid=date-error]').count(), 0);
+step('valid date accepted');
+
+// Time zoom
+const badge = win.locator('.zoom-badge');
+const before = await badge.innerText();
+const tlBox = await win.getByTestId('timeline').boundingBox();
+await win.mouse.move(tlBox.x + tlBox.width * 0.6, tlBox.y + tlBox.height / 2);
+for (let i = 0; i < 25; i++) await win.mouse.wheel(0, -120);
+await win.waitForTimeout(250);
+const after = await badge.innerText();
+step(`time zoom: ${before} → ${after}`);
+await win.screenshot({ path: `${shots}/03-zoomed.png` });
+await win.getByTestId('scale-true').click();
+await win.keyboard.press('f');
+await win.waitForTimeout(300);
+await win.screenshot({ path: `${shots}/03b-true-scale.png` });
+await win.getByTestId('scale-compact').click();
+await win.keyboard.press('f');
+await win.waitForTimeout(300);
+
+// Manual mode: drag a card down two lanes
+await win.getByTestId('auto-toggle').uncheck();
+await reveal('Meanwhile, the council');
+const mc = card(win, 'Meanwhile, the council');
+const mb = await mc.boundingBox();
+await win.mouse.move(mb.x + 60, mb.y + 30);
+await win.mouse.down();
+await win.mouse.move(mb.x + 60, mb.y + 30 + 160, { steps: 10 });
+await win.mouse.up();
+await win.waitForTimeout(900);
+const mb2 = await mc.boundingBox();
+assert.ok(mb2.y > mb.y + 60, 'card moved down');
+step('manual drag moved the card');
+await win.screenshot({ path: `${shots}/04-manual.png` });
+
+// Undo / redo
+await win.keyboard.press('Control+z');
+await win.waitForTimeout(100);
+const mb3 = await mc.boundingBox();
+assert.ok(Math.abs(mb3.y - mb.y) < 4, 'undo restored position');
+await win.keyboard.press('Control+Shift+z');
+await win.waitForTimeout(800);
+step('undo/redo work');
+
+// Remember the state, then quit (close handler flushes pending saves)
+const snapshot = {};
+for (const f of ['project.json', 'timeline.json']) snapshot[f] = await fs.readFile(path.join(projectDir, f), 'utf8');
+const positions = await win.$$eval('.card', (els) => els.map((e) => [e.dataset.entryId, e.style.left, e.style.top]).sort());
+assert.deepEqual(errors, [], 'no renderer errors');
+await app.close();
+
+// ---------------------------------------------------------------- session 2: reopen
+({ app, win, errors } = await launch());
+await win.getByTestId('open-project').click();
+await win.waitForSelector('.card');
+await win.waitForTimeout(500);
+const positions2 = await win.$$eval('.card', (els) => els.map((e) => [e.dataset.entryId, e.style.left, e.style.top]).sort());
+assert.deepEqual(positions2.map((p) => p[0]), positions.map((p) => p[0]), 'same entries after reopen');
+const tl2 = JSON.parse(await fs.readFile(path.join(projectDir, 'timeline.json'), 'utf8'));
+assert.ok(tl2.links.some((l) => l.note === 'They flee the same fire.'), 'note persisted');
+const proj2 = JSON.parse(await fs.readFile(path.join(projectDir, 'project.json'), 'utf8'));
+assert.equal(proj2.view.autoLayout, false, 'manual mode persisted');
+await win.waitForTimeout(900);
+assert.equal(await win.getByTestId('save-state').innerText(), 'Saved', 'reopening does not rewrite anything');
+for (const f of ['timeline.json']) assert.equal(await fs.readFile(path.join(projectDir, f), 'utf8'), snapshot[f], `${f} unchanged by reopen`);
+await win.screenshot({ path: `${shots}/05-reopened.png` });
+step('reopened: entries, notes, manual layout and files all intact');
+
+// Two commands before the screen is redrawn: the second one used to drop the first. No hand is this fast, but a computer that stalls passes keys and clicks on like this.
+await win.getByTestId('toggle-entry-list').click();
+const entryCount = async () => parseInt(await win.locator('.tl-list-head .muted').innerText(), 10);
+const council = '[data-testid=tl-row]:has-text("Meanwhile, the council")';
+const addAnd = async (second) => {
+  await win.locator(council).click();
+  await win.waitForTimeout(150);
+  const n = await entryCount();
+  await win.evaluate(({ key, click }) => {
+    document.querySelector('[data-testid=add-entry]').click();
+    if (key) window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+    else document.querySelector(click).click();
+  }, second);
+  await win.waitForTimeout(250);
+  return (await entryCount()) - n;
+};
+const dropped = []; // every command is tried, so that a failure names all of them
+for (const [what, second, added, sees] of [
+  ['H', { key: 'h' }, 1, council.replace(']', '].hidden')],
+  ['H again', { key: 'h' }, 1, council.replace(']', ']:not(.hidden)')],
+  ['N', { key: 'n' }, 2, '[data-testid=tl-row]:has-text("Next")'],
+  ['a type', { click: '[data-testid=entry-inspector] .segmented button:nth-child(2)' }, 1, `${council}:has-text("Lore")`],
+  ['Re-arrange', { click: '[title^="Put every card back"]' }, 1, council],
+  ['Auto-arrange', { click: '[data-testid=auto-toggle]' }, 1, '[data-testid=auto-toggle]:checked'],
+  ['Follow auto-arrange', { click: '[data-testid=follow-auto]' }, 1, '.card:has-text("Meanwhile, the council") .pin'],
+  ['Axis top', { click: '[data-testid=align-top]' }, 1, '[data-testid=align-top].on'],
+  ['True scale', { click: '[data-testid=scale-true]' }, 1, '[data-testid=scale-true].on'],
+  ['Delete', { key: 'Delete' }, 0, null],
+]) {
+  const n = await addAnd(second);
+  if (n !== added) dropped.push(`${what}: ${n} instead of ${added} more entries`);
+  if (sees ? !(await win.locator(sees).count()) : await win.locator(council).count()) dropped.push(`${what}: did not do its own work`);
+}
+assert.deepEqual(dropped, [], 'a command dropped the change just before it');
+const all = await entryCount();
+const undoButton = win.getByRole('button', { name: 'Undo', exact: true });
+await undoButton.click();
+assert.equal(await win.locator(council).count(), 1, 'the first undo brings the deleted entry back');
+assert.equal(await entryCount(), all + 1, 'and keeps the entry added just before');
+await undoButton.click();
+assert.equal(await entryCount(), all, 'the second undo takes that one back');
+step('two commands before the screen is redrawn both count, and each is an undo step of its own');
+
+// A change before the first frame after opening: fitting the view used to put the project back as it was opened
+await win.waitForTimeout(900);
+const pxPerDay = async () => JSON.parse(await fs.readFile(path.join(projectDir, 'project.json'), 'utf8')).view.pxPerDay;
+const pxBefore = await pxPerDay();
+await win.getByTestId('project-menu').click();
+await win.getByTestId('close-project').click();
+await win.getByTestId('open-project').waitFor();
+await win.evaluate(() => {
+  const own = window.requestAnimationFrame;
+  const held = [];
+  window.requestAnimationFrame = (fn) => held.push(fn);
+  window.__drawFirstFrame = () => {
+    window.requestAnimationFrame = own;
+    held.forEach((fn) => fn(performance.now()));
+  };
+});
+await win.getByTestId('open-project').click();
+await win.waitForSelector('.card');
+const opened = await entryCount();
+await win.evaluate(() => document.querySelector('[data-testid=add-entry]').click());
+await win.waitForTimeout(200);
+await win.evaluate(() => window.__drawFirstFrame());
+await win.waitForTimeout(900);
+assert.notEqual(await pxPerDay(), pxBefore, 'the view was fitted to the true scale');
+assert.equal(await entryCount(), opened + 1, 'the entry added before the first frame is still there');
+step('a change made before the first frame after opening stays');
+assert.deepEqual(errors, [], 'no renderer errors');
+await app.close();
+console.log('E2E PASSED');

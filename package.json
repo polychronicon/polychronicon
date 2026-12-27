@@ -1,0 +1,100 @@
+{
+  "name": "polychronicon",
+  "version": "1.0.0",
+  "description": "Timeline-centred writing and worldbuilding app",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "node scripts/build-electron.mjs && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build": "tsc -p tsconfig.json && vite build && node scripts/build-electron.mjs",
+    "start": "npm run build && electron .",
+    "icons": "electron scripts/make-icons.mjs",
+    "test": "vitest run --dir src",
+    "typecheck": "tsc -p tsconfig.json",
+    "dist:win": "npm run build && electron-builder --win nsis zip",
+    "e2e": "npm run build && node scripts/e2e.mjs && node scripts/e2e-interactions.mjs && node scripts/e2e-writing.mjs && node scripts/e2e-organise.mjs && node scripts/e2e-calendars.mjs && node scripts/e2e-visibility.mjs && node scripts/e2e-closing.mjs && node scripts/e2e-sync.mjs && node scripts/e2e-links.mjs && node scripts/e2e-export.mjs && node scripts/e2e-history.mjs && node scripts/e2e-layout.mjs && node scripts/e2e-novel.mjs",
+    "dist:mac": "npm run build && electron-builder --mac dmg zip --x64 --arm64"
+  },
+  "author": "The author of Polychronicon",
+  "license": "SUL-1.0",
+  "devDependencies": {
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@types/node": "^26.6.11",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "markdown-it": "^15.0.3",
+    "playwright-core": "^1.65.2",
+    "prosemirror-markdown": "^1.14.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "wait-on": "^9.5.1",
+    "yaml": "^2.9.1"
+  },
+  "private": true,
+  "build": {
+    "appId": "app.polychronicon",
+    "productName": "Polychronicon",
+    "beforePack": "./scripts/licenses.mjs",
+    "files": [
+      "dist/**",
+      "!dist/license*",
+      "dist-electron/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "extraFiles": [
+        { "from": "dist/license.txt", "to": "LICENSE.txt" },
+        { "from": "dist/licenses.txt", "to": "LICENSES.packages.txt" }
+      ]
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "extraResources": [
+        { "from": "dist/license.txt", "to": "LICENSE.txt" },
+        { "from": "dist/licenses.txt", "to": "LICENSES.packages.txt" }
+      ],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": null,
+      "hardenedRuntime": false,
+      "darkModeSupport": true
+    },
+    "dmg": {
+      "title": "Polychronicon ${version}"
+    }
+  }
+}

@@ -1,0 +1,1529 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import logo from '../../build/logo-with-name.svg';
+import { buildGraph } from '../core/graph';
+import { type Clip, copyEntries, insertOnLink, parseClip, pasteClip, serializeClip, setTypes } from '../core/clipboard';
+import { addCategory, deleteCategory, type Group, moveCategory, renameCategory, setCategory } from '../core/categories';
+import { AXIS_HALF, CARD_H, CARD_W, clampLane, layoutTimeline, makeTimeScale, STEP_PX, yToLane } from '../core/layout';
+import { type Entry, ENTRY_TYPES, type EntryType, makeId, type ManualPos, type PaneLayout, type Place, type Project, newProject, VISIBLE_PANES, type WorkspaceState } from '../core/model';
+import { wordsInMarkdown } from '../core/markdown';
+import type { Editor } from '@tiptap/react';
+import { FormatBar } from './editor/FormatBar';
+import { WritingView } from './WritingView';
+import type { NovelPage } from './editor/NovelEditor';
+import { NovelView, shownNovel } from './NovelView';
+import { type Addition, type AddRequest, AddScenes, scenes } from './AddScenes';
+import { insertScenes } from '../core/novel';
+import { addScenes, newScene } from '../core/novelDoc';
+import { follow, timelineOrder } from '../core/order';
+import * as ops from '../core/ops';
+import { sampleProject } from '../core/sample';
+import { api } from '../platform/api';
+import { Conflicts } from './Conflicts';
+import { ContextMenu, type MenuItem, type MenuState } from './ContextMenu';
+import { type ExportRequest, ExportWindow } from './Export';
+import { HistoryWindow } from './History';
+import { Inspector } from './Inspector';
+import { type Settings, useSettings } from './settings';
+import { AXIS_EDGE, type ContextTarget, type Move, type Selection, selectedIds, selectEntries, Timeline, type Viewport } from './Timeline';
+import { type CommitOptions, useProject } from './useProject';
+import { kbd, withCtrl } from './platform';
+import { between } from './range';
+import { TimelineEntryList } from './TimelineEntryList';
+import { timelineView } from '../core/visibility';
+import { CalendarEditor } from './calendar/CalendarEditor';
+import { applyCalendars } from '../core/cal/projectOps';
+import type { CalendarDef, CalendarMatch } from '../core/cal/types';
+import { linkMatchingTags, renameWithTags } from '../core/links';
+import { systemOf } from '../core/cal/system';
+import { dateLabel } from './dateLabel';
+import { type LinkApi, LinkContext } from './editor/links';
+import { TagTypeManager } from './TagTypes';
+
+interface Toast {
+  id: number;
+  text: string;
+  kind: 'info' | 'error';
+  /** stays until the writer has seen it */
+  stay?: boolean;
+}
+
+export function App() {
+  const { settings, update: updateSettings } = useSettings();
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+  const toast = useCallback((text: string, kind: Toast['kind'] = 'info') => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t.filter((x) => x.stay), ...t.filter((x) => !x.stay).slice(-3), { id, text, kind }]);
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 6000 : 3500);
+  }, []);
+  /** for what comes up by itself: the writer can be typing, or looking away */
+  const tell = useCallback((text: string | null) => {
+    if (text === null) return setToasts((t) => t.filter((x) => !x.stay));
+    const id = ++toastId.current;
+    setToasts((t) => [...t.filter((x) => x.stay && x.text !== text).slice(-3), { id, text, kind: 'info', stay: true }, ...t.filter((x) => !x.stay)]);
+  }, []);
+
+  const store = useProject(settings.autosaveMinutes, tell);
+  const { project, root } = store;
+
+  return (
+    <>
+      {!project || !root ? <Welcome store={store} toast={toast} /> : <Workspace key={root} project={project} store={store} toast={toast} settings={settings} updateSettings={updateSettings} />}
+      <Toasts toasts={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+      {store.question && <Conflicts {...store.question} />}
+    </>
+  );
+}
+
+type Store = ReturnType<typeof useProject>;
+
+function Toasts({ toasts, onClose }: { toasts: Toast[]; onClose: (id: number) => void }) {
+  return (
+    <div className="toasts" data-testid="toasts">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast ${t.kind} ${t.stay ? 'stay' : ''}`}>
+          {t.stay ? <span>{t.text}</span> : t.text}
+          {/* the cursor stays in the text that is being written */}
+          {t.stay && <button onMouseDown={(e) => e.preventDefault()} onClick={() => onClose(t.id)} data-testid="toast-ok">OK</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- welcome
+
+function Welcome({ store, toast }: { store: Store; toast: (t: string, k?: 'info' | 'error') => void }) {
+  const [recent, setRecent] = useState<{ path: string; name: string }[]>([]);
+  useEffect(() => {
+    api.getRecent().then(setRecent).catch(() => setRecent([]));
+  }, []);
+  const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? 'My World';
+
+  const create = async (sample: boolean) => {
+    try {
+      const dir = await api.newProjectDialog();
+      if (!dir) return;
+      const name = folderName(dir);
+      await store.create(dir, sample ? sampleProject(name) : newProject(name));
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    }
+  };
+  const open = async (dir?: string | null) => {
+    try {
+      const d = dir ?? (await api.openProjectDialog());
+      if (!d) return;
+      await store.load(d);
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    }
+  };
+
+  return (
+    <div className="welcome">
+      <div className="welcome-card">
+        <h1><img src={logo} alt="Polychronicon" /></h1>
+        <p className="muted">Write and build worlds along a branching timeline.</p>
+        <div className="welcome-actions">
+          <button className="primary" onClick={() => create(false)} data-testid="new-project">New project…</button>
+          <button onClick={() => open()} data-testid="open-project">Open project…</button>
+          <button onClick={() => create(true)} data-testid="new-sample">New sample world…</button>
+        </div>
+        {recent.length > 0 && (
+          <div className="recent">
+            <label className="field-label">Recent</label>
+            {recent.map((r) => (
+              <button key={r.path} className="recent-item" onClick={() => open(r.path)}>
+                <span>{r.name}</span>
+                <span className="muted small">{r.path}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+// ---------------------------------------------------------------- workspace
+
+const joinPath = (a: string, b: string) => `${a.replace(/[\\/]+$/, '')}/${b}`;
+
+/** All entries in timeline order. Sorted again only when a date, a connection or the set of entries changes, not while typing. */
+function useTimelineOrder(p: Project): string[] {
+  const last = useRef<{ p: Project; order: string[] } | null>(null);
+  const was = last.current?.p;
+  const ids = Object.keys(p.entries);
+  const same =
+    was &&
+    was.links === p.links &&
+    was.calendars === p.calendars &&
+    was.matches === p.matches &&
+    ids.length === Object.keys(was.entries).length &&
+    ids.every((id) => was.entries[id]?.tags === p.entries[id].tags);
+  if (!same) last.current = { p, order: timelineOrder(p, ids) };
+  return last.current!.order;
+}
+
+function Workspace({
+  project,
+  store,
+  toast,
+  settings,
+  updateSettings,
+}: {
+  /** as last drawn: for what is on screen. Commands change the latest one, through `store.update`, `change` or `apply`. */
+  project: Project;
+  store: Omit<Store, 'project'>;
+  toast: (t: string, k?: 'info' | 'error') => void;
+  settings: Settings;
+  updateSettings: (p: Partial<Settings>) => void;
+}) {
+  const root = store.root!;
+  const [selection, setSelection] = useState<Selection>(null);
+  const [viewport, setViewportRaw] = useState<Viewport>({ x: 120, y: 360, scale: 1 });
+  const [focusTitle, setFocusTitle] = useState(0);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [calendarsOpen, setCalendarsOpen] = useState<string | null>(null);
+  const [tagTypesOpen, setTagTypesOpen] = useState(false);
+  const canvas = useRef({ w: 1000, h: 700 });
+  const pointerWorld = useRef<{ x: number; y: number } | null>(null);
+  const hintsShown = useRef(new Set<string>());
+  const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
+  const ws = project.view.workspace;
+  const writing = ws.mode === 'write';
+  const inNovel = ws.mode === 'novel';
+  const onTimeline = !writing && !inNovel;
+  const novelPage = useRef<NovelPage | null>(null);
+  const align = project.view.axisAlign;
+  const alignRef = useRef(align);
+  alignRef.current = align;
+
+  // Top/bottom alignment: content may scroll under the pinned axis but not away from it.
+  const clampV = useCallback((v: Viewport): Viewport => {
+    const a = alignRef.current;
+    if (a === 'top') return { ...v, y: Math.min(v.y, AXIS_EDGE) };
+    if (a === 'bottom') return { ...v, y: Math.max(v.y, canvas.current.h - AXIS_EDGE) };
+    return v;
+  }, []);
+  const setViewport = useCallback(
+    (v: Viewport | ((v: Viewport) => Viewport)) => setViewportRaw((prev) => clampV(typeof v === 'function' ? v(prev) : v)),
+    [clampV],
+  );
+
+  const layoutFor = useCallback(
+    (p: Project, pxPerDay = p.view.pxPerDay, autoLayout = p.view.autoLayout, axisHalf = AXIS_HALF) =>
+      layoutTimeline({
+        axisHalf,
+        // hidden entries are left out; the cards around them stay in order through bridges
+        graph: (() => {
+          const v = timelineView(p);
+          return buildGraph(v.visible, [...v.links, ...v.bridges.map((b) => ({ id: b.id, source: b.source, target: b.target, note: '' }))]);
+        })(),
+        dayOf: ops.dayOfFn(p),
+        pxPerDay,
+        autoLayout,
+        manual: p.manual,
+        scaleMode: p.view.scaleMode,
+        axisAlign: p.view.axisAlign,
+      }),
+    [],
+  );
+  // Keep the band around the time axis readable at any view zoom.
+  const axisHalf = Math.max(AXIS_HALF, 40 / viewport.scale);
+  const layout = useMemo(() => layoutFor(project, project.view.pxPerDay, project.view.autoLayout, axisHalf), [project, layoutFor, axisHalf]);
+  const ids = selectedIds(selection);
+  /**
+   * Ctrl or Shift+click on row `i` of an entry list. Ctrl adds an entry or takes it out. Shift takes everything from the
+   * last one clicked, which stands last in the selection, to this one. Both keys add all of that.
+   */
+  const selectInList = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, rows: string[], i: number) => {
+    const id = rows[i];
+    const range = e.shiftKey ? between(rows, ids.at(-1), i) : null;
+    if (range) setSelection(selectEntries(withCtrl(e) ? [...ids.filter((x) => !range.includes(x)), ...range] : range));
+    else setSelection(selectEntries(!e.shiftKey && ids.includes(id) ? ids.filter((x) => x !== id) : [...ids.filter((x) => x !== id), id]));
+  };
+
+  // ---- word counts (cached per entry body)
+  const wordCache = useRef(new Map<string, { body: string; n: number }>());
+  const wordsOf = useCallback(
+    (id: string) => {
+      const e = project.entries[id];
+      if (!e) return 0;
+      const hit = wordCache.current.get(id);
+      if (hit && hit.body === e.body) return hit.n;
+      const n = wordsInMarkdown(e.body);
+      wordCache.current.set(id, { body: e.body, n });
+      return n;
+    },
+    [project],
+  );
+  const projectWords = useMemo(() => Object.keys(project.entries).reduce((sum, id) => sum + wordsOf(id), 0), [project.entries, wordsOf]);
+  const sessionStart = useRef<number | null>(null);
+  if (sessionStart.current === null) sessionStart.current = projectWords;
+  const order = useTimelineOrder(project);
+
+  // ---- writing workspace
+  const setWs = useCallback(
+    (next: WorkspaceState | ((w: WorkspaceState) => WorkspaceState)) =>
+      store.update((p) => ({ ...p, view: { ...p.view, workspace: typeof next === 'function' ? next(p.view.workspace) : next } }), { noUndo: true, quiet: true }),
+    [store],
+  );
+  const openEntry = useCallback(
+    (id: string, pane?: number) => {
+      store.handOver(); // the entry opens with what was just typed
+      store.update(
+        (p) => {
+          const w = p.view.workspace;
+          const visible = VISIBLE_PANES[w.layout];
+          let target = pane;
+          if (target === undefined) target = visible.find((i) => w.panes[i].tabs.includes(id));
+          if (target === undefined) target = visible.includes(w.focused) ? w.focused : visible[0];
+          const panes = w.panes.map((q, i) => (i === target ? { tabs: q.tabs.includes(id) ? q.tabs : [...q.tabs, id], active: id } : q));
+          return { ...p, view: { ...p.view, workspace: { ...w, mode: 'write', panes, focused: target } } };
+        },
+        { noUndo: true, quiet: true },
+      );
+      setSelection(selectEntries([id]));
+    },
+    [store],
+  );
+  const setMode = (mode: WorkspaceState['mode']) => {
+    if (focusMode && (mode === 'timeline' || (mode === 'novel' && !project.novels.length))) exitFocus();
+    store.handOver(); // the next view opens with what was just typed
+    if (mode === 'novel' && !inNovel) {
+      // the page picks its own scene and editor, and keeps the cursor
+      setSelection(null);
+      setActiveEditor(null);
+      setFocusTitle(0);
+    }
+    store.update((p) => ({ ...p, view: { ...p.view, workspace: { ...p.view.workspace, mode } } }), { noUndo: true, quiet: true });
+  };
+  /** the details panel shows the entry being written in (null = none). Called on every key press, and then it nearly always does already. */
+  const showWritten = (id: string | null) => {
+    if (id ? ids.length === 1 && ids[0] === id : !selection) return;
+    setFocusTitle(0); // a panel that is drawn anew must not take the cursor to its title
+    setSelection(selectEntries(id ? [id] : []));
+  };
+  /** the novel opens here next time (null = there is nothing in it) */
+  const keepPlace = (novel: string, place: Place | null) =>
+    store.update(
+      (p) => {
+        const { novelScene: _, ...w } = p.view.workspace;
+        const was = w.places?.[novel];
+        if (w.novel === novel && (!place || (was && was.item === place.item && was.at === place.at))) return p;
+        return { ...p, view: { ...p.view, workspace: { ...w, novel, ...(place && { places: { ...w.places, [novel]: place } }) } } };
+      },
+      { noUndo: true, quiet: true },
+    );
+  const setLayout = (layout: PaneLayout) => {
+    const visible = VISIBLE_PANES[layout];
+    setWs({ ...ws, layout, focused: visible.includes(ws.focused) ? ws.focused : 0 });
+  };
+  const changeBody = useCallback(
+    (id: string, md: string) =>
+      store.update((p) => (p.entries[id] ? { ...p, entries: { ...p.entries, [id]: { ...p.entries[id], body: md, updated: new Date().toISOString() } } } : p), {
+        coalesce: `body:${id}`,
+      }),
+    [store],
+  );
+  // tags pointing at the entry follow its new title
+  const renameEntry = useCallback(
+    (id: string, title: string) => store.update((p) => (p.entries[id] ? renameWithTags(p, id, title) : p), { coalesce: `title:${id}` }),
+    [store],
+  );
+  /** open in another pane, splitting the writing view when only one pane shows */
+  const openBeside = useCallback(
+    (id: string) => {
+      const w = store.latest()?.view.workspace;
+      if (!w) return;
+      const visible = VISIBLE_PANES[w.layout];
+      if (visible.length === 1) {
+        setWs((now) => ({ ...now, layout: 'columns' }));
+        openEntry(id, 1);
+        return;
+      }
+      openEntry(id, visible.find((i) => i !== w.focused) ?? visible[0]);
+    },
+    [store, setWs, openEntry],
+  );
+  const showOnTimeline = (id: string) => {
+    if (focusMode) exitFocus();
+    store.handOver();
+    if (project.entries[id]?.hidden) {
+      setWs({ ...ws, mode: 'timeline', timelineList: true });
+      setSelection(selectEntries([id]));
+      toast(`“${project.entries[id].title}” is hidden from the timeline. Tick “Show on timeline” to put it back.`);
+      return;
+    }
+    setWs({ ...ws, mode: 'timeline' });
+    setSelection(selectEntries([id]));
+    const p = layout.pos.get(id);
+    if (p) setViewport((v) => ({ ...v, x: canvas.current.w / 2 - (p.x + CARD_W / 2) * v.scale, y: canvas.current.h / 2 - (p.y + CARD_H / 2) * v.scale }));
+  };
+  const newEntryInPane = (pane: number) => {
+    const r = change((p) => ops.addEntry(p));
+    if (r?.ok) openEntry(r.id!, pane);
+  };
+
+  // ---- focus mode
+  const enterFocus = () => {
+    if (onTimeline || (inNovel && !project.novels.length)) return;
+    setFocusMode(true);
+    if (settings.focusFullscreen) void api.setFullScreen(true);
+    requestAnimationFrame(() => activeEditor?.commands.focus());
+  };
+  const exitFocus = () => {
+    setFocusMode(false);
+    if (settings.focusFullscreen) void api.setFullScreen(false);
+  };
+
+  // Drop selection of things that no longer exist (after undo/delete).
+  useEffect(() => {
+    if (selection?.kind === 'entries') {
+      const live = selection.ids.filter((id) => project.entries[id]);
+      if (live.length !== selection.ids.length) setSelection(selectEntries(live));
+    }
+    if (selection?.kind === 'link' && !project.links.some((l) => l.id === selection.id)) setSelection(null);
+  }, [project, selection]);
+
+  const hint = useCallback(
+    (key: string, msg: string) => {
+      if (hintsShown.current.has(key)) return;
+      hintsShown.current.add(key);
+      toast(msg);
+    },
+    [toast],
+  );
+
+  /** Make a change to the latest project, which also decides whether it is possible. Null: the project was closed in the meantime. */
+  const change = <R extends ops.OpResult>(op: (p: Project) => R, opts?: CommitOptions): R | null => {
+    const p = store.latest();
+    const r = p && op(p);
+    if (r?.ok) store.update(() => r.project, opts);
+    return r;
+  };
+  /** the same for a window or a field that shows the reason itself; null when done */
+  const refusal = (op: (p: Project) => ops.OpResult) => {
+    const r = change(op);
+    return r && !r.ok ? r.reason : null;
+  };
+  /** a date that did not fit was still in the fields when another entry was chosen, or the panel closed */
+  const dateDropped = (e: Entry, reason: string) => {
+    const now = store.latest();
+    if (now && !now.entries[e.id]) return; // it was deleted
+    toast(`The new date of “${(now?.entries[e.id] ?? e).title || 'Untitled'}” was not kept. ${reason}`, 'error');
+  };
+  /** the same for all other commands: the reason comes up as a message */
+  const apply = (op: (p: Project) => ops.OpResult, opts?: { coalesce?: string; select?: boolean; focus?: boolean }) => {
+    const r = change(op, { coalesce: opts?.coalesce });
+    if (!r?.ok) {
+      if (r) toast(r.reason, 'error');
+      return null;
+    }
+    if (opts?.select && r.id) {
+      setSelection(selectEntries([r.id]));
+      if (opts.focus !== false) setFocusTitle((n) => n + 1);
+    }
+    return r;
+  };
+
+  // ---- positions <-> stored spots
+  const toSpot = useCallback(
+    (x: number, y: number, pinned = false): ManualPos => {
+      const spot: ManualPos = { tDay: layout.scale.xToDay(x), lane: clampLane(yToLane(y, axisHalf), align) };
+      if (pinned) spot.pinned = true;
+      return spot;
+    },
+    [layout, axisHalf, align],
+  );
+  const posMap = useCallback(() => new Map([...layout.pos].map(([id, p]) => [id, { x: p.x, lane: p.lane }])), [layout]);
+
+  // ---- fit view
+  const fit = useCallback(
+    (opening = false) => {
+      const p = store.latest(); // the first time runs a frame after opening, and there can be a change by then
+      if (!p) return;
+      const W = canvas.current.w;
+      const H = canvas.current.h;
+      let px = p.view.pxPerDay;
+      const dayOf = ops.dayOfFn(p);
+      const days = timelineView(p).visible.map(dayOf).filter((d): d is number => d !== null);
+      if (days.length > 1 && p.view.scaleMode === 'true') {
+        const span = Math.max(...days) - Math.min(...days);
+        if (span > 0) px = Math.min(300, Math.max(1e-7, (W * 0.8 - CARD_W) / span));
+      }
+      const l = layoutFor(p, px, p.view.autoLayout, AXIS_HALF);
+      const xs = [...l.pos.values()];
+      const a = p.view.axisAlign;
+      const yFor = (minY: number, maxY: number, scale: number) =>
+        a === 'top' ? AXIS_EDGE : a === 'bottom' ? H - AXIS_EDGE : H / 2 - ((minY + maxY) / 2) * scale;
+      if (!xs.length) {
+        setViewport({ x: 120, y: yFor(0, 0, 1), scale: 1 });
+      } else {
+        const minX = Math.min(...xs.map((q) => q.x));
+        const maxX = Math.max(...xs.map((q) => q.x + CARD_W));
+        const minY = Math.min(...xs.map((q) => q.y), -40);
+        const maxY = Math.max(...xs.map((q) => q.y + CARD_H), 40);
+        const scale = Math.min(1, Math.max(0.7, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
+        const wide = (maxX - minX) * scale > W - 80;
+        setViewport({ x: wide ? 40 - minX * scale : 40 + (W - 80 - (maxX - minX) * scale) / 2 - minX * scale, y: yFor(minY, maxY, scale), scale });
+      }
+      if (px !== p.view.pxPerDay) store.update((q) => ({ ...q, view: { ...q.view, pxPerDay: px } }), { noUndo: true, quiet: opening });
+    },
+    [layoutFor, store, setViewport],
+  );
+
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (!fitted.current) {
+      fitted.current = true;
+      requestAnimationFrame(() => fit(true)); // nobody asked for it, so it is no unsaved change
+    }
+  }, [fit]);
+
+  // ---- creating
+  const addAt = (x: number, y: number) =>
+    apply(
+      (p) => {
+        const r = ops.addEntry(p);
+        return r.ok ? { ...r, project: { ...r.project, manual: { ...r.project.manual, [r.id!]: toSpot(x, y) } } } : r;
+      },
+      { select: true },
+    );
+  const addFloating = () => apply((p) => ops.addEntry(p), { select: true });
+  // In the writing view a new entry opens straight away; on the timeline it is selected.
+  const created = (op: (p: Project) => ops.OpResult) => {
+    const r = apply(op, { select: true, focus: !writing });
+    if (writing && r?.id) openEntry(r.id);
+  };
+  const next = (id: string) => created((p) => ops.addNext(p, id));
+  const branch = (id: string) => created((p) => ops.addBranch(p, id));
+  const parallel = (id: string) => created((p) => ops.addParallel(p, id));
+  const createFromDrop = (source: string, title: string, type: EntryType, x: number, y: number) =>
+    apply(
+      (now) => {
+        const r = ops.addBranch(now, source, title);
+        if (!r.ok) return r;
+        let p = r.project;
+        p = { ...p, entries: { ...p.entries, [r.id!]: { ...p.entries[r.id!], type } } };
+        if (!p.view.autoLayout) p = { ...p, manual: { ...p.manual, [r.id!]: toSpot(x, y) } };
+        return { ...r, project: p };
+      },
+      { select: true, focus: false },
+    );
+
+  // ---- deleting
+  const deleteMany = (list: string[]) => {
+    const before = store.latest();
+    store.update((p) => {
+      for (const id of list) {
+        const r = ops.deleteEntry(p, id);
+        if (r.ok) p = r.project;
+      }
+      return p;
+    });
+    if (store.latest() === before) return;
+    setSelection(null);
+    toast(`${list.length === 1 ? 'Entry' : `${list.length} entries`} deleted. ${kbd('Ctrl+Z')} undoes it; the files are kept in the project’s .trash folder.`);
+  };
+
+  // ---- timeline visibility
+  const setHidden = (list: string[], hidden: boolean) => {
+    let n = 0;
+    store.update((p) => {
+      const entries = { ...p.entries };
+      for (const id of list) {
+        const e = entries[id];
+        if (!e || !!e.hidden === hidden) continue;
+        const next = { ...e, updated: new Date().toISOString() };
+        if (hidden) next.hidden = true;
+        else delete next.hidden;
+        entries[id] = next;
+        n++;
+      }
+      return n ? { ...p, entries } : p;
+    });
+    if (!n) return;
+    if (onTimeline) toast(hidden ? `${n === 1 ? 'Card' : `${n} cards`} hidden from the timeline. Find ${n === 1 ? 'it' : 'them'} again under Entries.` : `${n === 1 ? 'Card' : `${n} cards`} back on the timeline.`);
+  };
+  const hideItem = (list: string[]): MenuItem => {
+    const allHidden = list.every((id) => project.entries[id]?.hidden);
+    return {
+      label: allHidden ? (list.length > 1 ? `Show ${list.length} on timeline` : 'Show on timeline') : list.length > 1 ? `Hide ${list.length} from timeline` : 'Hide from timeline',
+      hint: writing ? undefined : 'H',
+      onSelect: () => setHidden(list, !allHidden),
+      testId: 'cm-hide',
+    };
+  };
+
+  // ---- pinning (exclude from / follow auto-arrange)
+  const isPinned = (id: string) => !!project.manual[id]?.pinned;
+  const setPinned = (list: string[], pinned: boolean) =>
+    store.update((p) => {
+      const manual = { ...p.manual };
+      for (const id of list) {
+        const pos = layout.pos.get(id);
+        if (pinned) {
+          if (pos) manual[id] = toSpot(pos.x, pos.y, true);
+        } else if (manual[id]) {
+          if (p.view.autoLayout) delete manual[id];
+          else manual[id] = { tDay: manual[id].tDay, lane: manual[id].lane };
+        }
+      }
+      return { ...p, manual };
+    });
+
+  const moveMany = (moves: Move[]) =>
+    store.update((p) => {
+      const manual = { ...p.manual };
+      for (const m of moves) manual[m.id] = toSpot(m.x, m.y, p.view.autoLayout || !!p.manual[m.id]?.pinned);
+      return { ...p, manual };
+    });
+
+  // ---- clipboard
+  const copy = async (list: string[], cut = false) => {
+    const now = store.latest();
+    const clip = now && copyEntries(now, list, posMap(), root);
+    if (!clip) return;
+    await api.writeClipboard(serializeClip(clip));
+    if (cut) deleteMany(list);
+    else toast(`Copied ${list.length === 1 ? '1 entry' : `${list.length} entries`}.`);
+  };
+  const readClip = async (): Promise<Clip | null> => {
+    try {
+      return parseClip(await api.readClipboard());
+    } catch {
+      return null;
+    }
+  };
+  const paste = async (opts: { after?: string; at?: { x: number; lane: number } }, given?: Clip | null) => {
+    const clip = given ?? (await readClip());
+    if (!clip) {
+      toast('There is nothing to paste.');
+      return;
+    }
+    // Pasting into another project: bring the background images along.
+    const imageMap: Record<string, string | null> = {};
+    if (clip.sourceRoot && clip.sourceRoot !== root) {
+      for (const c of clip.entries)
+        if (c.image && !(c.image in imageMap)) {
+          try {
+            imageMap[c.image] = await api.importImagePath(root, joinPath(clip.sourceRoot, c.image));
+          } catch {
+            imageMap[c.image] = null;
+          }
+        }
+    }
+    const r = change((p) => pasteClip(p, clip, { ...opts, xToDay: layout.scale.xToDay, imageMap }));
+    if (!r) return toast(`The paste was not finished, because “${project.name}” was closed while its pictures were copied.`, 'error');
+    if (!r.ok) return toast(r.reason, 'error');
+    setSelection(selectEntries(r.ids));
+    if (r.skipped.length)
+      toast(`Pasted, but ${r.skipped.length === 1 ? 'one connection was' : `${r.skipped.length} connections were`} left out to keep the order: ${r.skipped[0]}`, 'error');
+  };
+  const freeRow = () => {
+    const lanes = [...layout.pos.values()].map((p) => p.lane);
+    if (!lanes.length) return align === 'bottom' ? -1 : 0;
+    return align === 'bottom' ? Math.min(...lanes) - 1 : Math.max(...lanes) + 1;
+  };
+  const duplicate = (list: string[]) => {
+    const now = store.latest();
+    const clip = now && copyEntries(now, list, posMap(), root);
+    if (!clip) return;
+    const x = Math.min(...list.map((id) => layout.pos.get(id)?.x ?? 0));
+    void paste({ at: { x, lane: freeRow() } }, clip);
+  };
+  const pasteAtWorld = (w: { x: number; y: number } | null) => {
+    const at = w ? { x: w.x - CARD_W / 2, lane: clampLane(yToLane(w.y - CARD_H / 2, axisHalf), align) } : { x: 0, lane: freeRow() };
+    void paste({ at });
+  };
+  const pasteAfter = (id: string) => {
+    const p = layout.pos.get(id);
+    void paste({ after: id, at: !project.view.autoLayout && p ? { x: p.x + STEP_PX, lane: p.lane } : undefined });
+  };
+
+  // ---- view options
+  const setAuto = (on: boolean) => {
+    if (on) {
+      store.update((p) => ({ ...p, view: { ...p.view, autoLayout: true } }));
+      return;
+    }
+    // Entering manual mode: entries without a spot start where auto-arrange put them.
+    store.update((p) => {
+      const manual = { ...p.manual };
+      for (const [id, q] of layout.pos) if (!manual[id]) manual[id] = toSpot(q.x, q.y);
+      return { ...p, manual, view: { ...p.view, autoLayout: false } };
+    });
+  };
+  const rearrange = () =>
+    store.update((p) => {
+      const auto = layoutFor(p, p.view.pxPerDay, true, axisHalf);
+      const manual: Project['manual'] = {};
+      for (const [id, q] of auto.pos) manual[id] = toSpot(q.x, q.y, !!p.manual[id]?.pinned);
+      return { ...p, manual };
+    });
+  const releaseAllPins = () =>
+    store.update((p) => {
+      const manual: Project['manual'] = {};
+      for (const [id, m] of Object.entries(p.manual)) if (!m.pinned) manual[id] = m;
+      return { ...p, manual };
+    });
+  const setScaleMode = (mode: Project['view']['scaleMode']) => {
+    const cx = canvas.current.w / 2;
+    const anchor = layout.scale.xToDay((cx - viewport.x) / viewport.scale);
+    const days = Object.keys(project.entries).map(ops.dayOfFn(project)).filter((d): d is number => d !== null);
+    const nextScale = makeTimeScale(days, project.view.pxPerDay, mode);
+    setViewport((v) => ({ ...v, x: cx - nextScale.dayToX(anchor) * v.scale }));
+    store.update((p) => ({ ...p, view: { ...p.view, scaleMode: mode } }), { noUndo: true });
+  };
+  /** show every date in another calendar; the previous one is remembered for swapping back */
+  const setViewCalendar = (id: string) =>
+    store.update(
+      (p) => (id === p.view.calendar || !p.calendars.some((c) => c.id === id) ? p : { ...p, view: { ...p.view, calendar: id, prevCalendar: p.view.calendar } }),
+      { noUndo: true },
+    );
+  const swapCalendar = () => {
+    const p = store.latest();
+    if (!p || p.calendars.length < 2) return;
+    const target = p.view.prevCalendar && p.view.prevCalendar !== p.view.calendar ? p.view.prevCalendar : p.calendars.find((c) => c.id !== p.view.calendar)!.id;
+    setViewCalendar(target);
+    toast(`Showing dates in ${p.calendars.find((c) => c.id === target)!.name}`);
+  };
+  const applyCalendarEdits = (calendars: CalendarDef[], matches: CalendarMatch[], view?: string) => {
+    const p = store.latest();
+    if (!p) return;
+    const { project: next, report } = applyCalendars(p, calendars, matches);
+    const withView = view && next.calendars.some((c) => c.id === view) ? { ...next, view: { ...next.view, calendar: view, prevCalendar: next.view.calendar !== view ? next.view.calendar : next.view.prevCalendar } } : next;
+    store.update(() => withView);
+    const notes: string[] = [];
+    if (report.converted.length) notes.push(`${report.converted.length} date${report.converted.length === 1 ? ' was' : 's were'} rewritten in ${calendars[0].name}`);
+    if (report.lostDates.length) notes.push(`${report.lostDates.length} entr${report.lostDates.length === 1 ? 'y has a date' : 'ies have dates'} that no longer fit the calendar`);
+    if (report.backwards) notes.push(`${report.backwards} connection${report.backwards === 1 ? ' now runs' : 's now run'} backwards in time`);
+    if (notes.length) toast(`Calendars saved. ${notes.join('; ')}.`, report.lostDates.length || report.backwards ? 'error' : 'info');
+  };
+  const setAlign = (a: Project['view']['axisAlign']) => {
+    alignRef.current = a;
+    const H = canvas.current.h;
+    setViewport((v) => ({ ...v, y: a === 'top' ? AXIS_EDGE : a === 'bottom' ? H - AXIS_EDGE : H / 2 }));
+    store.update((p) => ({ ...p, view: { ...p.view, axisAlign: a } }), { noUndo: true });
+  };
+  const onZoomTime = useCallback(
+    (px: number, anchorDay: number, screenX: number) => {
+      const p = store.latest();
+      if (!p) return;
+      const days = Object.keys(p.entries).map(ops.dayOfFn(p)).filter((d): d is number => d !== null);
+      const nextScale = makeTimeScale(days, px, p.view.scaleMode);
+      setViewport((v) => ({ ...v, x: screenX - nextScale.dayToX(anchorDay) * v.scale }));
+      store.update((q) => ({ ...q, view: { ...q.view, pxPerDay: px } }), { noUndo: true });
+    },
+    [store, setViewport],
+  );
+
+  /** the window with the versions of the project, or of one entry */
+  const [history, setHistory] = useState<{ entry?: string } | null>(null);
+  const openHistory = (entry?: string) => {
+    store.handOver(); // the present in it is as it was just typed
+    setHistory({ entry });
+  };
+  const [exporting, setExporting] = useState<ExportRequest | null>(null);
+  const openExport = (request: ExportRequest) => {
+    store.handOver(); // what was just typed goes into the file too
+    setExporting(request);
+  };
+
+  // ---- adding scenes to a novel
+  const [adding, setAdding] = useState<AddRequest | null>(null);
+  const openAddScenes = (request: AddRequest) => {
+    store.handOver(); // the window, and the scenes that go in, are as they were just typed
+    setAdding(request);
+  };
+  /** The novel on the page takes scenes there, so that Ctrl+Z on the page takes them back. Any other gets them in the project. */
+  const addToNovel = ({ novel, name, ids: list, at, skipped }: Addition) => {
+    setAdding(null);
+    const now = store.latest();
+    if (!now) return;
+    const onPage = inNovel && novel !== null && novel === shownNovel(now)?.id;
+    if (onPage) {
+      novelPage.current?.run((s) => addScenes(s, now, list, at).tr, true);
+    } else {
+      const id = novel ?? makeId('n');
+      store.update((p) => {
+        const novels = novel === null ? [...p.novels, { id, name, contents: [] }] : p.novels;
+        const view = novel === null ? { ...p.view, workspace: { ...p.view.workspace, novel: id } } : p.view; // a new novel is the one to show
+        return { ...p, view, novels: novels.map((n) => (n.id === id ? { ...n, contents: insertScenes(n.contents, list, at).contents } : n)) };
+      });
+    }
+    toast(
+      `${scenes(list.length)} added to “${name}”.${skipped ? ` ${skipped.toLocaleString()} ${skipped === 1 ? 'was' : 'were'} in it already.` : ''} ${kbd('Ctrl+Z')}${onPage || onTimeline ? '' : ' in the Timeline'} undoes it.`,
+    );
+  };
+  const novelItems = (list: string[]): MenuItem[] => [
+    { label: 'Add to novel…', onSelect: () => openAddScenes({ ticked: list }), testId: 'cm-add-to-novel' },
+    ...(list.length === 1
+      ? [{ label: 'Add everything that follows…', disabled: follow(project, list[0]).length < 2, onSelect: () => openAddScenes({ ticked: follow(project, list[0]) }), testId: 'cm-add-following' }]
+      : []),
+    { separator: true },
+  ];
+
+  // ---- context menus
+  const typeRow = (list: string[]): MenuItem => ({
+    title: 'Type',
+    row: ENTRY_TYPES.map((t) => ({
+      label: t.label,
+      on: list.every((id) => project.entries[id]?.type === t.id),
+      onSelect: () => apply((p) => setTypes(p, list, t.id)),
+    })),
+  });
+  const pinItem = (list: string[]): MenuItem => {
+    const allPinned = list.every(isPinned);
+    return allPinned
+      ? { label: 'Follow auto-arrange', onSelect: () => setPinned(list, false), testId: 'cm-follow' }
+      : { label: 'Exclude from auto-arrange', onSelect: () => setPinned(list, true), testId: 'cm-exclude' };
+  };
+
+  // ---- categories
+  const [prompt, setPrompt] = useState<PromptState | null>(null);
+  const askNewCategory = (list: string[] = []) =>
+    setPrompt({
+      title: list.length ? `New category for ${list.length === 1 ? `“${project.entries[list[0]]?.title}”` : `${list.length} entries`}` : 'New category',
+      placeholder: 'e.g. Book One, Appendix, Side stories',
+      onSubmit: (name) => refusal((p) => (list.length ? setCategory(p, list, name) : addCategory(p, name))),
+    });
+  const categoryItems = (list: string[]): MenuItem[] => {
+    const current = list.length === 1 ? project.entries[list[0]]?.category : undefined;
+    const items: MenuItem[] = [{ header: 'Category' }];
+    for (const c of project.categories.slice(0, 10))
+      items.push({ label: `${current === c ? '✓ ' : ''}${c}`, onSelect: () => apply((p) => setCategory(p, list, c)) });
+    items.push({ label: 'New category…', onSelect: () => askNewCategory(list), testId: 'cm-new-category' });
+    if (list.some((i) => project.entries[i]?.category)) items.push({ label: 'Back to its era (no category)', onSelect: () => apply((p) => setCategory(p, list, null)) });
+    return items;
+  };
+  const renameEntryPrompt = (id: string) =>
+    setPrompt({
+      title: 'Rename entry',
+      initial: project.entries[id]?.title ?? '',
+      onSubmit: (name) => {
+        renameEntry(id, name.trim() || 'Untitled');
+        return null;
+      },
+    });
+
+  /** The menu for one or more entries, shared by timeline cards, the entry list and tabs. */
+  const entryMenuItems = (list: string[], clip: Clip | null, extra: MenuItem[] = []): MenuItem[] => {
+    if (list.length > 1)
+      return [
+        { header: `${list.length} entries selected` },
+        { label: 'Copy', hint: writing ? undefined : 'Ctrl+C', onSelect: () => void copy(list) },
+        { label: 'Cut', hint: writing ? undefined : 'Ctrl+X', onSelect: () => void copy(list, true) },
+        { label: 'Duplicate', hint: writing ? undefined : 'Ctrl+D', onSelect: () => duplicate(list) },
+        { label: 'Export…', onSelect: () => openExport({ entries: list }), testId: 'cm-export' },
+        { separator: true },
+        ...novelItems(list),
+        typeRow(list),
+        pinItem(list),
+        hideItem(list),
+        { separator: true },
+        ...categoryItems(list),
+        { separator: true },
+        { label: `Delete ${list.length} entries`, hint: writing ? undefined : 'Del', danger: true, onSelect: () => deleteMany(list), testId: 'cm-delete' },
+      ];
+    const id = list[0];
+    const visible = VISIBLE_PANES[ws.layout];
+    const openItems: MenuItem[] = writing
+      ? [
+          { label: 'Open', onSelect: () => openEntry(id), testId: 'cm-open' },
+          ...(visible.length > 1 ? visible.map((i) => ({ label: `Open in pane ${i + 1}`, onSelect: () => openEntry(id, i), testId: `cm-open-pane-${i + 1}` })) : []),
+          { label: 'Find on timeline', onSelect: () => showOnTimeline(id), testId: 'cm-show-timeline' },
+          { label: 'Rename…', onSelect: () => renameEntryPrompt(id), testId: 'cm-rename' },
+        ]
+      : [
+          { label: 'Open in writing view', hint: 'Enter', onSelect: () => openEntry(id), testId: 'cm-open' },
+          { label: 'Edit details', onSelect: () => setFocusTitle((n) => n + 1) },
+        ];
+    return [
+      ...extra,
+      ...openItems,
+      { separator: true },
+      { label: 'Add next', hint: writing ? undefined : 'N', onSelect: () => next(id), testId: 'cm-next' },
+      { label: 'Add branch', hint: writing ? undefined : 'B', onSelect: () => branch(id) },
+      { label: 'Add parallel', hint: writing ? undefined : 'P', onSelect: () => parallel(id) },
+      { separator: true },
+      { label: 'Copy', hint: writing ? undefined : 'Ctrl+C', onSelect: () => void copy([id]), testId: 'cm-copy' },
+      { label: 'Cut', hint: writing ? undefined : 'Ctrl+X', onSelect: () => void copy([id], true) },
+      { label: 'Duplicate', hint: writing ? undefined : 'Ctrl+D', onSelect: () => duplicate([id]) },
+      { label: 'Paste after this', disabled: !clip, onSelect: () => pasteAfter(id), testId: 'cm-paste-after' },
+      { label: 'Export…', onSelect: () => openExport({ entries: [id] }), testId: 'cm-export' },
+      { label: 'Earlier versions…', onSelect: () => openHistory(id), testId: 'cm-versions' },
+      { separator: true },
+      ...novelItems([id]),
+      typeRow([id]),
+      pinItem([id]),
+      hideItem([id]),
+      { separator: true },
+      ...categoryItems([id]),
+      { separator: true },
+      { label: 'Delete', hint: writing ? undefined : 'Del', danger: true, onSelect: () => deleteMany([id]), testId: 'cm-delete' },
+    ];
+  };
+
+  // ---- writing view menus
+  const closeTabs = (pane: number, keep: (id: string) => boolean) =>
+    setWs((w) => {
+      const panes = w.panes.map((q, i) => {
+        if (i !== pane) return q;
+        const tabs = q.tabs.filter(keep);
+        return { tabs, active: q.active && tabs.includes(q.active) ? q.active : tabs[0] ?? null };
+      });
+      return { ...w, panes };
+    });
+  const openEntryMenu = async (id: string, client: { x: number; y: number }, tab?: { pane: number }) => {
+    const clip = await readClip();
+    const list = !tab && ids.includes(id) ? ids : [id];
+    if (list !== ids) setSelection(selectEntries(list));
+    const extra: MenuItem[] = tab
+      ? [
+          { label: 'Close tab', onSelect: () => closeTabs(tab.pane, (t) => t !== id), testId: 'cm-close-tab' },
+          { label: 'Close other tabs', onSelect: () => closeTabs(tab.pane, (t) => t === id) },
+          { label: 'Close all tabs in this pane', onSelect: () => closeTabs(tab.pane, () => false) },
+          { separator: true },
+        ]
+      : [];
+    setMenu({ x: client.x, y: client.y, items: entryMenuItems(list, clip, extra) });
+  };
+  const openGroupMenu = (g: Group, client: { x: number; y: number }) => {
+    const items: MenuItem[] = [];
+    if (g.category) {
+      const name = g.category;
+      const i = project.categories.indexOf(name);
+      items.push(
+        { header: name },
+        {
+          label: 'Rename category…',
+          onSelect: () =>
+            setPrompt({
+              title: 'Rename category',
+              initial: name,
+              onSubmit: (n) => refusal((p) => renameCategory(p, name, n)),
+            }),
+          testId: 'cm-rename-category',
+        },
+        { label: 'Move up', disabled: i <= 0, onSelect: () => apply((p) => moveCategory(p, name, -1)) },
+        { label: 'Move down', disabled: i < 0 || i >= project.categories.length - 1, onSelect: () => apply((p) => moveCategory(p, name, 1)) },
+        { separator: true },
+        { label: 'Delete category', danger: true, onSelect: () => apply((p) => deleteCategory(p, name)), testId: 'cm-delete-category' },
+      );
+    } else items.push({ header: g.label });
+    items.push({ separator: true }, { label: 'New category…', onSelect: () => askNewCategory() });
+    setMenu({ x: client.x, y: client.y, items });
+  };
+
+  const openContextMenu = async (target: ContextTarget, client: { x: number; y: number }, world: { x: number; y: number }) => {
+    const clip = await readClip();
+    let items: MenuItem[] = [];
+    if (target.kind === 'entry') {
+      const list = ids.includes(target.id) ? ids : [target.id];
+      if (!ids.includes(target.id)) setSelection(selectEntries([target.id]));
+      items = entryMenuItems(list, clip);
+    } else if (target.kind === 'link') {
+      const id = target.id;
+      setSelection({ kind: 'link', id });
+      items = [
+        { label: 'Edit note', onSelect: () => setSelection({ kind: 'link', id }) },
+        { label: 'Insert entry here', onSelect: () => apply((p) => insertOnLink(p, id), { select: true }), testId: 'cm-insert' },
+        { separator: true },
+        { label: 'Remove connection', danger: true, onSelect: () => apply((p) => ops.disconnect(p, id)) },
+      ];
+    } else {
+      items = [
+        { label: 'New entry here', onSelect: () => addAt(world.x - CARD_W / 2, world.y - CARD_H / 2), testId: 'cm-new' },
+        { label: 'Paste here', hint: 'Ctrl+V', disabled: !clip, onSelect: () => pasteAtWorld(world), testId: 'cm-paste' },
+        { separator: true },
+        { label: 'Select all', hint: 'Ctrl+A', onSelect: () => setSelection(selectEntries(timelineView(project).visible)) },
+        { label: 'Fit view', hint: 'F', onSelect: () => fit() },
+      ];
+      if (project.view.autoLayout && Object.values(project.manual).some((m) => m.pinned))
+        items.push({ label: 'Return all cards to auto-arrange', onSelect: releaseAllPins });
+    }
+    setMenu({ x: client.x, y: client.y, items });
+  };
+
+  const closeProject = async () => {
+    try {
+      await store.close();
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    }
+  };
+
+  // the macOS application menu
+  useEffect(() => api.onMenuCommand((cmd) => {
+    if (cmd === 'settings') setShowSettings(true);
+    if (cmd === 'save') void store.save();
+  }));
+
+  const openProjectMenu = (e: React.MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setMenu({
+      x: r.right - 220,
+      y: r.bottom + 4,
+      items: [
+        { label: 'Calendars…', onSelect: () => setCalendarsOpen(''), testId: 'pm-calendars' },
+        { label: 'Tag types…', onSelect: () => setTagTypesOpen(true), testId: 'pm-tag-types' },
+        {
+          label: 'Point tags at matching entries',
+          onSelect: () => {
+            const p = store.latest();
+            if (!p) return;
+            const r = linkMatchingTags(p);
+            if (r.linked) store.update(() => r.project);
+            toast(
+              r.linked
+                ? `${r.linked} tag${r.linked === 1 ? '' : 's'} now point at the entry with that name. ${kbd('Ctrl+Z')} undoes it.`
+                : 'No unlinked tag names exactly one entry.',
+            );
+          },
+          testId: 'pm-link-tags',
+        },
+        { separator: true },
+        { label: 'Version history…', onSelect: () => openHistory(), testId: 'pm-history' },
+        { label: 'Export…', onSelect: () => openExport({ entries: ids }), testId: 'pm-export' },
+        { label: 'Show project folder', onSelect: () => void api.showFolder(root) },
+        { separator: true },
+        { label: 'Close project', onSelect: () => void closeProject(), testId: 'close-project' },
+      ],
+    });
+  };
+
+  // ---- keyboard
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable="true"]');
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (mod && k === 's') {
+        e.preventDefault();
+        void store.save();
+        return;
+      }
+      if (mod && e.shiftKey && k === 'f') {
+        e.preventDefault();
+        if (focusMode) exitFocus();
+        else enterFocus();
+        return;
+      }
+      if (focusMode && e.key === 'Escape') {
+        e.preventDefault();
+        exitFocus();
+        return;
+      }
+      if (mod && e.shiftKey && k === 'c') {
+        e.preventDefault();
+        swapCalendar();
+        return;
+      }
+      if (calendarsOpen !== null) return;
+      if (mod && (k === '1' || k === '2' || k === '3')) {
+        e.preventDefault();
+        setMode(k === '1' ? 'timeline' : k === '2' ? 'write' : 'novel');
+        return;
+      }
+      if (typing || writing) return;
+      if (inNovel) {
+        // the focus is beside the page: undo, redo and a new scene still work, the keys of the timeline don't
+        const undo = mod && k === 'z' && !e.shiftKey;
+        const redo = mod && (k === 'y' || (k === 'z' && e.shiftKey));
+        const scene = mod && e.shiftKey && e.key === 'Enter';
+        if (!undo && !redo && !scene) return;
+        e.preventDefault();
+        if (scene) novelPage.current?.run(newScene, true);
+        else if (undo) novelPage.current?.undo();
+        else novelPage.current?.redo();
+        return;
+      }
+      if (mod && k === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) store.redo();
+        else store.undo();
+        return;
+      }
+      if (mod && k === 'y') return e.preventDefault(), store.redo();
+      if (mod && k === 'a') return e.preventDefault(), setSelection(selectEntries(timelineView(project).visible));
+      if (mod && k === 'c' && ids.length) return e.preventDefault(), void copy(ids);
+      if (mod && k === 'x' && ids.length) return e.preventDefault(), void copy(ids, true);
+      if (mod && k === 'd' && ids.length) return e.preventDefault(), duplicate(ids);
+      if (mod && k === 'v') return e.preventDefault(), pasteAtWorld(pointerWorld.current);
+      if (mod || e.altKey) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (ids.length) {
+          e.preventDefault();
+          deleteMany(ids);
+        } else if (selection?.kind === 'link') {
+          e.preventDefault();
+          apply((p) => ops.disconnect(p, selection.id));
+        }
+        return;
+      }
+      if (ids.length === 1) {
+        const id = ids[0];
+        if (k === 'n') return e.preventDefault(), next(id);
+        if (k === 'b') return e.preventDefault(), branch(id);
+        if (k === 'p') return e.preventDefault(), parallel(id);
+        if (e.key === 'Enter') return e.preventDefault(), openEntry(id);
+      }
+      if (k === 'h' && ids.length && !mod) return e.preventDefault(), setHidden(ids, !ids.every((id) => project.entries[id]?.hidden));
+      if (e.key === 'Escape') setSelection(null);
+      if (k === 'f') fit();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const layoutIcon: Record<PaneLayout, string> = { single: '▢', columns: '◫', rows: '⊟', grid: '⊞' };
+  const layoutName: Record<PaneLayout, string> = { single: 'One pane', columns: 'Side by side', rows: 'Stacked', grid: 'Four panes' };
+
+  const linkApi: LinkApi = {
+    project,
+    createEntry: (title, type) => {
+      const r = change((p) => ops.addEntry(p, title, type));
+      return r?.ok ? r.id ?? null : null;
+    },
+    openEntry: (id, o) => (o?.beside ? openBeside(id) : openEntry(id)),
+    changeBody,
+    rename: renameEntry,
+    findOnTimeline: showOnTimeline,
+    dateOf: (id) => {
+      const sys = systemOf(project);
+      const e = project.entries[id];
+      const d = e ? sys.entryDate(e) : null;
+      return d ? dateLabel(sys, project.view.calendar, d).text : '';
+    },
+    onHandOver: store.onHandOver,
+    pass: store.pass,
+    onReplaced: store.onReplaced,
+  };
+
+  return (
+    <LinkContext.Provider value={linkApi}>
+    <div className={`app ${focusMode ? 'focus-mode' : ''} ${focusMode && settings.focusDim ? 'focus-dim' : ''}`}>
+      <header className="toolbar">
+        <div className="brand">Polychronicon</div>
+        <div className="segmented small-seg mode-switch" title={kbd("Ctrl+1 / Ctrl+2 / Ctrl+3")}>
+          <button className={onTimeline ? 'on' : ''} onClick={() => setMode('timeline')} data-testid="mode-timeline">Timeline</button>
+          <button className={writing ? 'on' : ''} onClick={() => setMode('write')} data-testid="mode-write">Write</button>
+          <button className={inNovel ? 'on' : ''} onClick={() => setMode('novel')} data-testid="mode-novel">Novel</button>
+        </div>
+        {onTimeline ? (
+          <>
+            <div className="project-name" title={root}>{project.name}</div>
+            <div className="tb-group">
+              <button onClick={addFloating} title="Add an unconnected entry" data-testid="add-entry">+ Entry</button>
+              <button onClick={store.undo} disabled={!store.canUndo} title={kbd("Undo (Ctrl+Z)")}>Undo</button>
+              <button onClick={store.redo} disabled={!store.canRedo} title={kbd("Redo (Ctrl+Shift+Z)")}>Redo</button>
+            </div>
+            <div className="tb-group">
+              <label className="switch" title="Arrange cards automatically (cards you exclude keep their spot)">
+                <input type="checkbox" checked={project.view.autoLayout} onChange={(e) => setAuto(e.target.checked)} data-testid="auto-toggle" />
+                <span>Auto-arrange</span>
+              </label>
+              {!project.view.autoLayout && <button onClick={rearrange} title="Put every card back where auto-arrange would">Re-arrange</button>}
+            </div>
+            <div className="tb-group">
+              <div className="segmented small-seg" title="Compact squeezes long empty stretches of time; True keeps time strictly to scale">
+                <button className={project.view.scaleMode === 'compact' ? 'on' : ''} onClick={() => setScaleMode('compact')} data-testid="scale-compact">Compact</button>
+                <button className={project.view.scaleMode === 'true' ? 'on' : ''} onClick={() => setScaleMode('true')} data-testid="scale-true">True scale</button>
+              </div>
+              <div className="segmented small-seg" title="Where the time axis sits">
+                {(['top', 'middle', 'bottom'] as const).map((a) => (
+                  <button key={a} className={align === a ? 'on' : ''} onClick={() => setAlign(a)} data-testid={`align-${a}`}>
+                    {a === 'top' ? 'Axis top' : a === 'middle' ? 'Middle' : 'Bottom'}
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => fit()} title="Fit everything in view (F)">Fit</button>
+            </div>
+            <div className="tb-group">
+              <button
+                className={ws.timelineList ? 'on-btn' : ''}
+                onClick={() => setWs({ ...ws, timelineList: !ws.timelineList })}
+                title="List of every entry, including the ones hidden from the timeline"
+                data-testid="toggle-entry-list"
+              >
+                Entries{Object.values(project.entries).some((e) => e.hidden) ? ` (${Object.values(project.entries).filter((e) => e.hidden).length} hidden)` : ''}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* the key: its buttons would keep looking at the editor before, until something is typed */}
+            <FormatBar key={activeEditor?.instanceId} editor={activeEditor} />
+            <div className="tb-group">
+              {writing && (
+                <div className="segmented small-seg layout-picker">
+                  {(['single', 'columns', 'rows', 'grid'] as const).map((l) => (
+                    <button key={l} className={ws.layout === l ? 'on' : ''} title={layoutName[l]} onClick={() => setLayout(l)} data-testid={`layout-${l}`}>
+                      {layoutIcon[l]}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button className={ws.sidebar ? 'on-btn' : ''} onClick={() => setWs({ ...ws, sidebar: !ws.sidebar })} title={writing ? 'Entry list' : 'Chapters and scenes'} data-testid="toggle-list">List</button>
+              <button className={ws.details ? 'on-btn' : ''} onClick={() => setWs({ ...ws, details: !ws.details })} title="Details panel" data-testid="toggle-details">Details</button>
+              <button onClick={enterFocus} disabled={inNovel && !project.novels.length} title={kbd("Focus mode (Ctrl+Shift+F)")} data-testid="focus-btn">Focus</button>
+            </div>
+          </>
+        )}
+        <div className="tb-end">
+          {project.calendars.length > 1 && (
+            <div className="tb-group cal-switch" title={kbd("Show every date in this calendar (Ctrl+Shift+C swaps back)")}>
+              <select value={project.view.calendar} onChange={(e) => setViewCalendar(e.target.value)} data-testid="view-calendar">
+                {project.calendars.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <button onClick={swapCalendar} title={kbd("Swap to the calendar viewed before (Ctrl+Shift+C)")} data-testid="swap-calendar">
+                ⇄
+              </button>
+            </div>
+          )}
+          <div className="tb-group">
+            <button onClick={() => setShowSettings((s) => !s)} data-testid="settings-btn">Settings</button>
+            <button onClick={openProjectMenu} data-testid="project-menu">Project ▾</button>
+          </div>
+          <SaveBadge state={store.saveState} error={store.saveError} every={settings.autosaveMinutes} onSave={() => void store.save()} />
+        </div>
+      </header>
+      <div className="main">
+        {onTimeline && ws.timelineList && (
+          <TimelineEntryList
+            project={project}
+            order={order}
+            selected={new Set(selectedIds(selection))}
+            onSelect={selectInList}
+            onPick={(id) => {
+              if (project.entries[id]?.hidden) setSelection(selectEntries([id]));
+              else showOnTimeline(id);
+            }}
+            onSetHidden={setHidden}
+            onEntryMenu={(id, c) => void openEntryMenu(id, c)}
+            onClose={() => setWs({ ...ws, timelineList: false })}
+          />
+        )}
+        {onTimeline ? (
+          <Timeline
+            root={root}
+            project={project}
+            layout={layout}
+            viewport={viewport}
+            setViewport={setViewport}
+            selection={selection}
+            settings={settings}
+            axisHalf={axisHalf}
+            onSelect={setSelection}
+            onOpen={(id) => openEntry(id)}
+            onConnect={(s, t) => apply((p) => ops.connect(p, s, t))}
+            onMoveMany={moveMany}
+            onZoomTime={onZoomTime}
+            onCreateAt={addAt}
+            onCreateFromDrop={createFromDrop}
+            onContextMenu={(t, c, w) => void openContextMenu(t, c, w)}
+            onPointerWorld={(w) => (pointerWorld.current = w)}
+            onResize={(s) => {
+              canvas.current = s;
+              setViewport((v) => v);
+            }}
+            onEditLinkNote={(id, note) => apply((p) => ops.setLinkNote(p, id, note))}
+            onDeleteLink={(id) => apply((p) => ops.disconnect(p, id))}
+            onHint={hint}
+          />
+        ) : inNovel ? (
+          <NovelView
+            project={project}
+            ws={ws}
+            settings={settings}
+            focusMode={focusMode}
+            sessionDelta={projectWords - (sessionStart.current ?? projectWords)}
+            projectWords={projectWords}
+            wordsOf={wordsOf}
+            page={novelPage}
+            onUpdate={store.update}
+            onHandOver={store.handOver}
+            restored={store.restored}
+            onEditor={setActiveEditor}
+            onScene={showWritten}
+            onPlace={keepPlace}
+            onMenu={setMenu}
+            onAddScenes={(at) => openAddScenes({ ticked: [], at })}
+            onExport={(novel) => openExport({ novel })}
+            onAskName={(title, initial, onName) =>
+              setPrompt({
+                title,
+                initial,
+                onSubmit: (name) => {
+                  if (!name.trim()) return 'A novel needs a name.';
+                  onName(name.trim());
+                  return null;
+                },
+              })
+            }
+            onMessage={toast}
+            onRefused={() => hint('novel-border', 'That isn’t possible here. Text goes into a scene, and scenes stay apart. “+ Scene” starts a new one.')}
+          />
+        ) : (
+          <WritingView
+            project={project}
+            ws={ws}
+            order={order}
+            settings={settings}
+            focusMode={focusMode}
+            sessionDelta={projectWords - (sessionStart.current ?? projectWords)}
+            projectWords={projectWords}
+            wordsOf={wordsOf}
+            selected={new Set(ids)}
+            onWorkspace={setWs}
+            onOpen={openEntry}
+            onSelect={selectInList}
+            onChangeBody={changeBody}
+            onRename={renameEntry}
+            onWriting={(ed, pane) => {
+              if (ed !== activeEditor) setActiveEditor(ed);
+              const w = store.latest()?.view.workspace;
+              if (!w) return;
+              const id = w.panes[pane].active;
+              if (w.focused !== pane) setWs((now) => ({ ...now, focused: pane }));
+              if (id) showWritten(id);
+            }}
+            onShowOnTimeline={showOnTimeline}
+            onNewEntry={newEntryInPane}
+            onEntryMenu={(id, c, tab) => void openEntryMenu(id, c, tab)}
+            onGroupMenu={openGroupMenu}
+            onSetCategory={(list, cat) => apply((p) => setCategory(p, list, cat))}
+            onNewCategory={() => askNewCategory()}
+          />
+        )}
+        {(onTimeline || (ws.details && !focusMode)) && (
+          <Inspector
+            root={root}
+            project={project}
+            selection={selection}
+            focusTitleToken={focusTitle}
+            writing={writing}
+            inNovel={inNovel}
+            wordsOf={wordsOf}
+            projectWords={projectWords}
+            onOpenWriting={(id) => openEntry(id)}
+            onSelect={setSelection}
+            onRename={renameEntry}
+            onPatch={(id, patch) => apply((p) => ops.updateEntry(p, id, patch))}
+            onSetTags={(id, tags) => refusal((p) => ops.setTags(p, id, tags))}
+            onDateDropped={dateDropped}
+            onAddTagType={(name) => store.update((p) => (p.tagTypes.includes(name) ? p : { ...p, tagTypes: [...p.tagTypes, name] }))}
+            onNext={next}
+            onBranch={branch}
+            onParallel={parallel}
+            onDelete={(id) => deleteMany([id])}
+            onDeleteMany={deleteMany}
+            onCopy={(list) => void copy(list)}
+            onCut={(list) => void copy(list, true)}
+            onDuplicate={duplicate}
+            onSetType={(list, t) => apply((p) => setTypes(p, list, t))}
+            onSetCategory={(list, cat) => apply((p) => setCategory(p, list, cat))}
+            onNewCategory={(list) => askNewCategory(list)}
+            isPinned={isPinned}
+            onSetPinned={setPinned}
+            onSetHidden={setHidden}
+            onLinkNote={(id, note) => apply((p) => ops.setLinkNote(p, id, note), { coalesce: `note:${id}` })}
+            onDeleteLink={(id) => apply((p) => ops.disconnect(p, id))}
+            onInsertOnLink={(id) => apply((p) => insertOnLink(p, id), { select: true })}
+            onRenameProject={(name) => store.update((p) => ({ ...p, name }), { coalesce: 'project-name' })}
+            onOpenCalendars={() => setCalendarsOpen('')}
+            onOpenTagTypes={() => setTagTypesOpen(true)}
+            onUpdateProject={(fn) => store.update(fn)}
+            onError={(m) => toast(m, 'error')}
+          />
+        )}
+        {showSettings && <SettingsPanel settings={settings} update={updateSettings} onClose={() => setShowSettings(false)} />}
+      </div>
+      {calendarsOpen !== null && (
+        <CalendarEditor
+          project={project}
+          initial={calendarsOpen || undefined}
+          onApply={(cals, matches, view) => {
+            applyCalendarEdits(cals, matches, view);
+            setCalendarsOpen(null);
+          }}
+          onClose={() => setCalendarsOpen(null)}
+        />
+      )}
+      {tagTypesOpen && <TagTypeManager project={project} onChange={(fn) => store.update(fn)} onClose={() => setTagTypesOpen(false)} />}
+      {adding && (
+        <AddScenes project={project} order={order} request={adding} onAdd={addToNovel} onClose={() => setAdding(null)} onClosed={() => novelPage.current?.focus()} />
+      )}
+      {exporting && <ExportWindow project={project} order={order} request={exporting} onDone={toast} onError={(m) => toast(m, 'error')} onClose={() => setExporting(null)} />}
+      {history && <HistoryWindow root={root} project={store.latest() ?? project} store={store} entry={history.entry} onDone={toast} onError={(m) => toast(m, 'error')} onClose={() => setHistory(null)} />}
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {prompt && <PromptDialog {...prompt} onClose={() => setPrompt(null)} />}
+    </div>
+    </LinkContext.Provider>
+  );
+}
+
+interface PromptState {
+  title: string;
+  initial?: string;
+  placeholder?: string;
+  /** return an error message to keep the dialog open, or null when done */
+  onSubmit: (value: string) => string | null;
+}
+
+function PromptDialog({ title, initial, placeholder, onSubmit, onClose }: PromptState & { onClose: () => void }) {
+  const [value, setValue] = useState(initial ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const submit = () => {
+    const err = onSubmit(value);
+    if (err) setError(err);
+    else onClose();
+  };
+  return (
+    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" data-testid="prompt-dialog">
+        <div className="modal-title">{title}</div>
+        <input
+          autoFocus
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') submit();
+            if (e.key === 'Escape') onClose();
+          }}
+          data-testid="prompt-input"
+        />
+        {error && <p className="error small">{error}</p>}
+        <div className="modal-actions">
+          <button onClick={onClose}>Cancel</button>
+          <button className="primary" onClick={submit} data-testid="prompt-ok">
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SettingsPanel({ settings, update, onClose }: { settings: Settings; update: (p: Partial<Settings>) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as HTMLElement;
+      if (!ref.current?.contains(t) && !t.closest('[data-testid=settings-btn]')) onClose();
+    };
+    window.addEventListener('pointerdown', down, true);
+    return () => window.removeEventListener('pointerdown', down, true);
+  }, [onClose]);
+  return (
+    <div className="settings-panel" ref={ref} data-testid="settings-panel">
+      <div className="field-label">Timeline</div>
+      <label className="setting">
+        <input type="checkbox" checked={settings.dropToCreate} onChange={(e) => update({ dropToCreate: e.target.checked })} data-testid="set-drop-create" />
+        <span>
+          <b>Create from a dropped connection</b>
+          <small>Dropping a connection on empty space asks for a new entry there. Right-click while dragging to cancel the line.</small>
+        </span>
+      </label>
+      <div className="setting">
+        <span>
+          <b>Dragging empty space</b>
+          <small>The other action is on Shift+drag. The middle mouse button always pans.</small>
+        </span>
+      </div>
+      <div className="segmented">
+        <button className={settings.emptyDrag === 'pan' ? 'on' : ''} onClick={() => update({ emptyDrag: 'pan' })}>Moves the view</button>
+        <button className={settings.emptyDrag === 'select' ? 'on' : ''} onClick={() => update({ emptyDrag: 'select' })} data-testid="set-drag-select">Selects cards</button>
+      </div>
+
+      <div className="field-label">Saving</div>
+      <div className="setting">
+        <span>
+          <b>Autosave</b>
+          <small>
+            {kbd('Ctrl+S')} always saves straight away. With an interval, closing saves too, but a crash can lose up to that much work. With autosave off, nothing is saved until you press {kbd('Ctrl+S')}, and closing asks whether to save.
+          </small>
+        </span>
+      </div>
+      <div className="segmented autosave-seg">
+        {([0, 5, 10, 15, 30, -1] as const).map((m) => (
+          <button key={m} className={settings.autosaveMinutes === m ? 'on' : ''} onClick={() => update({ autosaveMinutes: m })} data-testid={`autosave-${m < 0 ? 'off' : m}`}>
+            {m === 0 ? 'Every change' : m < 0 ? 'Off' : `${m} min`}
+          </button>
+        ))}
+      </div>
+
+      <div className="field-label">Writing</div>
+      <div className="setting-row">
+        <span>Font</span>
+        <div className="segmented">
+          <button className={settings.editorFont === 'serif' ? 'on' : ''} onClick={() => update({ editorFont: 'serif' })}>Serif</button>
+          <button className={settings.editorFont === 'sans' ? 'on' : ''} onClick={() => update({ editorFont: 'sans' })}>Sans</button>
+        </div>
+      </div>
+      <div className="setting-row">
+        <span>Size</span>
+        <div className="stepper">
+          <button onClick={() => update({ editorSize: Math.max(13, settings.editorSize - 1) })}>−</button>
+          <span data-testid="font-size">{settings.editorSize}px</span>
+          <button onClick={() => update({ editorSize: Math.min(28, settings.editorSize + 1) })}>+</button>
+        </div>
+      </div>
+      <div className="setting-row">
+        <span>Line width</span>
+        <div className="segmented">
+          {(['narrow', 'medium', 'wide'] as const).map((w) => (
+            <button key={w} className={settings.lineWidth === w ? 'on' : ''} onClick={() => update({ lineWidth: w })}>
+              {w[0].toUpperCase() + w.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="setting-row" title="Between the scenes of a novel. A line shows the title while the mouse is over it.">
+        <span>Scene borders</span>
+        <div className="segmented">
+          <button className={settings.sceneBorder === 'line' ? 'on' : ''} onClick={() => update({ sceneBorder: 'line' })} data-testid="border-line">Line</button>
+          <button className={settings.sceneBorder === 'title' ? 'on' : ''} onClick={() => update({ sceneBorder: 'title' })} data-testid="border-title">Title</button>
+        </div>
+      </div>
+      <label className="setting">
+        <input type="checkbox" checked={settings.focusFullscreen} onChange={(e) => update({ focusFullscreen: e.target.checked })} />
+        <span><b>Focus mode fills the screen</b></span>
+      </label>
+      <label className="setting">
+        <input type="checkbox" checked={settings.focusDim} onChange={(e) => update({ focusDim: e.target.checked })} />
+        <span><b>Dim all but the current paragraph</b><small>In focus mode.</small></span>
+      </label>
+      <label className="setting">
+        <input type="checkbox" checked={settings.typewriter} onChange={(e) => update({ typewriter: e.target.checked })} />
+        <span><b>Typewriter scrolling</b><small>In focus mode, keeps the line you’re writing at the same height.</small></span>
+      </label>
+      <p className="muted small">Settings apply to every project.</p>
+    </div>
+  );
+}
+
+function SaveBadge({ state, error, every, onSave }: { state: string; error: string | null; every: number; onSave: () => void }) {
+  const label = state === 'saved' ? 'Saved' : state === 'saving' ? 'Saving…' : state === 'pending' ? 'Unsaved' : 'Save failed';
+  const how = every < 0 ? 'Autosave is off.' : every ? `Autosaves every ${every} minutes.` : 'Saves automatically after each change.';
+  return (
+    <button className={`save-badge ${state}`} title={error ?? `${how} Click or press ${kbd('Ctrl+S')} to save now.`} onClick={onSave} data-testid="save-state">
+      {label}
+    </button>
+  );
+}

@@ -1,0 +1,407 @@
+# Index: decisions, past problems, open points
+
+Read this once at the start. It is complete but short: each line names the full text, which you open only when you
+need it.
+
+*   **H** = `docs/handover/HANDOVER-novel-view.md`, **D** = `docs/designs/novel-view.md`.
+*   **The app was called Chronicle up to version 0.8.** Finished documents still have that name, and so has
+    `src/core/oldName.ts`, which reads what the old app saved. `docs/handover/2026-12-26-rename.md` lists every place.
+*   **Commit numbers in these documents** (like `1e9534f`), and the branch `feature/novel-view`, belong to the repository in which
+    the app was made before it became public. They can't be looked up here.
+*   To open one section: `grep -n '^#' <file>` gives the headings with their line numbers. Read only those lines.
+*   **State when first written:** 26 December 2026, commit `1e9534f`, version 0.8.0. The novel view is built, with six changes
+    after it. Newer: `git log`, and the files with a date in `docs/handover`. H "Handover: novel view, all six steps done"
+
+**Keeping this true.** The chat that finishes a piece writes the details in a new file
+`docs/handover/<date>-<subject>.md`, and adds its lines here in the same commit. A line that became untrue is
+corrected at once. Finished files are not changed. The main chat checks this when the work comes in.
+
+## Decisions by the author
+
+Do not ask these again, and do not undo them.
+
+*   **Timeline:** connections against the dates or the order are refused. One timeline per project. Cards arrange
+    themselves, with an opt-out per card. Selecting several cards is for moving and deleting, never for connecting
+    them all. The axis can be at the top, in the middle or at the bottom, without overlaps. Any card can be hidden,
+    and a list finds it again. Copy and paste also work between projects. A setting asks for a new entry when a
+    connection is dropped on empty space.
+*   **Lists and saving:** categories, grouped by era at first. Right-click menus on cards and entries. Autosave after
+    every change is the standard; intervals and "off" exist. Closing asks to save when needed.
+*   **Calendars:** all kinds, several per project, one viewing calendar, matched to each other. **No approximate
+    matches. No second calendar on the axis.** A range "in use from/until". Days have 24 hours; keep other lengths
+    possible for later. The editor starts from templates, with sections, a live preview and an optional step-by-step
+    guide. Counting years by ruler works already, with an era per reign; nothing was built for it.
+*   **Left out of version 1:** AI features, automatic mentions, a plot grid.
+*   **Next:** search, statistics, map notes (an image with pins, no more). Import from other programs waits.
+    `docs/ROADMAP.md`
+*   **Novel view, what was asked:** scenes go in one at a time, several at once, or as everything that follows. Novel
+    order and timeline order are separate. The writer takes one or more paths of a branch, in any order. A split scene is
+    followed directly by its second half, with the same date. **Scenes never merge.** Lists and export use the new
+    timeline order. H "What the author wants", D "Goals", "Non-Goals"
+*   **Novel view, refused:** separate editors on one page, an order locked to the timeline, a novel that
+    follows the timeline by itself, a list without chapters. D "Alternatives Considered" (A to F; the author was not
+    asked about E and F)
+*   **Novel view, chosen:** one file per novel; the project format stays 2; an emptied scene stays in the novel; new
+    scenes and splits can be made in the view; a rescue copy only when a save empties a scene; any type by hand, but
+    only type Scene when following; Ctrl+Z on the page is the editor's undo; a card of a scene in the open novel is
+    read-only; a scene with a missing file keeps its place; the border is a line or a title, not ⁂. D "Smaller
+    choices"
+*   **25 December 2026:** the details panel goes back to the entry being written in. When a redone split no longer
+    fits its date, the writer chooses one. Tests may overwrite the clipboard.
+*   **26 December 2026:** test windows never take the focus or appear on the main screen. New chats read this index,
+    not the full texts.
+*   **26 December 2026, about the app** (all built): the type Bible went into Lore, which leaves Scene, Lore and Map;
+    new Lore entries start on the timeline. A scene break shows three stars (⁂). After adding on the novel page, the
+    cursor goes to the last scene that was added. A half-typed tag is cleared when the panel shows another entry.
+    Moving the cursor to another scene is not an unsaved change. A scene or chapter that is dropped below the last
+    row of the novel's list goes last. H "Changed after step 6". Undo and redo put the cursor or selection back
+    (`docs/handover/2026-12-26-cursor-after-undo.md`).
+*   **26 December 2026, the choices that were made without asking:** the author went over all 41. 25 stay as they are. 16 are
+    changed, and built:
+    *   Adding scenes: paths are put in order by dragging, starting by date, without confirming. The scenes from where the
+        paths meet stay, also when all paths are left out. A whole group can be ticked.
+    *   Lists: Shift+click takes everything in between. Dragging moves all selected entries. Without a date or a connection,
+        entries go in the order in which they were made.
+    *   The novel opens at the line that was left, also after a restart, and each novel remembers its own place. After a
+        link, that is the scene with the link. A scene with a missing file gets a grey row. A chapter title on the page gets
+        "Add scenes here" and "Remove chapter" in its menu.
+    *   The toolbar keeps its two rows, and the app remembers its window size. Tabs and panels are not an unsaved change. A
+        date that is dropped and a paste that is not finished give a message. An empty text says "0 min read".
+
+    `docs/handover/2026-12-26-decisions.md` has each choice. `docs/handover/2026-12-26-sixteen-changes.md` has what was
+    built, where, and the small choices made on the way, which the author has not seen yet.
+
+*   **26 December 2026, how it looks:** wrapping goes before scrolling sideways wherever possible; only the timeline goes
+    sideways, and "…" stays on titles in tabs, cards and lists. Scroll bars have the style of the app. The logo is a book with
+    an eye on its cover: the author approved both drawings, so change no shape or colour. Built.
+    `docs/handover/2026-12-26-scrollbars-wrapping-logo.md` has the small choices, not seen by the author yet.
+*   **26 December 2026, the new name:** the app becomes **Polychronicon**. The author let Claude decide the rest, to be
+    logged: `docs/handover/2026-12-26-decisions-by-claude.md`. Built as version 0.9.0, with some more small choices:
+    `docs/handover/2026-12-26-rename.md`. The author has not seen any of them yet.
+*   **26 December 2026, two versions of one entry:** the writer sees them beside each other and chooses: one of them, or both.
+    Also before a save, when the file changed on disk. Built. `docs/handover/2026-12-26-file-conflicts.md` has the small
+    choices, not seen by the author yet.
+*   **26 December 2026, sync and closing:** the author chose three repairs: a copy and a message before a file that another program changed is
+    written over (no question), a message about a second `project.json` or `timeline.json`, and never closing without a word while
+    something is not saved. Joining the connections of two computers was not chosen. Built.
+    `docs/handover/2026-12-26-sync-closing-fixes.md` has the small choices, not seen by the author yet.
+*   **26 December 2026, version history and exporting:** both were asked for, exporting in formats that Word and Google Docs open easily.
+    Built. How versions stand on the disk, and that old ones are never removed, are
+    the two larger choices: `docs/handover/2026-12-26-version-history.md`. **Removing old versions by itself needs a word from the author.** The small
+    choices, not seen by the author yet, are in that file and in `docs/handover/2026-12-26-export.md`. Two faults that came up in the check of
+    these two, around "Don't Save" and links in Markdown, were repaired, with small choices of their own:
+    `docs/handover/2026-12-26-history-export-repairs.md`.
+*   **27 December 2026, the version and the license:** 1.0.0 is the version with version history, exporting and the first installer. Nobody may sell the app;
+    writers may sell what they write in it. `docs/handover/2026-12-27-installer.md`
+
+**Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
+counts.
+
+## By part of the app
+
+### Saving and commands
+
+*   Change the project only with `store.update((p) => …)`, and make the result from `p`. **The type checker does not
+    see `store.update(() => …)` with something made from `project`: text is then lost without a message.** H "Commands
+    put older text back"
+*   Never set `current` while drawing: a redraw can show an older project. H "The badge that stayed on "Unsaved""
+*   Look for the gap in time too. A command that waits for a file or a question has the same gap, for seconds. H
+    "Lessons so far"
+*   Every editor passes its text on (`useHandOver`) before a save, closing, undo, a command, or leaving a view. D
+    "Handing over typed text"
+*   **An editor that passes its text on by itself (timer, blur, going away) uses the `pass` that `useHandOver` returns.** An error then counts as a
+    save that failed, and with `words` the words of an editor that goes away are kept in `.trash`. An error outside `pass`, in an effect that
+    cleans up, takes the whole app off the screen. The editor makes the Markdown before it clears its timer, or the text is no longer due.
+*   A save that empties an entry copies the old files to `.trash`. New files are written before changed ones. A new
+    autosave setting first saves what was due. Undo in the Timeline keeps the open view. D "Saving", H "What step 1
+    changed"
+*   What only says how the screen looks is no unsaved change: the open view, novel, scene, tabs, panes and panels, and
+    the place in a novel. Pass `quiet: true` for those, and for nothing else. Such a change does not touch the badge.
+    H "Changed after step 6", `docs/handover/2026-12-26-sixteen-changes.md`
+*   **A project saved under the old name stays as it is until the first change that is not `quiet`** (`asFound` in
+    `useProject.ts`). Until then nothing is written, not at closing or with Ctrl+S either. What happens by itself at opening
+    must be `quiet`, or opening rewrites the project. `docs/handover/2026-12-26-rename.md`
+*   **What a file holds and the app can't show is in `project.aside`:** connections and places by hand of an entry whose file is
+    missing, and connections that would run in a circle. `links` and `manual` never hold it, and saving puts it back where it
+    stood. A command that takes connections away from an entry, or gives them to another one, uses `changeLinks`
+    (`src/core/aside.ts`), or what was deleted comes back. `docs/handover/2026-12-26-missing-file.md`
+*   **An entry file that is empty, or cut off in its header, counts as missing** (`notYetThere` in `format.ts`). `openProject`
+    keeps it out of the files that the app counts as saved, because `diffFiles` moves what is in there and not in the project to
+    `.trash`. `docs/handover/2026-12-26-empty-file.md`
+*   **Two or more files of one entry with something in them: the writer chooses before anything is written** (`findConflicts` and
+    `openProject` in `format.ts`, `conflicts.ts`, `ui/Conflicts.tsx`). `openProject` stops with an error when an answer is missing.
+    `docs/handover/2026-12-26-file-conflicts.md`, also for all of the next five points
+*   **`known` in `api.write`: each file as the app last read or wrote it.** `main.ts` compares an entry file with that right before
+    it writes or removes it. One that differs is left alone and comes back in `changed`. Then `settleChanged` asks, and `saveAll` saves
+    again.
+*   **`project.json`, `timeline.json` and novels that differ from `known` get a copy in `.trash`, and are then written over, without a
+    question** (`holdsNews` in `src/core/synced.ts`). They come back in `copied` and count as known from then on, or each try of a save that fails
+    makes another copy. Only the open view, tabs, panels, places and zoom in `project.json` are no difference. **A new field in `project.json` that only
+    says how the window looks belongs in `contentOf` there,** or a copy is made nearly every time.
+    `docs/handover/2026-12-26-sync-closing-fixes.md`, also for the next lines with "closing"
+*   **A second `project.json` or `timeline.json` is read by `api.secondFiles` only, to compare it, and never comes into `known`:** the next save
+    would move it to `.trash`. A message names it at each opening (`aboutSecond` in `synced.ts`).
+*   A message from `useProject` stays until OK, or until a project opens (`tell` in `App.tsx`). One that comes up during the save before closing is
+    shown again by the system.
+*   **Only `saveAll` calls `api.write` for the project, and only one at a time** (`writeNow`). `saved.current` is brought up to date for
+    each file in `done`, also after a save that stopped halfway. If not, the app takes its own text for that of another program.
+*   **`writeNow` and `saving.current` never end with an error, and a question always ends** (`stopAsking`). Others wait for them: one
+    error that got through stopped all later saves. `saveAll` may throw; the badge then gives the reason. The same file, "After an
+    unexpected error"
+*   **The window never closes by itself while a save runs** (`saveFirst` in `main.ts`): after 8 seconds, and then every 15, the system asks. Time does
+    not count between `api.waitForMe(true)` and `(false)`, while the app itself asks the writer something. A save can wait for the
+    writer for minutes, so whatever comes after `await store.save()` has the gap in time that is named above.
+*   **What says how saving went belongs to one project** (`stuck`, `dirty`, `failed`, the timer, the reason on the badge). `swap` in `useProject.ts` ends it, for
+    opening, making and closing a project. A new one of these belongs there too, or the next project asks to save what was not changed.
+*   **A save holds on to the project it began with** (`mine`, an `Open` in `useProject.ts`), and looks after every `await` whether that is still the open one
+    (`current.current !== mine`). Without that, a save that ends late takes its files for those of the next project.
+    `docs/handover/2026-12-26-history-export-repairs.md`, also for the next five points
+*   **While the box with "Don't Save" is open, a save writes what was there when it was asked for (`mine.asked`), not what is there when its turn comes.**
+    The project is `held` then: `mine.boxes` says which box is open, and `askToSave` sets `mine.asked`. Without a box, a save that waited writes the newest text.
+    A new box about saving belongs in `mine.boxes`.
+*   **Autosave goes through `autosave()`, never through `writeNow` directly:** it waits while the project is `held`, and `goOn` makes up for it after "Cancel".
+*   "Don't Save" goes through `leave`, for the project and for the window: saves that were asked for end first, and nothing is asked any more
+    (`mine.left`, until the window says that it stays open). A normal close goes through `saveEverything`, which saves until nothing is left. **Never close with one `writeNow` only:** what is
+    typed while it writes is then lost.
+*   When a save fails after "Don't Save", the project stays open once and says why. When the badge said before the box that saving does not work, it closes, with
+    a message on the start screen. **"Don't Save" must always be able to leave** (b8e974a).
+*   What opens a project counts itself in `chosen`, and stops when another one was chosen meanwhile.
+*   `handOver` returns an error when an editor can't pass its text on. `saveAll` saves the rest first, and then fails with it (`stuck`).
+*   An editor that holds a text by itself, like the page of the novel, needs `useReplaced`: it gets the version that was chosen.
+*   **Only a save that worked tells the version history** (`recorder.current?.saved(files)` at the end of `saveAll`), and no save waits for it.
+    "Version history" below
+*   After a change here, run all thirteen suites. The unit tests miss faults.
+
+### Novel view
+
+*   Everything that changes the list of an open novel goes through `NovelPage.run`. The page does not take over a
+    change made to `project.novels` from outside. H "What step 4 added"
+*   A new way to leave the view, or to change the project from outside the page, calls `store.handOver()` first. The
+    call in `openAddScenes` stays, although no test needs it.
+*   `!writing` does not mean the Timeline. There are three views: use `onTimeline`, `writing`, `inNovel`.
+*   The place in each novel is `view.workspace.places` in `project.json`, written by `keepPlace` at a change of scene and
+    with every hand-over, not at each key. `novelScene` is only read, for older projects.
+*   A scene with a missing file is in `novel.contents` and not on the page. `moveItem` and `takeOut` work on that list, so
+    its place stays. `2026-12-26-sixteen-changes.md` in `docs/handover`
+*   Novels come in the order of their files. Use `novelsByName` and `shownNovel`.
+*   How it should look and act: D "The novel view on screen", "Commands", "Scenes that are also open in a card",
+    "Reusing the Write editor"
+*   Speed goals (50 ms per key, 2 seconds to open) are met and tested. D "Speed"
+
+### Rules of the page
+
+*   `syncPage` needs the editor's own document from the last sync as `before`. **A page from `buildPage` never counts
+    as equal, and rewrites files without a sign.** H "What step 3 added"
+*   Sync before every undo, redo and command, and at once after every undo and redo.
+*   Undo puts the cursor where it was before the change, redo where the change had left it (`keepCursor`). It counts the
+    history's steps, so it comes after the history, and no change of the text may skip the history
+    (`addToHistory: false`). Write and the cards use it too. `2026-12-26-cursor-after-undo.md` in `docs/handover`
+*   After a change here, run several thousand seeds of `randomRun` once, and count the faults in the output, not the
+    exit code.
+*   The rules: D "The page", "Scenes never merge", "Undo", "How the parts fit together"
+
+### Novels, order and splitting
+
+*   Undo a split with `undoSplit`, never `deleteEntry`, which loses the notes on connections. D "Splitting and
+    starting scenes"
+*   `settle` goes through all branches with the answers so far, and asks `nextBranch` again after a path is left out. What
+    goes with a path (`onlyThrough`) is worked out on everything that is ticked, before anything is left out, so the scenes
+    from where paths meet stay. H "What step 2 added", "What step 5 added", `docs/handover/2026-12-26-sixteen-changes.md`
+*   The rules: D "Timeline order and branches", "Adding scenes", "The novel and its file"
+
+### Text as Markdown
+
+*   Text must come back exactly. Add each new kind of text to the random tests in `markdown.test.ts`.
+*   Repaired, and tested now: deep bullets and quotes, a line with only Shift+Enter, a heading ending in "#", line
+    breaks at the edge of a code block. H "Repaired after step 3"
+*   `readType` in `src/core/model.ts` reads the type of an entry, and turns the old `bible` into `lore`. H "Bible is part of
+    Lore"
+*   Count words with `wordsInMarkdown`, which reads text as the page does. H "Word counts"
+
+### Version history
+
+*   `src/core/versionFiles.ts` says how versions stand in `.history`, `electron/history.ts` reads and writes them, `src/core/recorder.ts` decides
+    when one is kept, `src/core/restore.ts` compares and puts back, `src/ui/History.tsx` is the window.
+    `docs/handover/2026-12-26-version-history.md`, also for the next points
+*   **Files in `.history` are only added, never written over,** so a sync program has nothing to choose between. A name with a sum in it shows
+    whether the text arrived whole; the file of a version ends with `end`. What is not whole is named, never shown as something else.
+*   **A new field in `project.json` that only says how the window looks belongs in `forHistory` too,** beside `contentOf` in `synced.ts`, or looking
+    around makes versions. A new setting that is content belongs in `settingsOf` and `restoreSome` in `restore.ts`.
+*   A restore goes through `store.restore`, which keeps the present first and changes nothing when that fails. It counts `restored`, which makes the
+    page of a novel anew: that page holds its own text and order.
+*   In a test, the time of the recorder moves on when `Date.now` in the window is replaced (`later` in `scripts/e2e-history.mjs`).
+
+### Exporting
+
+*   `src/core/book.ts` decides what goes into the file (`bookOf`), `docx.ts` makes the Word file, `webPage.ts` the web page, and `book.ts` also
+    Markdown and plain text. All of them read a text with `markdownToDoc`. **New formatting in the editor needs a line in each of the
+    four;** `book.test.ts` fails until its text has it.
+*   **Word refuses a whole file for one mistake:** the order of the elements in `w:pPr` and `w:rPr`, a sign that XML does not allow, an address
+    above 2,000 signs. The zip is made by `electron/zip.ts`, without entries for folders.
+*   In Markdown, a link leads to a title by the name that other programs give it (`headingAnchors` in `links.ts`). They number equal names over all
+    headings of the file, so a heading that is added to the file by `toMarkdown` belongs in `anchorsOf` too.
+*   No `entry:` address may come into a file. Which programs open what, with sources, and the small choices:
+    `docs/handover/2026-12-26-export.md`
+
+### Links, menus and details panel
+
+*   Do not cancel the right-click event in Electron, or spelling suggestions disappear. A waiting card must not open
+    over the menu.
+*   The editor reads Shift+arrow selections late, and takes Ctrl+click for "select this block". The code works around
+    both: `view.domObserver.flush()` before the menu opens, and clicks on links are caught on the box around the editor,
+    not in `handleClickOn`. Keep that. The style of a missing link needs `:has(.broken)`, because the editor puts the mark
+    for it inside the link.
+*   In a right-click menu only one row is lit, and Enter runs that one. The arrow keys can scroll the menu under a mouse
+    that rests; the mouse chooses again when it moves or the wheel turns. The list for choosing a link works the same way
+    (`byKeys` in both). Enter does nothing on a greyed-out row. `docs/handover/2026-12-26-menu-highlight.md`
+*   When text from elsewhere replaces the text of an editor, set the text and the cursor in one `chain()`. Otherwise a redo
+    loses the cursor. `docs/handover/2026-12-26-cursor-after-undo.md`
+*   The panel shows the entry being written in, also after "Edit details". H "The details panel goes back to the entry
+    being written in"
+*   What is half typed in the panel belongs to the entry it was typed for. A new field there needs the same: cleared, or
+    handed over, when the panel shows another entry. H "Changed after step 6"
+*   **Clear such a field with `useWhenNew`, never in an effect.** An effect comes after the first drawing, and what is typed in
+    between is saved in the wrong entry. `docs/handover/2026-12-26-missing-file.md`
+
+### How it looks
+
+All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
+
+*   Every scroll bar has one style, at the top of `styles.css`. **Never give an element its own `scrollbar-width` or
+    `scrollbar-color`: it gets the light bar of the system back.**
+*   **Never put `overflow-wrap: anywhere` on `body` or on a label of the app: short words then break in the middle.** `body` has
+    `break-word`, so a new label needs nothing. A box in a row, menu or grid that holds words of the writer belongs in the one
+    list right below it. `docs/handover/2026-12-26-menu-words.md`
+*   In a row, give what can be long `min-width: 0`, and what is small `flex: none`. Tick boxes have that by one rule, right below
+    the one for fields.
+*   A field for a title is a `TitleField`: it shows several lines, and stays one line of text.
+*   Windows can lie over each other: `useModal` keeps a list, and only the top one can be used. A window that can come up by itself
+    gives no button the focus, so that a key meant for the text answers nothing. `docs/handover/2026-12-26-file-conflicts.md`
+*   After a new window, view or menu, add a stop to the tour in `e2e-layout`. It goes through everything at 900 by 600 with
+    very long names. A menu that gets more rows after it opened has to be placed again (`ContextMenu.tsx`).
+*   A new button, menu item or window gets a `data-testid`, and a step in a suite. Names of keys go through `kbd()`, and checks
+    for Ctrl or ⌘ through `src/ui/platform.ts`, so that both are right on a Mac.
+*   The start screen shows `build/logo-with-name.svg`, a drawing that the author approved. The toolbar has the name as text, and gives it
+    less room in a window under 930 pixels: with more, Write and Novel get a third row. `docs/handover/2026-12-26-rename.md`
+*   The icons are made from the drawings in `build/` with `npm run icons`. The build copies `icon.ico` beside `main.cjs`.
+
+### Timeline and calendars
+
+*   **A circle in the connections stops the layout with an error.** `parseProject` keeps circles out (`inCircles` in `graph.ts`); the
+    newest connections stay, and new ones are added at the end of the list. Two connections between the same entries, and one
+    backwards in time, do no harm and are shown. `docs/handover/2026-12-26-missing-file.md`
+*   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
+*   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
+*   Write calendars with `cleanCalendar`, which keeps the order of the fields. Otherwise every save changes the file.
+*   Cycles: year offset+1 is position 1. All options: `docs/CALENDARS.md`
+*   The code of the calendars, `src/core/cal/`: `rules.ts` counts how often a rule applies, `structure.ts` builds years, months and
+    leap days, and `engine.ts` (`compile`, with a cache) puts weeks, cycles, eras, moons, seasons, festivals and the time of day on
+    top. In `system.ts` the first calendar is the main one, the others are placed from there by their matches, and extra
+    matches are checks. `projectOps.ts` converts the dates when calendars change, `migrate.ts` reads format 1.
+
+### Tests
+
+*   Commands, the parts of `e2e-novel`, and times: H "Commands"
+*   The parts of `e2e-novel` are in the script as `part('…')`. Newer than the list in H: `lists`, `place`, `missing`,
+    `menus`, `versions`.
+*   The variables are `POLYCHRONICON_TEST_DIR`, `_USER_DATA`, `_TEST_IMAGE` and `_TEST_SHOW`. The app stops at once when one is set under
+    its old name only. **Always set `_USER_DATA`:** the app copies old settings from the folder `chronicle` beside it, and without
+    the variable those are the real ones of whoever uses the computer. `docs/handover/2026-12-26-rename.md`
+*   The window's size is kept in `window.json` in the app's data folder. Test windows neither read nor write it, so no suite
+    tests opening at that size. `2026-12-26-sixteen-changes.md` in `docs/handover` says how it was checked.
+*   Name all suites in one call of `run-suites.sh`. It runs three at once and `e2e-novel` by itself, and its last line
+    names every suite that failed.
+*   Test windows are out of sight because of `electron/outOfSight.ts`. **A branch or a build from before `b4f7496` still
+    shows them:** merge first, then build again. `docs/handover/watch-windows.ps1` checks it from outside, and ends a
+    test that is seen. H "Commands"
+*   A test app that can't start says why in the console and ends with code 1. Without that, Electron shows an error box on the
+    main screen. So `./outOfSight` stays the first import in `main.ts`. A script that starts the app takes `base` from
+    `scripts/testFolder.mjs`: a folder without a drive letter, or a missing build, gives such a box too.
+*   In a test window, Ctrl+V in an ordinary field takes the real clipboard. Use `keyboard.insertText`. The app's own copy and
+    paste has a clipboard of its own there.
+*   Random numbers: use `numbers` in `src/core/testTimeline.ts`. **`engine.test.ts` still has the old formula, which
+    soon repeats itself. Do not copy it.**
+*   When the computer is busy with something else: run fewer suites at once, and wait for a result, not for a time.
+*   Two clicks within half a second are a double click. Do not use Shift+Home to select a paragraph. Bring a card into
+    view before dragging. After Ctrl+Shift+F, wait until the window fills the screen.
+*   Run `e2e-novel` in one piece before the last commit. The parts can pass while the whole fails.
+*   To kill the app in a test, use its own number: `process.kill(await app.evaluate(() => process.pid))`. `app.process()` is only the
+    shell that started it, and the app then stays behind, out of sight. `docs/handover/2026-12-26-file-conflicts.md`
+*   `e2e-sync` has parts too (`copies`, `novels`, `refused`, `oldname`, `second`, `waiting`, `editors`, `startscreen`, `reopened`, `dontsave`,
+    `dontsavewindow`, `dontsavefails`, `normalclose`, `cancelled`, `newest`, `chosen`): `node scripts/e2e-sync.mjs waiting`.
+    `waiting` takes 30 seconds, because it waits for the question. `gate` there holds each call to the main process until `pass`, so a test does not
+    depend on how fast the computer is.
+*   At its end a test stops only the apps that still run. Windows gives the number of an app that has ended to another program.
+*   A run that passes may have tested nothing: check the number of steps.
+*   The editor takes over a key or the focus some milliseconds later. A check that reads the cursor or types right after
+    it can fail on a busy computer: use `cursorAfter`, which waits, and `editor.view.focus()` instead of `page.focus()`.
+*   Trials of the checks so far, with the gaps that no test covers: H "Lessons so far"
+
+### Releases and documentation
+
+*   **The website is the folder `website/`:** the web page, and the user guide as pages. `.github/workflows/website.yml` puts it online. **A push to `main` that changes
+    `website/` is a publication.** The app does not use the folder. In the settings on GitHub, Pages must have "GitHub Actions" as its source: with a branch as its source,
+    GitHub would show the app's own `index.html`, which is an empty page there.
+*   `website/guide/` is made from `docs/guide` with `node website/make-guide.mjs`: do not edit its pages by hand. The pages there are still those for version 0.9. The line at
+    the top of the guide's first page is in the script (`status`), and says that there is no download yet.
+*   `README.md` is the first thing a visitor sees, so it begins with the logo, the notice that the project is developed entirely by AI, and links to the guide on the web
+    (GitHub shows `docs/guide/index.html` as code). Its logo is `build/logo-on-dark.svg`: the name in `logo-with-name.svg` has light letters, which can't be
+    read on a white page. When the installer can be downloaded, change the line that says it is coming.
+*   Commit after each version. A release has four files: `Polychronicon-vX.Y-windows.zip`, `-mac-apple-silicon.zip`,
+    `-mac-intel.zip` and `-source.zip`. After `npm run build`, `npx electron-builder --win zip` makes the first in `release/`,
+    `npx electron-builder --mac zip --x64 --arm64` the next two (`…-arm64-mac.zip` is Apple Silicon, `…-mac.zip` Intel), and
+    `git archive --format=zip -o <file> HEAD` the last. The names are changed by hand.
+*   On Linux without a screen, a suite runs with `xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/<suite>.mjs`.
+*   The license is the Sustainable Use License, version 1.0 (`SUL-1.0`): nobody may sell the app, and writers may sell what they write in it. The license does not say the
+    second by itself: the author states it in the README and on top of `LICENSE.txt` in the packed app (`STATEMENT` in `scripts/licenses.mjs`). **Say that the source is
+    open to see and to change, and no more than that:** the usual names for licenses without such a limit do not fit. A new package must have a license that does not ask for
+    the same license for the whole app. `docs/handover/2026-12-27-installer.md`, "The license of the app"
+*   **The packed app has the license text of each package in it.** `scripts/licenses.mjs` makes the file before each packing, from a list that Vite makes,
+    and stops when a text is missing. `docs/handover/2026-12-27-installer.md`, also for the next point
+*   The id of the program (`appId` in `package.json`) was changed to `app.polychronicon` after 0.9.0. **Never change it again:** an installer finds the
+    version that is there by that id. No 0.9.0 is known to be installed; one that is has to be removed first, or removing it later removes the new one. The settings do not depend on it.
+*   Never unpack `package.json` from `app.asar` into the project. It overwrote the real one once.
+*   Signing a Mac build here was blocked. Do not try it, and look for no way around it.
+*   The user guide is `docs/guide/index.html`: one page with its pictures, for version 1.0. `docs/guide/check-guide.mjs` goes
+    through its steps in the real app, out of sight, and takes the pictures. Run `npm run build`, then
+    `node docs/guide/check-guide.mjs` (90 seconds; add names of parts for less). After a change that the writer sees, the
+    guide needs the same change, with a check there.
+
+## Signs
+
+| What you see | What it can be |
+|---|---|
+| The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
+| Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
+| `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
+| Far more unit tests than expected (507 since the installer) | `--dir src` is missing |
+| `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
+| Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
+| The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |
+| The app ends at once with "The app was not started" | A script sets the variables of before the rename: "Tests" above |
+| Closing asks although nothing changed, in `e2e-closing` | Twice, before the windows were out of sight. Cause not proven. The suite shows what was changed. The same section |
+| A suite fails only on a busy computer | Can still be a real fault. The same section, and H "Lessons so far" |
+| The app crashes after an effect ran | `scrollIntoView` returns something here: put it in braces |
+| "Cannot detect repository" at the end of packaging | Harmless, the files are there |
+
+## Open points
+
+*   Not tried: a Mac, a real input method, spelling on the novel page by itself, novels far above 150,000 words, a
+    slower computer, and each calendar and tag command during a stall. H "Not checked, and still open", D "Not covered
+    by these tests"
+*   What else can go wrong with a late sync: the last parts of `docs/handover/2026-12-26-file-conflicts.md` (repaired since then, except for a
+    second file of a novel, which gives two novels) and of `docs/handover/2026-12-26-missing-file.md`
+*   Small faults around saving that were found and left, "Close project" that waits without a word among them:
+    `docs/handover/2026-12-26-sync-closing-fixes.md`, "Found and left"
+*   Two small faults that were found and left: Esc in a window that asks for a name after OK was refused, and the badge with
+    the scale over the note of a connection. `docs/handover/2026-12-26-menu-words.md`, which also has six choices the author has not seen.
+*   Nothing is known yet about using the app, or its novel view, for real work.
+*   Known limits: `docs/ROADMAP.md`. What could come next: H "What could come next"
+
+## Finished: open only to look something up
+
+*   H "Start here" (replaced by `CLAUDE.md`), "Starter message for a new chat", "Prototypes", "Repaired after step 6"
+    (its parts are named above)
+*   D "Novel view", "Overview", "Terms", "The Problem", "Open Questions", "Critical User Journeys (CUJs)" (all seven),
+    "Technical Plan (Architecture)" (its parts are named above), "Detailed Implementation Plan" (all six steps,
+    "Definition of done")

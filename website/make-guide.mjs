@@ -1,15 +1,15 @@
-// Makes the pages in guide/ from the one-page user guide.
+// Makes the pages in website/guide/ from the one-page user guide.
 //
-//   node make-guide.mjs <folder with the guide's index.html and images>
+//   node website/make-guide.mjs [folder with the guide's index.html and images; docs/guide without it]
 //
 // guide/ is replaced as a whole, so do not edit the pages in it by hand.
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const source = process.argv[2];
-if (!source) throw new Error('Usage: node make-guide.mjs <folder of the guide>');
-const out = join(dirname(fileURLToPath(import.meta.url)), 'guide');
+const here = dirname(fileURLToPath(import.meta.url));
+const source = process.argv[2] ?? join(here, '../docs/guide');
+const out = join(here, 'guide');
 
 // The line at the top of the start page.
 const status = (version) => `Polychronicon is in development, and there is no download yet. This guide describes version ${version}.`;

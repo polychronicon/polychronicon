@@ -1,0 +1,116 @@
+# Calendars
+
+Every calendar in a project translates one shared, continuous count of days. A calendar is a
+**structure** (how a year is built, plus leap rules) with **layers** on top (weeks, cycles, eras,
+moons, seasons, festivals, time of day, date formats). A **reform** swaps the structure from a given
+day on. **Matching** fixes where each calendar sits on the shared count.
+
+## Several calendars
+
+- The first calendar in the list is the **main** one. Its days are the shared count. *Make main* moves
+  another calendar to the top; every date already written keeps its meaning, and dates that were
+  written in the old main calendar now name it explicitly.
+- The **viewing calendar** (toolbar dropdown) is the calendar dates are shown in: the axis, the cards,
+  the entry list and the grouping by era. ⇄ or Ctrl+Shift+C swaps to the previous one.
+- Deleting a calendar rewrites dates written only in it in the main calendar, at the same moment.
+- A calendar can be marked as **in use** only from / until a date; outside that range its dates show as “—”.
+
+## Matching
+
+- **Same day**: a date in this calendar is the same day as a date in another calendar.
+- **Shared event**: an entry dated in both calendars (use *+ date in another calendar* in its *When*
+  section). The two dates are taken to be the same day.
+
+Matches are worked through outwards from the main calendar. The first match that reaches a calendar
+places it (●). Every further match is a check (✓ agrees, ✗ disagrees by N days). A calendar without a
+match is flagged *not matched* and sits at a placeholder position.
+
+## How a year is built
+
+| Option | What it does |
+|---|---|
+| Months with set lengths | Months and **days outside months** (festival / extra days) in order; each with a name, short name, length, colour and group (season or quarter) |
+| Months follow a moon | Each month runs from one new moon of the chosen moon to the next (29 or 30 days for a 29.53-day moon); the year is a number of such months |
+| A running count | No years: days counted in nested units (e.g. 20 days, 18 of those, 20, 20), written like 9.12.11.5.18 |
+| Only in some years | Any month or festival day can exist only when a leap rule applies (leap months, leap festivals) or only when it doesn't |
+| Days outside months and the week | They pause the week, or take part in it |
+| A month's own week | A month can have its own week that restarts at its start |
+
+## Leap rules
+
+A rule picks years; in those years it can add or remove days from months, and months or festival days
+can be tied to it.
+
+- **Every N years**, counting from a year, with nested exceptions: *every 4, except every 100, but still every 400*.
+- **Years in a cycle**: e.g. years 3, 6, 8, 11, 14, 17 and 19 of a 19-year cycle (year *offset + 1* is year 1 of the cycle).
+- **Listed years**: one-off decrees.
+- **Only from / until** a year, and **only when** other rules apply too (rules combine: a leap day every 4
+  years tied to a month that exists every 5 years lands every 20th year).
+
+Lookups stay fast however many rules are stacked: each rule becomes a repeating pattern that is
+counted in one step, not year by year.
+
+## Weeks and other cycles
+
+- Week length and names (or numbered days), what a week is called (“tenday”), and whether it runs on
+  forever or restarts each year or month. Set which weekday a known day falls on.
+- **Cycles of days or years**, alongside the calendar: *wheels* turning together (13 numbers × 20 names,
+  repeating every 260 days; 10 stems × 12 branches for named years) or one period split into *parts*
+  (18 parts of 20 days + 5). They can restart each year or month.
+
+## Years and eras
+
+- Year 0 or not (without it, the year before 1 is “1 BC” or whatever you call it).
+- Years shown as numbers, Roman numerals, or names; era abbreviation before or after.
+- **Eras** start at a year or on a date. A mid-year era either follows calendar years (its first year is
+  partial, and that calendar year belongs to both eras) or runs from anniversary to anniversary. An era
+  can **count down** towards the next one, like BC.
+- **Named years**: give single years a name.
+
+## Moons, seasons, festivals, time
+
+- Any number of moons: average cycle, a known new moon, colour; **erratic** moons wander around their
+  average by a fixed pattern (so the sky is the same every time).
+- Seasons on fixed dates, or following the sun (they drift when the calendar does); sunrise, sunset,
+  weather notes and chance of rain.
+- Holidays on a date, on the nth (or last) weekday of a month, or on the first new / full moon after a
+  date; every N years, within a range of years.
+- Hours per day, minutes per hour, round-the-clock or day/night hours, hour names. Entries can be given
+  an hour and minute.
+
+## Reforms
+
+A reform names the last day under the old rules and the first day under the new ones. Dates in
+between are skipped (and refused if typed); weekdays keep running. Each reform has its own months and
+leap rules (edit them by switching *Rules in force* in the Year and Leap rules sections).
+
+## Date formats
+
+Templates with placeholders: `{d}` day, `{D}` 5th, `{M}` month, `{Ms}` short month, `{m}` month number,
+`{Y}` year with era, `{y}` year number, `{E}`/`{e}` era name/abbreviation, `{w}` weekday, `{wd}` 3rd day
+of the week, `{wk}` second (week of the month), `{W}` what a week is called, `{G}` month group, `{S}`
+season, `{yn}` year name, `{c:Name}` a cycle, `{d?}` day only for multi-day festivals. Separate templates
+for a day, a month, a year and a day outside months.
+
+## Checks
+
+- **Errors** block *Done*: a month with no days, rules that make a month shorter than 0 days, a rule that
+  depends on itself, a cycle position outside its cycle, a reform before the one before it, an era
+  counting down with no era after it, a use range that ends before it starts, …
+- **Warnings**: seasons drifting against the sun’s year, lunar months that drift from their moon,
+  duplicate names, rules that do nothing yet.
+- **Facts**: average year, shortest and longest year, how often the leap pattern repeats, how often
+  dates fall on the same weekdays again, the next years each rule applies, the weekday of the next New
+  Year, how often each cycle repeats.
+
+## In the files
+
+`project.json` holds `calendars` (main first) and `matches`; the viewing calendar is `view.calendar`.
+A date tag written in a calendar other than the main one carries `calendar: <id>` in the entry’s
+header. Projects from earlier versions convert on opening.
+
+## Later
+
+All calendars share one day length (24 hours by default). The engine converts through a single
+offset per calendar, so calendars with a different day length can be added later by adding a ratio
+next to it.

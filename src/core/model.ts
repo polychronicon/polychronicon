@@ -1,0 +1,205 @@
+import type { Put } from './aside';
+import { standardCalendar } from './cal/templates';
+import type { CalendarDef, CalendarMatch } from './cal/types';
+import { makeId } from './id';
+
+export { makeId };
+
+export type EntryType = 'scene' | 'lore' | 'map';
+
+export const ENTRY_TYPES: { id: EntryType; label: string }[] = [
+  { id: 'scene', label: 'Scene' },
+  { id: 'lore', label: 'Lore' },
+  { id: 'map', label: 'Map' },
+];
+
+/** The type as a file or the clipboard gives it. "bible" is Lore since version 0.8; anything unknown is a scene. */
+export const readType = (v: unknown): EntryType => (v === 'bible' ? 'lore' : (ENTRY_TYPES.find((t) => t.id === v)?.id ?? 'scene'));
+
+export interface Tag {
+  type: string;
+  value: string;
+  /** time tags: the calendar the date is written in (missing = the main calendar) */
+  calendar?: string;
+  /** the entry this tag refers to (its value follows the entry's title) */
+  entry?: string;
+}
+
+/** Built-in time tag types. Any other tag type is free text (character, place, thread...). */
+export const TIME_TAG_TYPES = ['era', 'year', 'month', 'day', 'hour', 'minute', 'count'] as const;
+export type TimeTagType = (typeof TIME_TAG_TYPES)[number];
+export const isTimeTag = (t: Tag) => (TIME_TAG_TYPES as readonly string[]).includes(t.type);
+
+export interface Entry {
+  id: string;
+  title: string;
+  type: EntryType;
+  /** project-relative path of the background image, e.g. assets/abc.png */
+  image?: string;
+  tags: Tag[];
+  /** Markdown body */
+  body: string;
+  /** user category; when unset the entry is grouped by its era */
+  category?: string;
+  /** left off the timeline (still in the entry list, the writing view and the files) */
+  hidden?: boolean;
+  created: string;
+  updated: string;
+  /** header keys this app doesn't know about, preserved on save */
+  extra?: Record<string, unknown>;
+}
+
+export interface Link {
+  id: string;
+  source: string;
+  target: string;
+  /** why these entries are connected; may be empty */
+  note: string;
+}
+
+/** Manual placement: a time coordinate in (fractional) day numbers plus a lane. */
+export interface ManualPos {
+  tDay: number;
+  lane: number;
+  /** excluded from auto-arrange: keeps this spot even when auto-arrange is on */
+  pinned?: boolean;
+}
+
+/** One item of a novel: a scene (any entry), or the start of a chapter that runs until the next one. */
+export type NovelItem = { scene: string } | { chapter: string; title: string };
+
+/** A named, ordered list of scenes. A scene whose entry file is missing keeps its place in `contents`. */
+export interface Novel {
+  id: string;
+  name: string;
+  contents: NovelItem[];
+}
+
+/** Where the writer was in a novel: the scene or chapter, and how far into it (0 = its start). The text can have changed since. */
+export interface Place {
+  item: string;
+  at: number;
+}
+
+export type PaneLayout = 'single' | 'columns' | 'rows' | 'grid';
+
+export interface PaneState {
+  tabs: string[];
+  active: string | null;
+}
+
+/** The writing workspace: which view is showing, how the panes are split, what is open where. */
+export interface WorkspaceState {
+  mode: 'timeline' | 'write' | 'novel';
+  layout: PaneLayout;
+  /** always four panes; the layout decides how many are visible */
+  panes: PaneState[];
+  focused: number;
+  /** split ratios, 0.15–0.85 */
+  split: { x: number; y: number };
+  sidebar: boolean;
+  details: boolean;
+  /** how the entry list is grouped: 'category' | 'era' | 'type' | 'none' | 'tag:<type>' */
+  listGroup: string;
+  /** collapsed group keys in the entry list */
+  collapsed: string[];
+  /** the entry list next to the timeline is open */
+  timelineList: boolean;
+  /** the last novel shown */
+  novel?: string;
+  /** the place in each novel, by its id */
+  places?: Record<string, Place>;
+  /** only in projects that were saved before there were places: the scene of the last novel. It goes when that novel gets a place. */
+  novelScene?: string;
+}
+
+export const VISIBLE_PANES: Record<PaneLayout, number[]> = { single: [0], columns: [0, 1], rows: [0, 1], grid: [0, 1, 2, 3] };
+
+export function defaultWorkspace(): WorkspaceState {
+  return {
+    mode: 'timeline',
+    layout: 'single',
+    panes: [0, 1, 2, 3].map(() => ({ tabs: [], active: null })),
+    focused: 0,
+    split: { x: 0.5, y: 0.5 },
+    sidebar: true,
+    details: true,
+    listGroup: 'category',
+    collapsed: [],
+    timelineList: false,
+  };
+}
+
+export interface ViewSettings {
+  pxPerDay: number;
+  autoLayout: boolean;
+  /** 'compact' squeezes long empty stretches of time; 'true' keeps time strictly to scale */
+  scaleMode: 'compact' | 'true';
+  /** where the time axis sits: entries only below it (top), around it (middle) or above it (bottom) */
+  axisAlign: 'top' | 'middle' | 'bottom';
+  workspace: WorkspaceState;
+  /** the calendar dates are shown in (the viewing calendar) */
+  calendar: string;
+  /** the calendar viewed before, for quick swapping */
+  prevCalendar?: string;
+}
+
+export interface Project {
+  name: string;
+  /** the first calendar is the main one; the others are matched to it */
+  calendars: CalendarDef[];
+  matches: CalendarMatch[];
+  /** custom (non-time) tag types the user has created */
+  tagTypes: string[];
+  /** colour per tag type */
+  tagColors: Record<string, string>;
+  /** per entry type: do new entries start on the timeline? (missing = yes) */
+  typeDefaults: Partial<Record<EntryType, { timeline: boolean }>>;
+  /** user categories for entries, in display order */
+  categories: string[];
+  entries: Record<string, Entry>;
+  links: Link[];
+  manual: Record<string, ManualPos>;
+  /** what the files hold and the app can't show; missing when there is nothing. See aside.ts. */
+  aside?: Aside;
+  novels: Novel[];
+  view: ViewSettings;
+}
+
+export interface Aside {
+  links: Put<Link>[];
+  manual: Put<[id: string, ManualPos]>[];
+  /** the open tabs as the file has them, with those of missing entries; counts as long as `shown` is what is open */
+  tabs?: { shown: WorkspaceState['panes']; inFile: WorkspaceState['panes'] };
+}
+
+export const FORMAT_ID = 'polychronicon-project';
+export const FORMAT_VERSION = 2;
+
+export function newProject(name: string): Project {
+  const cal = standardCalendar();
+  return {
+    name,
+    calendars: [cal],
+    matches: [],
+    tagTypes: ['character', 'location', 'thread'],
+    tagColors: {},
+    typeDefaults: {},
+    categories: [],
+    entries: {},
+    links: [],
+    manual: {},
+    novels: [],
+    view: { pxPerDay: 0.5, autoLayout: true, scaleMode: 'compact', axisAlign: 'middle', workspace: defaultWorkspace(), calendar: cal.id },
+  };
+}
+
+/** whether a new entry of this type starts on the timeline */
+export function startsOnTimeline(p: Pick<Project, 'typeDefaults'>, type: EntryType): boolean {
+  return p.typeDefaults?.[type]?.timeline !== false;
+}
+
+export function newEntry(title = 'Untitled', type: EntryType = 'scene'): Entry {
+  const now = new Date().toISOString();
+  return { id: makeId('e'), title, type, tags: [], body: '', created: now, updated: now };
+}

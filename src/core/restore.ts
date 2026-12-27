@@ -1,0 +1,249 @@
+// What is different between an earlier version of the project and the project now, and putting something of it back. Both are whole
+// projects here: `then` is made of the texts in `.history`, see versionFiles.ts.
+
+import { putBack } from './aside';
+import { sameContent } from './conflicts';
+import { parseProject, serializeProject } from './format';
+import { docToMarkdown, markdownToDoc } from './markdown';
+import type { Entry, Link, Novel, NovelItem, Project } from './model';
+import { checkConnect } from './ops';
+import { type Files, forHistory, storedName, sumOf } from './versionFiles';
+
+/** `gone`: it was there then, and is not now. `new`: the other way round. */
+export type How = 'changed' | 'gone' | 'new';
+export interface Difference {
+  kind: 'entry' | 'novel' | 'timeline' | 'settings';
+  /** of the entry or the novel; '' for the other two, of which there is one */
+  id: string;
+  title: string;
+  how: How;
+}
+
+/**
+ * The project of a version. `names`: the names under which its texts are kept, by the path of the file, `now`: the files of the project now,
+ * as `forHistory` gives them. Only texts that are different now are read. `missing`: the paths of texts that are not there, or not whole.
+ */
+export async function projectThen(names: Record<string, string>, now: Files, read: (names: string[]) => Promise<Record<string, string | null>>): Promise<{ then: Project; missing: string[] }> {
+  const files: Files = {};
+  const wanted: string[] = [];
+  for (const [path, name] of Object.entries(names)) {
+    if (path in now && storedName(path, await sumOf(now[path])) === name) files[path] = now[path];
+    else wanted.push(name);
+  }
+  const texts = wanted.length ? await read(wanted) : {};
+  const missing: string[] = [];
+  for (const [path, name] of Object.entries(names)) {
+    if (path in files) continue;
+    if (typeof texts[name] === 'string') files[path] = texts[name];
+    else missing.push(path);
+  }
+  return { then: parseProject({ 'project.json': now['project.json'], ...files }), missing };
+}
+
+/** the id in the name of the file of an entry or a novel */
+export const idOfPath = (path: string) => /--([^/]+)\.(?:md|json)$/.exec(path)?.[1] ?? '';
+
+const titled = (s: string) => s.trim() || 'Untitled';
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** what is in the settings of a project, apart from how it is shown */
+const settingsOf = (p: Project) => {
+  const { name, calendars, matches, tagTypes, tagColors, typeDefaults, categories } = JSON.parse(forHistory(serializeProject({ ...p, entries: {}, novels: [], links: [], manual: {} }))['project.json']);
+  return { name, calendars, matches, tagTypes, tagColors, typeDefaults, categories };
+};
+/** also what is set aside because an entry is missing */
+const timelineOf = (p: Project) => ({
+  links: putBack(p.links, p.aside?.links, (l) => l.id),
+  manual: putBack(Object.entries(p.manual), p.aside?.manual, ([id]) => id),
+  auto: p.view.autoLayout,
+});
+
+/** `missing`: paths of files that are not known of `then`, so nothing is said about them */
+export function differencesBetween(then: Project, now: Project, missing: string[] = []): Difference[] {
+  const out: Difference[] = [];
+  const compare = <T extends { id: string }>(kind: 'entry' | 'novel', before: Record<string, T>, after: Record<string, T>, equal: (a: T, b: T) => boolean, title: (x: T) => string) => {
+    for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      const [a, b] = [before[id], after[id]];
+      if (a && b && equal(a, b)) continue;
+      out.push({ kind, id, title: titled(title(b ?? a)), how: !a ? 'new' : !b ? 'gone' : 'changed' });
+    }
+  };
+  compare<Entry>('entry', then.entries, now.entries, (a, b) => a === b || sameContent(a, b), (e) => e.title);
+  const byId = (p: Project) => Object.fromEntries(p.novels.map((n) => [n.id, n]));
+  compare<Novel>('novel', byId(then), byId(now), (a, b) => a.name === b.name && same(a.contents, b.contents), (n) => n.name);
+  const order = { gone: 0, changed: 1, new: 2 };
+  out.sort((a, b) => (a.kind === b.kind ? order[a.how] - order[b.how] || a.title.localeCompare(b.title) : a.kind === 'entry' ? -1 : 1));
+  if (!same(timelineOf(then), timelineOf(now))) out.push({ kind: 'timeline', id: '', title: 'Connections and places on the timeline', how: 'changed' });
+  if (!same(settingsOf(then), settingsOf(now))) out.push({ kind: 'settings', id: '', title: 'Name, calendars, tag types and categories', how: 'changed' });
+  if (!missing.length) return out;
+  const unknown = new Set(missing.map((x) => (x === 'timeline.json' ? 'timeline ' : x === 'project.json' ? 'settings ' : `${x.startsWith('novels/') ? 'novel' : 'entry'} ${idOfPath(x)}`)));
+  return out.filter((d) => !unknown.has(`${d.kind} ${d.id}`));
+}
+
+// ---- as text, to be shown beside each other --------------------------------------
+
+/** Markdown that shows exactly these lines. */
+function paragraphs(lines: string[]): string {
+  const { schema } = markdownToDoc('x').type;
+  return docToMarkdown(schema.node('doc', null, lines.map((x) => schema.node('paragraph', null, x ? [schema.text(x)] : []))));
+}
+
+/** every value in it on a line of its own, behind the words that lead to it */
+function linesOf(value: unknown, at: string): string[] {
+  if (value === null || typeof value !== 'object') return [`${at}: ${value === '' ? '(empty)' : String(value)}`];
+  const plain = Array.isArray(value) && value.every((x) => typeof x !== 'object');
+  if (plain) return value.length ? [`${at}: ${value.join(', ')}`] : [];
+  return Object.entries(value).flatMap(([k, v]) => linesOf(v, `${at} › ${Array.isArray(value) ? ((v as { name?: unknown })?.name ?? +k + 1) : k.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`));
+}
+
+/** What this is in one of the two projects, as Markdown. Null: it is not there. The titles of scenes and connections come from the other project when they are not in this one. */
+export function textOf(d: Difference, p: Project, other: Project): string | null {
+  const title = (id: string) => titled((p.entries[id] ?? other.entries[id])?.title ?? `(an entry that is missing: ${id})`);
+  if (d.kind === 'entry') return p.entries[d.id]?.body ?? null;
+  if (d.kind === 'novel') {
+    const novel = p.novels.find((n) => n.id === d.id);
+    if (!novel) return null;
+    return paragraphs([`Name: ${titled(novel.name)}`, ...novel.contents.map((x) => ('chapter' in x ? `Chapter: ${titled(x.title)}` : title(x.scene)))]);
+  }
+  if (d.kind === 'timeline') {
+    const there = new Set(other.links.map((l) => l.id)); // those that both have come first and in one order, so that they stand beside each other
+    const links = [...p.links].sort((a, b) => +there.has(b.id) - +there.has(a.id) || a.id.localeCompare(b.id));
+    const places = Object.keys(p.manual).filter((id) => !same(p.manual[id], other.manual[id]));
+    return paragraphs([
+      `Cards arrange themselves: ${p.view.autoLayout ? 'yes' : 'no'}`,
+      ...links.map((l) => `${title(l.source)} → ${title(l.target)}${l.note.trim() ? ` · ${l.note.replace(/\s+/g, ' ').trim()}` : ''}`),
+      ...places.sort().map((id) => `Place of its own: ${title(id)}${other.manual[id] ? ', somewhere else' : ''}`),
+    ]);
+  }
+  return paragraphs(Object.entries(settingsOf(p)).flatMap(([k, v]) => linesOf(v, { name: 'Name', calendars: 'Calendar', matches: 'Match', tagTypes: 'Tag types', tagColors: 'Colour of a tag type', typeDefaults: 'New entries', categories: 'Categories' }[k]!)));
+}
+
+
+// ---- putting it back ----------------------------------------------------------------
+
+export interface Chosen {
+  entries: string[];
+  novels: string[];
+  timeline?: boolean;
+  settings?: boolean;
+}
+export interface Restored {
+  project: Project;
+  /** connections of then that can't be made now, because of the dates or the order */
+  refused: number;
+}
+
+const pair = (l: Link) => `${l.source} ${l.target}`;
+
+/** Add connections, except those that are there and those that are not possible now. */
+function withLinks(p: Project, links: Link[]): Restored {
+  let refused = 0;
+  for (const l of links) {
+    if (!p.entries[l.source] || !p.entries[l.target] || p.links.some((x) => pair(x) === pair(l))) continue;
+    if (!checkConnect(p, l.source, l.target).ok) refused++;
+    else p = { ...p, links: [...p.links, p.links.some((x) => x.id === l.id) ? { ...l, id: `${l.id}b` } : l] };
+  }
+  return { project: p, refused };
+}
+
+/** where a calendar that is not in the project any more was looked through, the first one is */
+function withCalendars(p: Project): Project {
+  const has = (id?: string) => p.calendars.some((c) => c.id === id);
+  const { prevCalendar, ...view } = p.view;
+  return { ...p, view: { ...view, calendar: has(view.calendar) ? view.calendar : p.calendars[0].id, ...(prevCalendar && has(prevCalendar) ? { prevCalendar } : {}) } };
+}
+
+const sceneOf = (x: NovelItem) => ('scene' in x ? x.scene : null);
+
+/** `id` back into the novel, behind the nearest item that stood before it and is still there. */
+function putScene(now: Novel, then: Novel, id: string): Novel {
+  const key = (x: NovelItem) => ('scene' in x ? x.scene : x.chapter);
+  const was = then.contents.findIndex((x) => sceneOf(x) === id);
+  if (was < 0 || now.contents.some((x) => sceneOf(x) === id)) return now;
+  let at = -1;
+  for (let i = was - 1; i >= 0 && at < 0; i--) at = now.contents.findIndex((x) => key(x) === key(then.contents[i]));
+  return { ...now, contents: [...now.contents.slice(0, at + 1), { scene: id }, ...now.contents.slice(at + 1)] };
+}
+
+/**
+ * Some things as they were then. Everything else stays as it is now, also what did not exist then.
+ * An entry that was deleted comes back with its connections, its place on the timeline and its places in the novels.
+ * A novel comes back with the scenes of it that were deleted; the texts of its other scenes stay.
+ */
+export function restoreSome(now: Project, then: Project, chosen: Chosen): Restored {
+  let p = now;
+  let refused = 0;
+  const novels = then.novels.filter((n) => chosen.novels.includes(n.id));
+  const ids = [...new Set([...chosen.entries, ...novels.flatMap((n) => n.contents.flatMap((x) => sceneOf(x) ?? [])).filter((id) => !now.entries[id])])].filter((id) => then.entries[id]);
+  const back = new Set(ids.filter((id) => !now.entries[id]));
+
+  if (chosen.settings) {
+    const { name, calendars, matches, tagTypes, tagColors, typeDefaults, categories } = then;
+    // a calendar that came later stays as long as a date is written in it, or that date would be read in another one
+    const used = new Set(Object.values(p.entries).flatMap((e) => e.tags.map((t) => t.calendar)));
+    const later = p.calendars.filter((c) => used.has(c.id) && !calendars.some((x) => x.id === c.id));
+    const all = [...calendars, ...later];
+    const more = p.matches.filter((m) => later.some((c) => c.id === m.a || c.id === m.b) && !matches.some((x) => x.id === m.id) && [m.a, m.b].every((id) => all.some((c) => c.id === id)));
+    p = withCalendars({ ...p, name, calendars: all, matches: [...matches, ...more], tagTypes, tagColors, typeDefaults, categories });
+  }
+
+  const entries = { ...p.entries };
+  const updated = new Date().toISOString(); // it is a change of now: a sync has to see that it is newer
+  for (const id of ids) entries[id] = { ...then.entries[id], updated };
+  // tags that point at an entry have its title
+  for (const e of Object.values(entries))
+    if (e.tags.some((t) => t.entry && ids.includes(t.entry) && t.value !== entries[t.entry].title))
+      entries[e.id] = { ...e, tags: e.tags.map((t) => (t.entry && ids.includes(t.entry) ? { ...t, value: entries[t.entry].title } : t)) };
+  p = { ...p, entries, categories: [...new Set([...p.categories, ...Object.values(entries).flatMap((e) => e.category ?? [])])] };
+
+  // a date of then can be against a connection of now
+  const redated = new Set(ids.filter((id) => now.entries[id] && !same(now.entries[id].tags, then.entries[id].tags)));
+  const touched = p.links.filter((l) => redated.has(l.source) || redated.has(l.target));
+  if (touched.length) {
+    const checked = withLinks({ ...p, links: p.links.filter((l) => !touched.includes(l)) }, touched);
+    refused += checked.refused;
+    p = { ...p, links: p.links.filter((l) => checked.project.links.includes(l)) };
+  }
+
+  if (chosen.timeline) {
+    // what belongs to an entry that did not exist then stays
+    const isNew = (id: string) => !then.entries[id];
+    const kept = p.links.filter((l) => isNew(l.source) || isNew(l.target));
+    const pairs = new Set(p.links.map(pair)); // these are possible, because they are there
+    const added = withLinks({ ...p, links: then.links.filter((l) => pairs.has(pair(l))) }, [...then.links, ...kept]);
+    refused += added.refused;
+    const manual = Object.fromEntries([...Object.entries(then.manual), ...Object.entries(p.manual).filter(([id]) => isNew(id))].filter(([id]) => p.entries[id]));
+    p = { ...added.project, manual, view: { ...p.view, autoLayout: then.view.autoLayout } };
+  } else if (back.size) {
+    // when it was deleted, the entries before and after it were connected with each other: that connection goes away again
+    const past = (id: string, seen = new Set<string>()): Set<string> => {
+      for (const l of then.links) if (l.source === id && back.has(l.target) && !seen.has(l.target)) past(l.target, seen.add(l.target));
+      return seen;
+    };
+    const pairs = new Set(then.links.map(pair));
+    const bridges = new Set(p.links.filter((l) => !l.note && !pairs.has(pair(l)) && [...past(l.source)].some((id) => pairs.has(`${id} ${l.target}`))));
+    const added = withLinks({ ...p, links: p.links.filter((l) => !bridges.has(l)) }, then.links.filter((l) => back.has(l.source) || back.has(l.target)));
+    refused += added.refused;
+    p = { ...added.project, manual: { ...Object.fromEntries([...back].filter((id) => then.manual[id]).map((id) => [id, then.manual[id]])), ...added.project.manual } };
+  }
+
+  p = {
+    ...p,
+    novels: [
+      ...p.novels.map((n) => {
+        const was = then.novels.find((x) => x.id === n.id);
+        if (!was) return n;
+        return novels.includes(was) ? was : was.contents.reduce((m, x) => (back.has(sceneOf(x) ?? '') ? putScene(m, was, sceneOf(x)!) : m), n);
+      }),
+      ...novels.filter((n) => !now.novels.some((x) => x.id === n.id)),
+    ],
+  };
+  return { project: p, refused };
+}
+
+/** Everything as it was then, except which view and tabs are open and how the timeline is looked at. */
+export function restoreAll(now: Project, then: Project): Project {
+  const updated = new Date().toISOString();
+  const entries = Object.fromEntries(Object.values(then.entries).map((e) => [e.id, now.entries[e.id] && sameContent(e, now.entries[e.id]) ? now.entries[e.id] : { ...e, updated }]));
+  return withCalendars({ ...then, entries, view: { ...now.view, autoLayout: then.view.autoLayout } });
+}

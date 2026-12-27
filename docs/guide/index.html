@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polychronicon: a guide for new users</title>
+<!--
+  Keeping this guide up to date
+  - The pictures in images/ are taken by check-guide.mjs, which also tries the steps described here in the real app:
+      npm run build
+      node docs/guide/check-guide.mjs
+  - Keys are written the Windows way, as <kbd>Ctrl+B</kbd>. The script at the bottom turns them into Mac keys.
+-->
+<style>
+  :root {
+    --page: #fbfaf7; --side: #f3f0e9; --text: #24211c; --soft: #6a645a; --line: #ddd7cb; --accent: #a45a10; --accent-bg: #f9ecd9;
+    --key: #fff; --shot: #15161a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #17181c; --side: #1d1e23; --text: #e8e5df; --soft: #a19e97; --line: #35363f; --accent: #e9b06a; --accent-bg: #2d261c;
+      --key: #282932; --shot: #15161a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 20px; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.6 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; }
+  a { color: var(--accent); }
+  h1, h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; line-height: 1.2; text-wrap: balance; }
+  h1 { font-size: 42px; margin: 0 0 14px; }
+  h2 { font-size: 31px; margin: 0 0 10px; }
+  h3 { font-size: 19px; margin: 34px 0 6px; line-height: 1.35; }
+  p, ul, ol, table { margin: 0 0 16px; }
+  li { margin-bottom: 6px; }
+  kbd { font: 600 0.84em/1 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--key); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 3px 6px 2px; white-space: nowrap; }
+  code { font: 0.9em Consolas, Menlo, monospace; }
+
+  .page { display: grid; grid-template-columns: 270px minmax(0, 1fr); }
+  .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--side); border-right: 1px solid var(--line); padding: 26px 20px; font-size: 15px; }
+  .side .name { font: 500 23px Georgia, serif; margin-bottom: 18px; }
+  .side ul { list-style: none; margin: 0 0 16px; padding: 0; }
+  .side li { margin: 0; }
+  .side li.group { color: var(--soft); font-size: 13px; margin: 15px 0 2px; }
+  .side li a { display: block; padding: 3px 0; color: inherit; text-decoration: none; }
+  .side li a:hover, .side li a:focus-visible { color: var(--accent); text-decoration: underline; }
+  .keys { border: 0; padding: 0; margin: 0 0 6px; }
+  .keys legend { color: var(--soft); font-size: 13px; padding: 0; margin-bottom: 5px; }
+  .keys label { display: inline-block; cursor: pointer; }
+  .keys input { position: absolute; opacity: 0; }
+  .keys span { display: block; padding: 5px 14px; border: 1px solid var(--line); background: var(--key); }
+  .keys label:first-of-type span { border-radius: 7px 0 0 7px; border-right: 0; }
+  .keys label:last-of-type span { border-radius: 0 7px 7px 0; }
+  .keys input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--page); font-weight: 600; }
+  .keys input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  main { padding: 56px clamp(20px, 5vw, 72px) 90px; min-width: 0; }
+  main > * { max-width: 720px; }
+  section { max-width: none; margin-top: 76px; }
+  section > * { max-width: 720px; }
+  .lead { font-size: 20px; line-height: 1.5; }
+  .what { color: var(--soft); font-size: 18px; }
+
+  figure { margin: 24px 0 26px; max-width: 1060px; }
+  figure.small { max-width: 620px; }
+  figure.panel { max-width: 340px; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 9px; border: 1px solid var(--line); background: var(--shot); }
+  figcaption { color: var(--soft); font-size: 15px; line-height: 1.5; margin-top: 8px; max-width: 720px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 38px; max-width: 1060px; align-items: start; }
+  table + .pair { margin-top: 36px; }
+  .pair figure { margin: 6px 0 26px; }
+  .pair > div > :first-child { margin-top: 0; }
+
+  .legend { list-style: none; padding: 0; counter-reset: n; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 9px 30px; max-width: 1060px; }
+  .legend li { counter-increment: n; position: relative; padding-left: 38px; margin: 0; font-size: 16px; line-height: 1.5; }
+  .legend li::before { content: counter(n); position: absolute; left: 0; top: 0; width: 25px; height: 25px; border-radius: 50%; border: 2px solid #d9480f; font: 700 13px/21px 'Segoe UI', system-ui, sans-serif; text-align: center; }
+
+  .steps { padding-left: 26px; }
+  .steps li { margin-bottom: 9px; padding-left: 5px; }
+  .steps li::marker { color: var(--accent); font-weight: 700; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 16px; }
+  th { text-align: left; font-size: 14px; color: var(--soft); font-weight: 600; }
+  th, td { padding: 7px 18px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { width: 42%; }
+  .scroll { overflow-x: auto; }
+
+  .tip { background: var(--accent-bg); border-radius: 9px; padding: 13px 17px; margin: 20px 0; }
+  .tip > :last-child { margin-bottom: 0; }
+
+  [hidden] { display: none !important; }
+  @media (max-width: 960px) {
+    .page { display: block; }
+    .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    .side ul { columns: 2; column-gap: 26px; }
+    .side li { break-inside: avoid; }
+    .side li.group { break-after: avoid; }
+    .side li.group:first-child { margin-top: 0; }
+    main { padding-top: 34px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 27px; }
+    section { margin-top: 58px; }
+    .pair { display: block; }
+    .pair figure { max-width: 340px; }
+  }
+  @media print {
+    :root { --page: #fff; --text: #000; --soft: #444; --line: #bbb; --accent: #7a3f05; --accent-bg: #f5efe5; --key: #fff; }
+    body { font-size: 11pt; }
+    .page { display: block; }
+    .side { display: none; }
+    main { padding: 0; }
+    section { margin-top: 30px; }
+    figure, .tip, li, tr { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
+    figure.panel, .pair figure { max-width: 230px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="side" aria-label="Contents">
+  <div class="name">Polychronicon guide</div>
+  <fieldset class="keys" id="keys" hidden>
+    <legend>Show keys for</legend>
+    <label><input type="radio" name="keys" value="win" checked><span>Windows</span></label><label><input type="radio" name="keys" value="mac"><span>Mac</span></label>
+  </fieldset>
+  <ul>
+    <li class="group">Start here</li>
+    <li><a href="#top">What Polychronicon is</a></li>
+    <li><a href="#first">Your first half hour</a></li>
+    <li><a href="#projects">Projects and files</a></li>
+    <li class="group">Timeline</li>
+    <li><a href="#timeline">The timeline view</a></li>
+    <li><a href="#cards">Cards</a></li>
+    <li><a href="#connections">Connections and branches</a></li>
+    <li><a href="#undated">Entries without a date</a></li>
+    <li><a href="#hiding">Hiding cards, the entry list</a></li>
+    <li class="group">Writing</li>
+    <li><a href="#writing">The writing view</a></li>
+    <li><a href="#format">Formatting and spelling</a></li>
+    <li><a href="#focus">Focus mode</a></li>
+    <li class="group">Novels</li>
+    <li><a href="#novel">The novel view</a></li>
+    <li><a href="#adding">Adding scenes to a novel</a></li>
+    <li class="group">Keeping order</li>
+    <li><a href="#details">The details panel</a></li>
+    <li><a href="#organise">Types, categories and tags</a></li>
+    <li><a href="#links">Links and entry cards</a></li>
+    <li><a href="#calendars">Calendars</a></li>
+    <li class="group">Keeping your work</li>
+    <li><a href="#saving">Saving and undo</a></li>
+    <li><a href="#history">Version history</a></li>
+    <li><a href="#export">Exporting</a></li>
+    <li class="group">Look up</li>
+    <li><a href="#help">When something seems wrong</a></li>
+    <li><a href="#settings">Settings</a></li>
+    <li><a href="#allkeys">All keys</a></li>
+  </ul>
+</nav>
+
+<main id="top">
+  <h1>Polychronicon: a guide for new users</h1>
+  <p class="lead">Polychronicon is a program for writing stories and building worlds. You put everything on a timeline, and you write in the same place.</p>
+  <p>Everything you make is an <b>entry</b>: a scene, a piece of history, a person, a place. Each entry has a title, a text and, if you like, a date. You look at the same entries in three ways:</p>
+  <ul>
+    <li><b>Timeline</b> shows entries as cards, in order of time, with lines between what leads to what.</li>
+    <li><b>Write</b> shows the text of entries, one or several next to each other.</li>
+    <li><b>Novel</b> shows the scenes you choose as one long text.</li>
+  </ul>
+  <p>If you are new, do <a href="#first">Your first half hour</a> with Polychronicon open. After that, use the contents list to look things up. Every chapter says what a part is for, how to start with it, and what else it can do.</p>
+  <p>“Right-click” is used a lot in this guide, because almost everything in Polychronicon has a right-click menu.<span class="mac" hidden> On a Mac, hold Control and click, or click with two fingers.</span></p>
+  <p class="what">This guide describes version 1.0.</p>
+
+  <section id="first">
+    <h2>Your first half hour</h2>
+    <p class="what">First look around in a world that is already there. Then start your own.</p>
+
+    <h3>Look around in the sample world</h3>
+    <ol class="steps">
+      <li>On the start screen, click <b>New sample world…</b>. Type a name, such as “Sample”, and click <b>Create project</b>. The timeline opens with nine cards.</li>
+      <li>Drag an empty spot to the left to follow the story. Press <kbd>F</kbd> to go back to the start.</li>
+      <li>Point at the orange <b><i>i</i></b> between “The Creation of the World” and “The Coming of Man”. It says why one leads to the other.</li>
+      <li>Click the card “The Creation of the World”. The panel on the right shows its details.</li>
+      <li>Double-click the same card. It opens in <b>Write</b>. Type a sentence.</li>
+      <li>Press <kbd>Ctrl+1</kbd> to go back to the timeline. <kbd>Ctrl+2</kbd> goes to Write again. <kbd>Ctrl+3</kbd> goes to Novel, which is still empty.</li>
+    </ol>
+    <p>Change whatever you like here. You can make a new sample world at any time.</p>
+
+    <h3>Start your own project</h3>
+    <figure class="small" style="max-width:460px"><img src="images/start.png" alt="The start screen: the logo, the buttons New project, Open project and New sample world, and a list of recent projects" width="675" height="713"></figure>
+    <ol class="steps">
+      <li>Click <b>Project ▾</b> at the top right, then <b>Close project</b>. You are back on the start screen.</li>
+      <li>Click <b>New project…</b>, type a name such as “Harbour Lights”, and click <b>Create project</b>.</li>
+      <li>Double-click an empty spot on the timeline and type <b>The storm</b>. That is your first card.</li>
+      <li>In the panel on the right, under <b>When</b>, type <b>1200</b> in <b>Year</b> and press <kbd>Enter</kbd>. The card now has a date and a time axis appears.</li>
+      <li>Click the card and press <kbd>N</kbd>, for “next”. Type <b>Wreck on the shore</b>.</li>
+      <li>Click “The storm” again and press <kbd>B</kbd>, for “branch”. Type <b>The empty harbour</b>. The story now goes two ways.</li>
+      <li>Click “Wreck on the shore” and press <kbd>P</kbd>, for “parallel”. Type <b>A light at sea</b>. This happens at the same time.</li>
+      <li>Double-click “The storm” and write its first lines.</li>
+      <li>Close the window. Polychronicon has already saved your work. Next time, your project is under <b>Recent</b> on the start screen.</li>
+    </ol>
+    <figure class="small"><img src="images/first-cards.png" alt="Four cards. The storm, dated 1200, leads to A light at sea, Wreck on the shore and The empty harbour" width="763" height="585"><figcaption>What you have now. The dashed part of the axis holds entries that come later but have no date yet.</figcaption></figure>
+    <div class="tip"><p>The keys <kbd>N</kbd>, <kbd>B</kbd> and <kbd>P</kbd> work when a card is selected. If a letter ends up in a text field instead, click the card first.</p></div>
+    <p>Do you want to read and write these scenes as one text? Go on with <a href="#novel">The novel view</a>.</p>
+  </section>
+
+  <section id="projects">
+    <h2>Projects and files</h2>
+    <p class="what">A project is an ordinary folder on your computer. One world or one book is one project.</p>
+    <table>
+      <tr><td><b>New project…</b></td><td>Makes a new folder. The project gets the name of the folder.</td></tr>
+      <tr><td><b>Open project…</b></td><td>Opens a project that is not under <b>Recent</b>. Choose the project folder itself, not a file in it.</td></tr>
+      <tr><td><b>Recent</b></td><td>The projects you opened before. Click one to open it.</td></tr>
+      <tr><td><b>Project ▾ → Close project</b></td><td>Goes back to the start screen.</td></tr>
+      <tr><td><b>Project ▾ → Show project folder</b></td><td>Shows the files in <span class="win">Explorer</span><span class="mac" hidden>Finder</span>.</td></tr>
+    </table>
+    <p>To rename a project, click an empty spot on the timeline and change the name at the top of the panel on the right. The folder keeps its old name.</p>
+    <h3>What is in the folder</h3>
+    <table>
+      <tr><td><code>entries</code></td><td>One text file for each entry. You can read them in any text program.</td></tr>
+      <tr><td><code>novels</code></td><td>One small file for each novel, with its chapters and the order of its scenes. The text itself is in <code>entries</code>.</td></tr>
+      <tr><td><code>assets</code></td><td>The pictures you added.</td></tr>
+      <tr><td><code>project.json</code>, <code>timeline.json</code></td><td>Your calendars, tag types and connections. Leave these to Polychronicon.</td></tr>
+      <tr><td><code>.history</code></td><td>Earlier versions of your project. See <a href="#history">Version history</a>.</td></tr>
+      <tr><td><code>.trash</code></td><td>Old copies, and deleted entries and novels. See <a href="#trash">what .trash is for</a>.</td></tr>
+    </table>
+    <div class="tip"><p><b>Making a backup:</b> close the project and copy the whole folder to another place.</p></div>
+    <h3 id="older">Projects made with Chronicle</h3>
+    <p>Up to version 0.8, this program was called Chronicle. Its projects open here as before, and your settings and the list under <b>Recent</b> come along. Entries of the old type Bible are now of the type Lore.</p>
+    <p>Looking around in an old project changes nothing in its files. After your first change, Chronicle can no longer open that project. If you still want to use the old program, copy the project folder first.</p>
+  </section>
+
+  <section id="timeline">
+    <h2>The timeline view</h2>
+    <p class="what">Your story from left to right: earlier on the left, later on the right.</p>
+    <figure><a href="images/timeline.png"><img src="images/timeline.png" alt="The timeline view of the sample world with numbers at its main parts" width="2119" height="948"></a><figcaption>The sample world. The story goes on to the right. Click the picture to see it larger. In a wide window, the buttons at the top fit on one row.</figcaption></figure>
+    <ol class="legend">
+      <li>Switch between <b>Timeline</b>, <b>Write</b> and <b>Novel</b>.</li>
+      <li><b>+ Entry</b> adds a loose card. <b>Undo</b> and <b>Redo</b> are next to it.</li>
+      <li><b>Auto-arrange</b> places the cards for you.</li>
+      <li><b>Entries</b> opens a list of everything, also of hidden cards.</li>
+      <li>The calendar in which dates are shown. It is only there if the project has more than one.</li>
+      <li>The <b>Project</b> menu, with <b>Settings</b> on its left and the save badge on its right.</li>
+      <li>The time axis. A zigzag marks a long time in which nothing happens.</li>
+      <li>A card. Its colour shows the type.</li>
+      <li>A connection. An orange <i>i</i> means it has a note.</li>
+      <li>The details of the selected card.</li>
+    </ol>
+    <h3>Moving around</h3>
+    <table>
+      <tr><td>Move the view</td><td>Drag an empty spot, or <kbd>Shift+scroll</kbd> to go sideways</td></tr>
+      <tr><td>Zoom through time, from centuries to days</td><td>Scroll</td></tr>
+      <tr><td>Make everything larger or smaller</td><td><kbd>Ctrl+scroll</kbd><span class="mac" hidden> or pinch</span></td></tr>
+      <tr><td>Go back to the start of the story</td><td><kbd>F</kbd> or the <b>Fit</b> button. A short story fits on the screen as a whole.</td></tr>
+      <tr><td>Find one card</td><td>Click <b>Entries</b>, then the title</td></tr>
+    </table>
+    <h3>Choosing how it looks</h3>
+    <ul>
+      <li><b>Compact</b> squeezes long empty times together. <b>True scale</b> gives every year the same width.</li>
+      <li><b>Axis top</b>, <b>Middle</b> and <b>Bottom</b> choose where the time axis runs.</li>
+      <li>With <b>Auto-arrange</b> on, cards find their own place. If you drag a card, it stays where you put it and gets a 📌. To let it go again, tick <b>Follow auto-arrange</b> in the panel on the right.</li>
+      <li>With <b>Auto-arrange</b> off, every card stays where you put it. <b>Re-arrange</b> tidies up once.</li>
+    </ul>
+  </section>
+
+  <section id="cards">
+    <h2>Cards</h2>
+    <p class="what">A card is an entry on the timeline: its type, its date and its title.</p>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Double-click an empty spot and type a title.</li>
+      <li>In the panel on the right, choose a type: <b>Scene</b>, <b>Lore</b> or <b>Map</b>.</li>
+      <li>Under <b>When</b>, fill in what you know. A year is enough. Month and day are optional.</li>
+      <li>Double-click the card to write its text, or press <kbd>Enter</kbd>.</li>
+    </ol>
+    <h3>What else you can do</h3>
+    <table>
+      <tr><td>See all options of a card</td><td>Right-click it</td></tr>
+      <tr><td>Select several cards</td><td><kbd>Ctrl+click</kbd>, or hold <kbd>Shift</kbd> and drag a box around them. <kbd>Esc</kbd> selects nothing.</td></tr>
+      <tr><td>Copy, cut, paste, duplicate</td><td><kbd>Ctrl+C</kbd> <kbd>Ctrl+X</kbd> <kbd>Ctrl+V</kbd> <kbd>Ctrl+D</kbd></td></tr>
+      <tr><td>Give a card a picture</td><td><b>Choose image…</b> in the panel. The picture is copied into your project.</td></tr>
+      <tr><td>Delete</td><td><kbd>Delete</kbd>. The cards before and after it are joined. <kbd>Ctrl+Z</kbd> brings it back.</td></tr>
+    </table>
+  </section>
+
+  <section id="connections">
+    <h2>Connections and branches</h2>
+    <p class="what">A line from one card to another says: this comes first, and that follows. Where several lines leave one card, the story branches. Branches can meet again.</p>
+    <h3>Get started</h3>
+    <p>Select a card and press a key, or use the buttons under <b>Add</b> in the panel:</p>
+    <table>
+      <tr><td><kbd>N</kbd> <b>+ Next</b></td><td>A new card after this one. If something already followed, the new card goes in between.</td></tr>
+      <tr><td><kbd>B</kbd> <b>+ Branch</b></td><td>A new card after this one, on a path of its own.</td></tr>
+      <tr><td><kbd>P</kbd> <b>+ Parallel</b></td><td>A new card at the same time as this one, between the same neighbours.</td></tr>
+    </table>
+    <p>To connect two cards that are already there, drag from the small circle on the right edge of the first card to the second card. To cancel while dragging, right-click. In <a href="#settings">Settings</a> you can choose that a line dropped on an empty spot makes a new entry there.</p>
+    <h3>Notes on a connection</h3>
+    <figure class="small"><img src="images/connection-note.png" alt="A small window at a connection: Men only arrive once the world has been shaped" width="850" height="193"></figure>
+    <p>Click the dot in the middle of a line to write why one thing leads to another. The dot becomes an orange <b><i>i</i></b>. Point at it to read the note. The same window has <b>Remove connection</b>. Right-click the dot for <b>Insert entry here</b>.</p>
+    <h3>When Polychronicon says no</h3>
+    <p>Time only goes forward. Polychronicon refuses a connection that runs backwards, and a date that does not fit the connections, and tells you why. Change the date or remove the connection first. If you go on to another entry instead, the old date stays, and a message says so.</p>
+    <h3 id="order">Timeline order</h3>
+    <p>Lists, exports and novels need all entries in one row. Polychronicon then uses the timeline order: an entry comes after everything that leads to it. Dates place what is not connected. Entries with no date and no connection come last, in the order in which you made them.</p>
+  </section>
+
+  <section id="undated">
+    <h2>Entries without a date</h2>
+    <p class="what">You do not need to know when something happens. The order is enough.</p>
+    <ul>
+      <li>A card without a date says <i>undated</i>. If it is connected, it stands between its neighbours.</li>
+      <li>After the last dated card, the axis becomes a dashed line marked <i>undated →</i>. Cards there come later, but nobody knows when.</li>
+      <li>A card without date and connections is loose. Use it for ideas that have no place yet.</li>
+      <li>Fill in a year later, and the card takes its place on the axis.</li>
+    </ul>
+    <figure class="small"><img src="images/undated.png" alt="The card The road north stands on the dashed part of the axis, after The gates close" width="561" height="294"></figure>
+  </section>
+
+  <section id="hiding">
+    <h2>Hiding cards, and the entry list</h2>
+    <p class="what">Not every entry needs a card. Hide what clutters the view. The entry stays in your project.</p>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Select a card and press <kbd>H</kbd>. The card disappears. If it stood between other cards, a dashed line joins those.</li>
+      <li>Click <b>Entries</b> at the top. The button also counts what is hidden.</li>
+      <li>Tick the box in front of the entry to show its card again.</li>
+    </ol>
+    <figure><a href="images/entry-list.png"><img src="images/entry-list.png" alt="The entry list beside the timeline. The Ember Pact is not ticked, and dashed lines run where its card was" width="1694" height="836"></a><figcaption>“The Ember Pact” is hidden. Dashed lines keep the order visible.</figcaption></figure>
+    <h3>What else the list can do</h3>
+    <ul>
+      <li>Click a title to go to its card.</li>
+      <li>Search in titles and tags. “Mira” also finds entries that only have Mira as a tag.</li>
+      <li>Show <b>All</b>, <b>On timeline</b> or <b>Hidden</b>.</li>
+      <li><b>hide all</b> and <b>show all</b> work on a whole group.</li>
+    </ul>
+    <p>Every new entry starts with a card. If you do not want that for a type, such as Lore, click an empty spot on the timeline. In the panel, under <b>New entries start on the timeline</b>, untick that type.</p>
+  </section>
+
+  <section id="writing">
+    <h2>The writing view</h2>
+    <p class="what">The place for the text. Open one entry, or up to four next to each other.</p>
+    <figure><a href="images/writing.png"><img src="images/writing.png" alt="The writing view with two entries side by side and numbers at its main parts" width="2119" height="948"></a></figure>
+    <ol class="legend">
+      <li>The entry list. Click a title to open it. Type in <b>Find entry…</b> to search.</li>
+      <li>The format bar.</li>
+      <li>One pane, side by side, stacked, or four panes. <b>List</b> and <b>Details</b> hide the panels at the sides.</li>
+      <li><b>Focus</b> hides everything except the text.</li>
+      <li>Tabs. A pane can hold several entries. If there are many, the tabs go on in a second row.</li>
+      <li><b>⇢ Timeline</b> goes to the card of this entry.</li>
+      <li>Words in this entry and reading time, words in the project, and words written this session.</li>
+      <li>The same details panel as on the timeline.</li>
+    </ol>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Press <kbd>Ctrl+2</kbd>, or double-click a card on the timeline.</li>
+      <li>Click an entry in the list. Click in the text and type.</li>
+      <li>For a new entry, choose a layout with an empty pane and click <b>+ New entry here</b>. Type a title, press <kbd>Enter</kbd>, and write on.</li>
+    </ol>
+    <h3>Two texts next to each other</h3>
+    <ul>
+      <li>Click one of the four layout buttons (3 in the picture).</li>
+      <li>Click a pane, then a title in the list. It opens in that pane. Or drag a title into a pane.</li>
+      <li>Drag tabs from one pane to another. Drag the line between panes to change their width.</li>
+      <li>Right-click a tab or a title in the list for more options.</li>
+    </ul>
+    <h3 id="several">Several entries at once</h3>
+    <p>In the list, hold <kbd>Ctrl</kbd> and click the titles you want. To take all titles between two others, click the first one, hold <kbd>Shift</kbd> and click the last one. The list on the timeline works the same way.</p>
+    <p>Then right-click one of them. You can copy, hide or delete them all, give them a type or a category, or add them to a novel.</p>
+  </section>
+
+  <section id="format">
+    <h2>Formatting and spelling</h2>
+    <p class="what">Select words and click a button in the format bar, or use the keys.</p>
+    <table>
+      <tr><td>Bold, italic, underlined</td><td><kbd>Ctrl+B</kbd> <kbd>Ctrl+I</kbd> <kbd>Ctrl+U</kbd></td></tr>
+      <tr><td>Struck through</td><td><kbd>Ctrl+Shift+S</kbd></td></tr>
+      <tr><td>Headings</td><td><b>H1</b>, <b>H2</b>, <b>H3</b></td></tr>
+      <tr><td>Lists and quotes</td><td><b>•</b>, <b>1.</b> and <b>❝</b>. Press <kbd>Enter</kbd> twice to stop.</td></tr>
+      <tr><td>Scene break</td><td>The <b>—</b> button puts three small stars between two parts</td></tr>
+      <tr><td>Highlight</td><td><kbd>Ctrl+Shift+H</kbd> for yellow. The coloured button has six colours. The sign <b>⌀</b> next to them removes the highlight.</td></tr>
+      <tr><td>Link to a web page</td><td>The chain button. <kbd>Ctrl+click</kbd> opens the page.</td></tr>
+    </table>
+    <h3>Spelling</h3>
+    <p>A word with a red wavy line may be misspelled. Right-click it and choose the right word, or add the word to the dictionary. Polychronicon uses the language of your computer.</p>
+    <h3>Letters that are pleasant to read</h3>
+    <p>Click <b>Settings</b> to choose the font, the size and the width of the lines. This only changes how the text looks on your screen.</p>
+  </section>
+
+  <section id="focus">
+    <h2>Focus mode</h2>
+    <p class="what">Only your text, on the whole screen.</p>
+    <figure class="small"><img src="images/focus.png" alt="Focus mode: the paragraph being written is bright, the one above it is dimmed" width="804" height="564"></figure>
+    <ol class="steps">
+      <li>Open an entry in the writing view, or a novel, and click in the text.</li>
+      <li>Click <b>Focus</b> or press <kbd>Ctrl+Shift+F</kbd>.</li>
+      <li>Press <kbd>Esc</kbd> to go back.</li>
+    </ol>
+    <p>Under <b>Settings</b> you can change three things:</p>
+    <ul>
+      <li><b>Focus mode fills the screen.</b> Turn it off to stay in the window.</li>
+      <li><b>Dim all but the current paragraph.</b></li>
+      <li><b>Typewriter scrolling</b> keeps the line you are writing at the same height, so you do not end up at the bottom of the screen. It is off until you turn it on.</li>
+    </ul>
+  </section>
+
+  <section id="novel">
+    <h2>The novel view</h2>
+    <p class="what">The scenes you choose, in the order you choose, as one long text. You read and write from top to bottom.</p>
+    <p>Each scene stays an entry of its own, with its own card, date and file. The novel only remembers which scenes it has, and in which order. If you change a text here, it is also changed in Write, and in every other novel with that scene. Entries of every type can be in a novel. This guide calls them all scenes.</p>
+    <figure><a href="images/novel.png"><img src="images/novel.png" alt="The novel view with chapters and scenes on the left and their text in the middle, with numbers at its main parts" width="2119" height="1123"></a></figure>
+    <ol class="legend">
+      <li>The name of the novel. Click it to choose, create, rename or delete a novel.</li>
+      <li><b>+ Scene</b> starts a scene after the one you are in. <b>+ Chapter</b> adds a chapter at the end.</li>
+      <li><b>Add scenes</b> puts in <a href="#adding">scenes you already have</a>.</li>
+      <li>The chapters and scenes, with their number of words. Click one to go to it.</li>
+      <li>The title of a chapter. Click in it to change it.</li>
+      <li>A line shows where a new scene begins. Point at it to see the title of that scene.</li>
+      <li>The words of the whole novel.</li>
+      <li>The details of the scene you are in.</li>
+    </ol>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Press <kbd>Ctrl+3</kbd> or click <b>Novel</b>. Click <b>Create a novel</b>, type a name and press <kbd>Enter</kbd>.</li>
+      <li>Click <b>New scene</b> and write. Or click <b>Add scenes</b> to use <a href="#adding">scenes you already have</a>.</li>
+      <li>Press <kbd>Ctrl+Shift+Enter</kbd> when the next scene begins.</li>
+      <li>A new scene is called “New scene”. Give it a better title at the top of the details panel.</li>
+    </ol>
+    <p>On the timeline, a new scene is a loose card without a date. Connect it when you know where it belongs.</p>
+    <p>When you come back to a novel, it opens at the line where you were. Each novel remembers its own place, also after you close the program.</p>
+    <h3>Changing scenes</h3>
+    <table>
+      <tr><td>Change the order</td><td>Drag a scene in the list on the left. The timeline stays as it is, so you can tell a flashback later. To put a scene last, drop it below the last one.</td></tr>
+      <tr><td>Split a scene in two</td><td>Click where the second half begins. Right-click there and choose <b>Split scene here</b>. The second half gets the same title with “(2)”. On the timeline it comes right after the first half, with the same date.</td></tr>
+      <tr><td>Take a scene out</td><td>Right-click it in the list and choose <b>Take out of novel</b>. The entry stays in your project.</td></tr>
+      <tr><td>Delete a scene for good</td><td>Delete the entry on the timeline or in Write. It then leaves every novel.</td></tr>
+    </table>
+    <h3>Chapters</h3>
+    <p>You can use chapters, but you do not have to.</p>
+    <ul>
+      <li>Click <b>+ Chapter</b> for a chapter at the end. Or right-click a scene and choose <b>Start chapter here</b>. Then type a title.</li>
+      <li>Drag a chapter in the list to move it with all its scenes.</li>
+      <li>Right-click the title of a chapter, in the list or in the text. <b>Add scenes here</b> puts <a href="#adding">scenes you already have</a> at the end of it. <b>Remove chapter</b> only takes the title away. The scenes stay.</li>
+    </ul>
+    <h3 id="across">Writing across scenes</h3>
+    <p>You can select text from one scene into the next, and delete it or type over it. Each scene keeps the rest of its own text. Scenes never merge, not even if you press <kbd class="win">Backspace</kbd><kbd class="mac" hidden>Delete</kbd> at the start of one. A scene without text stays in the novel until you take it out.</p>
+    <figure class="small"><img src="images/scene-borders.png" alt="Two scenes with a line between them. The title of the second scene stands in the line" width="614" height="276"><figcaption>With <b>Settings → Scene borders → Title</b>, the titles are always there. With <b>Line</b>, you see a title when you point at the line.</figcaption></figure>
+    <p>Formatting, spelling, links and <a href="#focus">focus mode</a> work as in the writing view. If you follow a link with <kbd>Ctrl+click</kbd>, the entry opens in Write. <kbd>Ctrl+3</kbd> brings you back. You are then back at the link.</p>
+    <h3 id="novelundo">Undo in a novel</h3>
+    <p><kbd>Ctrl+Z</kbd> takes back text, but also a new scene, a split, a chapter or another order. This works until you leave the novel view or open another novel. After that, go to the timeline and press <kbd>Ctrl+Z</kbd> there.</p>
+    <p>Did you undo a split, change the date of the first half, and then do the split again? Then the date of the second half may not fit any more. A window asks you for another one. Type a date and click <b>Use this date</b>, or click <b>No date</b>.</p>
+    <h3>More than one novel</h3>
+    <p>Click the name of the novel and choose <b>New novel…</b>. A scene can be in several novels, for example in a long and a short version. If you delete a novel, its scenes stay in your project.</p>
+  </section>
+
+  <section id="adding">
+    <h2>Adding scenes to a novel</h2>
+    <p class="what">Put entries you already have into a novel: one, several, or a whole part of the story.</p>
+    <table>
+      <tr><td>From the novel view</td><td>Click <b>Add scenes</b>, then tick what you want</td></tr>
+      <tr><td>One entry</td><td>Right-click its card, or its title in a list, and choose <b>Add to novel…</b></td></tr>
+      <tr><td>Several entries</td><td><a href="#several">Select them</a>, right-click one of them and choose <b>Add to novel…</b></td></tr>
+      <tr><td>An entry and all that comes after it</td><td>Right-click it and choose <b>Add everything that follows…</b></td></tr>
+    </table>
+    <p>All four open the same window:</p>
+    <figure><a href="images/add-scenes.png"><img src="images/add-scenes.png" alt="The window Add scenes: entries with tick boxes on the left, and on the right two paths and the resulting order" width="1100" height="900"></a><figcaption>After “Mira finds the letter”, the sample world has two paths. Here, “Meanwhile, the council” was dragged to the top, so the novel tells it first.</figcaption></figure>
+    <ol class="steps">
+      <li>Choose the novel. With <b>New novel</b> you make one here: type its name.</li>
+      <li>Under <b>Place</b>, choose where the scenes go. In an empty or new novel there is nothing to choose.</li>
+      <li>Tick or untick entries on the left. The box beside the name of a group is for the whole group. To tick several in a row, click the first box and <kbd>Shift+click</kbd> the last one. Entries that are in the novel already are grey.</li>
+      <li>Does your story branch there? Then you see the paths of each branch on the right, the earliest first. Drag them into the order in which the novel tells them. You can also click one and move it with <kbd>↑</kbd> and <kbd>↓</kbd>. <b>Leave out</b> skips a path, up to the scene where the paths meet.</li>
+      <li>Look at <b>They go in like this</b>. Then click <b>Add … scenes</b>.</li>
+    </ol>
+    <p>The scenes go in by <a href="#order">timeline order</a>. You can drag them to another place afterwards. The cursor goes to the last scene you added.</p>
+  </section>
+
+  <section id="details">
+    <h2>The details panel</h2>
+    <div class="pair">
+      <div>
+        <p class="what">Everything Polychronicon knows about one entry, except the text. It is on the right in all three views.</p>
+        <p>Click a card, or click in a text. From top to bottom you find:</p>
+        <ul>
+          <li><b>The title.</b> Click it to change it.</li>
+          <li><b>The type:</b> Scene, Lore or Map.</li>
+          <li><b>Show on timeline</b> and <b>Follow auto-arrange.</b></li>
+          <li><b>Category</b>, a group you make yourself.</li>
+          <li><b>Background image</b>, the picture on the card.</li>
+          <li><b>When</b>, the date. Below it you see the weekday and the moon, and the same day in your other calendars.</li>
+          <li><b>Tags</b>, such as who is in the scene and where it is.</li>
+          <li><b>Add</b>, with <b>+ Next</b>, <b>+ Branch</b> and <b>+ Parallel</b>. Not in the novel view.</li>
+          <li><b>Connections</b>, what comes before and after. Click a title to go there.</li>
+          <li><b>Linked from</b>, the entries that mention this one.</li>
+        </ul>
+        <p>Click an empty spot on the timeline to see the details of the project instead: its name, calendars and tag types. Under <b>How it works</b> is a short list of tips.</p>
+        <div class="tip"><p>While you write, the panel shows the entry you are writing in. If you open a link or click a connection, it shows that other entry. Click in your own text, or type on, and your own entry is back.</p></div>
+      </div>
+      <figure class="panel"><img src="images/details.png" alt="The details panel of Mira finds the letter, with a picture, a date and two tags" width="424" height="1136"></figure>
+    </div>
+  </section>
+
+  <section id="organise">
+    <h2>Types, categories and tags</h2>
+    <p class="what">Three ways to keep order. Use as few or as many as you like.</p>
+    <h3>Types: what kind of entry is it?</h3>
+    <table>
+      <tr><td><b>Scene</b></td><td>A part of the story you are telling.</td></tr>
+      <tr><td><b>Lore</b></td><td>Everything about your world: history, legends, people, places, objects.</td></tr>
+      <tr><td><b>Map</b></td><td>Notes about a map or an area. For now it works like the other types.</td></tr>
+    </table>
+    <div class="pair">
+      <div>
+        <h3>Categories: your own groups</h3>
+        <ol class="steps">
+          <li>In the writing view, click <b>+ Category</b> above the list. Type a name, such as “Book One”.</li>
+          <li>Drag entries onto that name. If you selected <a href="#several">several entries</a>, they all go along.</li>
+          <li>To take an entry out, drag it onto an era.</li>
+        </ol>
+        <p>Entries without a category are grouped by era. Right-click a category to rename, move or delete it. Click its name to fold it in.</p>
+        <p>With <b>Group</b> you can also sort the list by era, by type, in <a href="#order">timeline order</a>, or by a tag such as character.</p>
+        <h3>Tags: who, where and anything else</h3>
+        <ol class="steps">
+          <li>In the details panel, under <b>Tags</b>, choose a kind: <b>character</b>, <b>location</b> or <b>thread</b> (a storyline).</li>
+          <li>Type a name and press <kbd>Enter</kbd>.</li>
+          <li>If an entry with that name exists, Polychronicon suggests it. Choose it with <kbd>↓</kbd> and <kbd>Enter</kbd>. The tag then points at that entry. Click the tag to go there.</li>
+        </ol>
+        <p>You need other kinds of tags? Choose <b>New type…</b> in the same list. <b>Project ▾ → Tag types…</b> is where you rename, colour, sort and delete them.</p>
+        <p><b>Project ▾ → Point tags at matching entries</b> does step 3 for all tags at once, where the name fits exactly one entry.</p>
+      </div>
+      <figure class="panel"><img src="images/categories.png" alt="The entry list with the category Book One above the eras Age of Embers and Age of Men" width="300" height="725"></figure>
+    </div>
+  </section>
+
+  <section id="links">
+    <h2>Links and entry cards</h2>
+    <p class="what">Connect words in your text to the entry they are about. Then the facts are one glance away while you write.</p>
+    <h3>Get started</h3>
+    <ol class="steps">
+      <li>Select a name in your text and right-click it.</li>
+      <li>If an entry has exactly that title, click <b>Link to “…”</b>. If not, choose <b>Link to entry…</b> and search.</li>
+      <li>There is no such entry yet? Choose a type after <b>New entry from selection</b>. A small card opens, in which you can start writing about it right away.</li>
+    </ol>
+    <figure class="small"><img src="images/link-menu.png" alt="The right-click menu on selected words, with Link to The First Crown at the top" width="710" height="428"></figure>
+    <h3>Using a link</h3>
+    <figure class="small"><img src="images/entry-card.png" alt="The card of Kessel Harbour, opened below the linked words" width="628" height="333"></figure>
+    <table>
+      <tr><td>Point at the words</td><td>Shows the entry in a small card.</td></tr>
+      <tr><td>Click the words</td><td>The card stays open. You can change its title and text in it. <kbd>Esc</kbd> closes it.</td></tr>
+      <tr><td><kbd>Ctrl+click</kbd></td><td>Opens the entry in a pane next to your text. From a novel, it opens in Write.</td></tr>
+      <tr><td>Right-click the words</td><td><b>Change link…</b> or <b>Remove link</b>. Your words stay.</td></tr>
+    </table>
+    <h3>Good to know</h3>
+    <ul>
+      <li><b>Linked from</b>, low in the details panel, lists every entry that mentions this one.</li>
+      <li>Does a person have a second name? Give their entry a tag of the kind <b>alias</b> with that name. Polychronicon then suggests the entry for both names.</li>
+      <li>If you rename an entry, links and tags still find it. Tags show the new name. The words in your text stay as you wrote them.</li>
+      <li>If you delete an entry, the words linked to it get a red line.</li>
+    </ul>
+  </section>
+
+  <section id="calendars">
+    <h2>Calendars</h2>
+    <p class="what">Your world can have its own months, weeks, eras and moons, and more than one calendar.</p>
+    <p>You do not have to do anything here. A new project has the calendar <b>Standard</b>, with the months January to December.</p>
+    <h3>Make your own calendar</h3>
+    <ol class="steps">
+      <li>Click <b>Project ▾</b>, then <b>Calendars…</b>.</li>
+      <li>Click <b>+ New calendar</b>, then <b>Step by step</b>. Six short steps ask about the name, months, leap years, week, years and moons. You can also start from a template.</li>
+      <li>If you want this to be the most important calendar, click <b>Make main</b>.</li>
+      <li>Open <b>Matching</b> and click <b>+ Match by a date</b>. Fill in one day that is the same in both calendars. Without this, Polychronicon cannot translate dates.</li>
+      <li>Click <b>Done</b>.</li>
+    </ol>
+    <div class="tip"><p>Do this before you date many entries. If you delete a calendar that is not matched, the dates that were written in it are lost. Polychronicon warns you first, and <kbd>Ctrl+Z</kbd> on the timeline brings everything back.</p></div>
+    <figure><a href="images/calendar-editor.png"><img src="images/calendar-editor.png" alt="The calendar editor: calendars on the left, months in the middle, a preview of the year on the right" width="2049" height="1178"></a><figcaption>The calendar editor. The right side shows a whole year and warns you if something does not add up. In a narrow window, the parts stand below each other.</figcaption></figure>
+    <div class="pair">
+      <div>
+        <h3>Use several calendars</h3>
+        <ul>
+          <li>With two or more calendars, a menu appears at the top of the window. It chooses the calendar in which all dates are shown.</li>
+          <li><b>⇄</b> or <kbd>Ctrl+Shift+C</kbd> switches back to the one before.</li>
+          <li>Under <b>When</b>, choose the calendar in which you want to write the date. The other calendars show the same day below it.</li>
+          <li>A ≈ in front of a date means “about”. You see it when a date is less exact, for example a year without a day.</li>
+          <li><b>+ date in another calendar</b> writes down a second date. Polychronicon tells you if the two do not agree.</li>
+          <li><b>+ time of day</b> adds an hour.</li>
+        </ul>
+        <p>In the sample world, people use the Reckoning of Aldmoor and elves count moons. Try the menu there. <b>How they relate</b> in the calendar window compares the two.</p>
+      </div>
+      <figure class="panel"><img src="images/when.png" alt="The date of The Ember Pact in two calendars" width="409" height="626"></figure>
+    </div>
+  </section>
+
+  <section id="saving">
+    <h2>Saving and undo</h2>
+    <p class="what">Polychronicon saves after every change. The badge at the top right then says <b>Saved</b>.</p>
+    <ul>
+      <li><kbd>Ctrl+S</kbd> saves right now. So does a click on the badge.</li>
+      <li>Under <b>Settings → Autosave</b> you can save every 5, 10, 15 or 30 minutes instead, or turn it off. When it is off and you changed something, Polychronicon asks before it closes: <b>Save</b>, <b>Don’t Save</b> or <b>Cancel</b>.</li>
+      <li><b>Don’t Save</b> drops only what you typed after the last save.</li>
+      <li>Is saving not done after 8 seconds when you close Polychronicon? Then it asks what to do. See <a href="#stillsaving">Polychronicon is still saving the project</a>.</li>
+      <li>Next time, the window has the same size and place, and your project opens with the same tabs and panels.</li>
+    </ul>
+    <h3>Undo</h3>
+    <table>
+      <tr><td>On the timeline</td><td><kbd>Ctrl+Z</kbd> takes back changes to cards, dates, connections, tags and calendars. <kbd>Ctrl+Shift+Z</kbd> does them again.</td></tr>
+      <tr><td>In a text</td><td><kbd>Ctrl+Z</kbd> takes back typing and formatting only.</td></tr>
+      <tr><td>In a novel</td><td><kbd>Ctrl+Z</kbd> takes back everything you did there. See <a href="#novelundo">Undo in a novel</a>.</td></tr>
+    </table>
+    <p>Did you delete an entry in the writing view? Press <kbd>Ctrl+1</kbd> to go to the timeline, then <kbd>Ctrl+Z</kbd>.</p>
+    <h3 id="trash">What .trash is for</h3>
+    <p>Polychronicon never throws an entry away. When you delete an entry, its file moves to the folder <code>.trash</code> in your project. When you empty a text, rename an entry or delete a novel, the old file is kept there too. The date and time are in front of the file name.</p>
+    <p>The easiest way to bring something back is the <a href="#history">version history</a>. You can also do it by hand:</p>
+    <ol class="steps">
+      <li>Click <b>Project ▾ → Show project folder</b>, then close the project.</li>
+      <li>Open <code>.trash</code> and move the file to the folder <code>entries</code>. If the entry is still there with another text, Polychronicon will ask <a href="#versions">which version you want</a>.<span class="mac" hidden> If you do not see <code>.trash</code> in Finder, press <kbd>⇧⌘.</kbd></span></li>
+      <li>Open the project again. The entry is back with its text, date and tags. Connect it again on the timeline.</li>
+    </ol>
+    <p>Polychronicon does not empty <code>.trash</code> itself.</p>
+    <h3 id="versions">Two versions of one entry</h3>
+    <p>Do you keep your project on two computers, with a program such as Dropbox, OneDrive or Syncthing? Then an entry can be changed on both. When you open the project, Polychronicon shows the versions beside each other and asks which one you want.</p>
+    <figure><a href="images/versions.png"><img src="images/versions.png" alt="A window with two versions of the entry Mira finds the letter beside each other. Words that are only in one of them are marked. Below are the buttons Cancel, Keep version 1, Keep version 2 and Keep both" width="1375" height="598"></a><figcaption>What is only in one version is marked. Long parts that are the same are folded up.</figcaption></figure>
+    <table>
+      <tr><td><b>Keep version 1</b>, <b>Keep version 2</b></td><td>The entry gets that version. The other one goes to <code>.trash</code>.</td></tr>
+      <tr><td><b>Keep both</b></td><td>Version 1 stays the entry, with its connections and its place in your novels. Version 2 becomes a new entry with “(copy)” behind its title.</td></tr>
+      <tr><td><b>Cancel</b></td><td>The project stays closed, and nothing is changed.</td></tr>
+    </table>
+    <p>The same window comes up when another program changed the file of an entry while your project is open, and you change that entry too. It has no <b>Cancel</b> then. Both texts are in <code>.trash</code> before it asks, so nothing is lost, whatever you choose.</p>
+    <h3 id="otherfiles">Connections, calendars and novels from another computer</h3>
+    <p>Polychronicon keeps connections and places of cards in <code>timeline.json</code>, and calendars and tag types in <code>project.json</code>. It cannot put two versions of these together. So close the project on one computer, and let the sync finish, before you open it on the other. If it goes wrong, a message at the bottom of the window tells you. It stays until you click <b>OK</b>.</p>
+    <table>
+      <tr><td><b>“Changed outside Polychronicon while this project was open”</b></td><td>Your sync program brought in another version while you were working. Polychronicon kept what you see. The other version is in <code>.trash</code>, with “(in the file)” in its name.</td></tr>
+      <tr><td><b>“There is a second timeline.json”</b> or <b>project.json</b></td><td>Your sync program put the version of the other computer beside yours. Polychronicon does not read it. If connections or calendars are missing, they are in that file. Make them again, and move the file out of the folder. The message comes back until you do.</td></tr>
+    </table>
+  </section>
+
+  <section id="history">
+    <h2>Version history</h2>
+    <p class="what">Polychronicon keeps earlier versions of your whole project: texts, dates, tags, connections, calendars and novels. You can look at them, and put back all of it or only a part.</p>
+    <h3>Get something back</h3>
+    <ol class="steps">
+      <li>Click <b>Project ▾</b>, then <b>Version history…</b>.</li>
+      <li>Click a version on the left. On the right you see what is different now.</li>
+      <li>Click a line to see both texts beside each other.</li>
+      <li>Tick what you want back, and click <b>Restore what is ticked</b>. Everything else stays as it is.</li>
+    </ol>
+    <figure><a href="images/history.png"><img src="images/history.png" alt="The window Version history. On the left are three versions, one of them with the name First draft. On the right is what is different now: a deleted entry, and a changed entry with both texts beside each other" width="1475" height="849"></a><figcaption>What is only in one of the two texts is marked.</figcaption></figure>
+    <p>Restoring never costs you anything: Polychronicon first keeps your project as it is now, as one more version. You can also go to the timeline and press <kbd>Ctrl+Z</kbd>.</p>
+    <table>
+      <tr><td><b>One entry</b></td><td>Right-click it, and click <b>Earlier versions…</b>. You see only the versions of that entry.</td></tr>
+      <tr><td><b>A deleted entry</b></td><td>It comes back with its connections, and in its place in your novels.</td></tr>
+      <tr><td><b>A deleted novel</b></td><td>It comes back with its chapters, and with those of its scenes that were deleted.</td></tr>
+      <tr><td><b>Restore the whole project…</b></td><td>Everything goes back. What you made since then goes away, so it asks first.</td></tr>
+    </table>
+    <h3>When a version is kept</h3>
+    <ul>
+      <li>When you change something for the first time after opening the project. This version is the project as it was before that.</li>
+      <li>Every 10 minutes while you write.</li>
+      <li>When 50 words or more go away. This version is the project from right before that.</li>
+      <li>When you want: click <b>Keep the present version…</b> in the window, and give it a name, such as “First draft”.</li>
+    </ul>
+    <h3>Good to know</h3>
+    <ul>
+      <li>Pictures are not in the version history. Your entries still say which picture they had.</li>
+      <li>The versions are in the folder <code>.history</code> in your project. Polychronicon does not delete old ones. They are no backup: if you lose the folder of your project, you lose them too.</li>
+      <li>If you want the room back, close the project and delete the folder <code>.history</code>. All earlier versions are gone then. Your project itself stays as it is.</li>
+    </ul>
+  </section>
+
+  <section id="export">
+    <h2>Exporting</h2>
+    <p class="what">Puts your text in one file, for Word, Google Docs or another program.</p>
+    <ol class="steps">
+      <li>Click <b>Project ▾</b>, then <b>Export…</b>. For one entry or a few, right-click them and click <b>Export…</b> there. For a novel, click its name above the list, then <b>Export…</b>.</li>
+      <li>Choose what goes into the file: the entries you selected, a novel, or everything in <a href="#order">timeline order</a>, also hidden entries.</li>
+      <li>Choose the kind of file, and click <b>Export…</b>.</li>
+      <li>Choose a place and a name.</li>
+    </ol>
+    <figure><a href="images/export.png"><img src="images/export.png" alt="The window Export. Under What, a novel is chosen. Under As, there are four kinds of file: Word document, Web page, Markdown and Plain text" width="700" height="638"></a><figcaption>A novel, as a Word document.</figcaption></figure>
+    <table>
+      <tr><td><b>Word document</b></td><td>For Microsoft Word, Google Docs, LibreOffice and Pages. It keeps the whole layout. In Google Docs, upload the file to Google Drive and open it there.</td></tr>
+      <tr><td><b>Web page</b></td><td>Opens in every browser.</td></tr>
+      <tr><td><b>Markdown</b></td><td>Plain text with small signs for bold, headings and so on.</td></tr>
+      <tr><td><b>Plain text</b></td><td>Only the words.</td></tr>
+    </table>
+    <p>A novel has its chapters as headings, and three stars (⁂) between two scenes. Tick <b>With the title of each scene</b> to have the titles there. A link to an entry that is not in the file becomes ordinary text. Dates, tags and images are not in the file.</p>
+    <p>Your project does not change. You can export as often as you like.</p>
+  </section>
+
+  <section id="help">
+    <h2>When something seems wrong</h2>
+    <h3>A card is gone</h3>
+    <p>It may be hidden. Click <b>Entries</b>, then <b>Hidden</b>. If it is not there, it may be deleted: press <kbd>Ctrl+Z</kbd> on the timeline, or look in the <a href="#history">version history</a>.</p>
+    <h3>A text is gone</h3>
+    <p>Press <kbd>Ctrl+Z</kbd> in the text. If that does not help, right-click the entry and click <b>Earlier versions…</b>. See <a href="#history">Version history</a>.</p>
+    <h3>A key does nothing</h3>
+    <p>Click a card or an empty spot on the timeline first. The single letters only work there. Focus mode does not start from the timeline.</p>
+    <h3>I cannot connect two cards, or a date is refused</h3>
+    <p>It would make time run backwards. The message names the entry that is in the way.</p>
+    <h3>The list of a novel says “file missing”</h3>
+    <p>The file of that scene is not in the folder <code>entries</code>, or it is empty. That can happen if the folder is copied between computers and not everything has arrived yet. When the whole file is there, close the project and open it again. The scene is back in its place, with its connections. If the file is gone for good, right-click the grey row and choose <b>Take out of novel</b>.</p>
+    <h3>“There are 2 versions of …”</h3>
+    <p>The same entry was changed in two places. See <a href="#versions">Two versions of one entry</a>.</p>
+    <h3>“Changed outside Polychronicon” or “There is a second …”</h3>
+    <p>Another program, such as Dropbox, changed files of your project. See <a href="#otherfiles">Connections, calendars and novels from another computer</a>.</p>
+    <h3 id="stillsaving">“Polychronicon is still saving the project”</h3>
+    <p>The drive with your project may not be answering. <b>Keep Waiting</b> closes Polychronicon as soon as everything is saved. <b>Close Without Saving</b> closes it now, and your last changes are lost. <b>Cancel</b> leaves it open.</p>
+    <h3>“The last save did not work, so the project was left open”</h3>
+    <p>You closed the project with <b>Don’t Save</b> while an earlier save was still running, and that save went wrong. The message says why. Everything is still there: press <kbd>Ctrl+S</kbd> to try again, or choose <b>Don’t Save</b> once more to close the project without it.</p>
+    <h3>“The last save of … before it was closed was not complete”</h3>
+    <p>Saving did not work, and you closed the project with <b>Don’t Save</b>. The message says why. Open the project and look at what you wrote last. If another program had changed the same entry, both versions are in the folder <code>.trash</code> of your project.</p>
+    <h3>The badge says “Save failed”</h3>
+    <p>Hold the mouse on the badge to read why. Click it to try again. Your text is still in Polychronicon, and it asks before it closes.</p>
+    <h3>“The version history of this project could not be written”</h3>
+    <p>Your project itself is saved. Polychronicon only could not keep an earlier version of it, and it tries again. The message says why, for example because the drive is full.</p>
+    <h3>A version says “Not all of it is there”</h3>
+    <p>Its files did not all arrive yet from your other computer. Let your sync program finish, and open the window again.</p>
+    <h3>I cannot join two scenes of a novel</h3>
+    <p>That is on purpose. Each scene keeps its own text. See <a href="#across">Writing across scenes</a>.</p>
+    <h3>I cannot change the text in an entry card</h3>
+    <p>The entry is a scene of the novel that is open. Change its text on the page.</p>
+  </section>
+
+  <section id="settings">
+    <h2>Settings</h2>
+    <div class="pair">
+      <div>
+        <p class="what">Click <b>Settings</b> at the top right. What you choose counts for every project.</p>
+        <h3>Timeline</h3>
+        <ul>
+          <li><b>Create from a dropped connection:</b> drop a line on an empty spot to make a new entry there.</li>
+          <li><b>Dragging empty space</b> either moves the view or draws a box to select cards. Hold <kbd>Shift</kbd> for the other one.</li>
+        </ul>
+        <h3>Saving</h3>
+        <ul><li><b>Autosave:</b> see <a href="#saving">Saving and undo</a>.</li></ul>
+        <h3>Writing</h3>
+        <ul>
+          <li><b>Font</b>, <b>Size</b> and <b>Line width</b> of the text on your screen.</li>
+          <li><b>Scene borders</b> in a <a href="#across">novel</a>.</li>
+          <li>Three options for <a href="#focus">Focus mode</a>.</li>
+        </ul>
+      </div>
+      <figure class="panel"><img src="images/settings.png" alt="The settings: timeline, saving and writing" width="413" height="990"></figure>
+    </div>
+  </section>
+
+  <section id="allkeys">
+    <h2>All keys</h2>
+    <div class="scroll">
+    <table>
+      <tr><th>Everywhere</th><th></th></tr>
+      <tr><td><kbd>Ctrl+1</kbd> <kbd>Ctrl+2</kbd> <kbd>Ctrl+3</kbd></td><td>Timeline, Write, Novel</td></tr>
+      <tr><td><kbd>Ctrl+S</kbd></td><td>Save now</td></tr>
+      <tr><td><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Shift+Z</kbd></td><td>Undo, redo</td></tr>
+      <tr><td><kbd>Ctrl+Shift+C</kbd></td><td>Back to the calendar shown before</td></tr>
+      <tr class="mac" hidden><td><kbd>⌘,</kbd></td><td>Settings</td></tr>
+      <tr><th>On the timeline</th><th></th></tr>
+      <tr><td><kbd>N</kbd> <kbd>B</kbd> <kbd>P</kbd></td><td>New card: next, branch, parallel</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>Write in the selected card</td></tr>
+      <tr><td><kbd>H</kbd></td><td>Hide the selected card</td></tr>
+      <tr><td><kbd>Delete</kbd></td><td>Delete the selected card or connection</td></tr>
+      <tr><td><kbd>Ctrl+C</kbd> <kbd>Ctrl+X</kbd> <kbd>Ctrl+V</kbd> <kbd>Ctrl+D</kbd></td><td>Copy, cut, paste, duplicate cards</td></tr>
+      <tr><td><kbd>Ctrl+A</kbd> <kbd>Esc</kbd></td><td>Select all cards, select nothing</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Go to the start of the story, and show as much as fits</td></tr>
+      <tr><td>Scroll, <kbd>Ctrl+scroll</kbd>, <kbd>Shift+scroll</kbd></td><td>Zoom time, zoom the view, move sideways</td></tr>
+      <tr><th>In a list of entries</th><th></th></tr>
+      <tr><td><kbd>Ctrl+click</kbd></td><td>Select one more</td></tr>
+      <tr><td><kbd>Shift+click</kbd></td><td>Select everything in between</td></tr>
+      <tr><th>In a text</th><th></th></tr>
+      <tr><td><kbd>Ctrl+B</kbd> <kbd>Ctrl+I</kbd> <kbd>Ctrl+U</kbd></td><td>Bold, italic, underlined</td></tr>
+      <tr><td><kbd>Ctrl+Shift+S</kbd> <kbd>Ctrl+Shift+H</kbd></td><td>Struck through, yellow highlight</td></tr>
+      <tr><td><kbd>Ctrl+click</kbd> on a link</td><td>Open the entry or the web page</td></tr>
+      <tr><td><kbd>Ctrl+Shift+F</kbd> <kbd>Esc</kbd></td><td>Focus mode on, off</td></tr>
+      <tr><td><kbd>Ctrl+Shift+Enter</kbd></td><td>New scene, in a novel</td></tr>
+    </table>
+    </div>
+    <p class="what mac" hidden>The Mac keys come from Polychronicon’s own list of keys. This guide was checked on Windows only.</p>
+  </section>
+
+</main>
+</div>
+
+<script>
+  // Windows or Mac keys: the same rule as src/ui/shortcuts.ts ("Ctrl+Shift+F" becomes "⇧⌘F").
+  const macKey = (t) => t.replace(/Ctrl\+((?:Shift\+)?)(\S+)/g, (_m, shift, key) => (shift ? '⇧' : '') + '⌘' + (/^(scroll|click)$/.test(key) ? '+' : '') + key);
+  const keys = [...document.querySelectorAll('kbd')].map((el) => [el, el.textContent]);
+  const show = (mac) => {
+    for (const [el, text] of keys) el.textContent = mac ? macKey(text) : text;
+    for (const el of document.querySelectorAll('.mac')) el.hidden = !mac;
+    for (const el of document.querySelectorAll('.win')) el.hidden = mac;
+  };
+  const box = document.getElementById('keys');
+  const start = /Mac/.test(navigator.platform) ? 'mac' : 'win';
+  box.hidden = false;
+  box.querySelector(`[value=${start}]`).checked = true;
+  box.addEventListener('change', (e) => show(e.target.value === 'mac'));
+  show(start === 'mac');
+</script>
+</body>
+</html>

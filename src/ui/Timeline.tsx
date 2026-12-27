@@ -1,0 +1,870 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { systemOf } from '../core/cal/system';
+import { timelineView } from '../core/visibility';
+import { isAdditive, kbd } from './platform';
+import { chooseTickScale, describeSpan, generateTicks, type Tick } from '../core/cal/ticks';
+import { dateLabel } from './dateLabel';
+import { CARD_H, CARD_W, type LayoutResult } from '../core/layout';
+import { ENTRY_TYPES, type Entry, type EntryType, type Link, type Project } from '../core/model';
+import { checkConnect } from '../core/ops';
+import type { Settings } from './settings';
+import { useAsset } from './useAsset';
+
+/** One or more entries, or one connection. */
+export type Selection = { kind: 'entries'; ids: string[] } | { kind: 'link'; id: string } | null;
+
+export const selectedIds = (s: Selection): string[] => (s?.kind === 'entries' ? s.ids : []);
+export const selectEntries = (ids: string[]): Selection => (ids.length ? { kind: 'entries', ids } : null);
+
+export interface Viewport {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+export type ContextTarget = { kind: 'canvas' } | { kind: 'entry'; id: string } | { kind: 'link'; id: string };
+
+export interface Move {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** Distance of a pinned (top/bottom) time axis from the edge of the canvas, in screen px. */
+export const AXIS_EDGE = 46;
+
+interface Props {
+  root: string;
+  project: Project;
+  layout: LayoutResult;
+  viewport: Viewport;
+  setViewport: (v: Viewport | ((v: Viewport) => Viewport)) => void;
+  selection: Selection;
+  settings: Settings;
+  axisHalf: number;
+  onSelect: (s: Selection) => void;
+  onOpen: (id: string) => void;
+  onConnect: (source: string, target: string) => void;
+  onMoveMany: (moves: Move[]) => void;
+  onZoomTime: (pxPerDay: number, anchorDay: number, screenX: number) => void;
+  onCreateAt: (x: number, y: number) => void;
+  onCreateFromDrop: (source: string, title: string, type: EntryType, x: number, y: number) => void;
+  onContextMenu: (target: ContextTarget, client: { x: number; y: number }, world: { x: number; y: number }) => void;
+  onPointerWorld: (w: { x: number; y: number }) => void;
+  onResize: (size: { w: number; h: number }) => void;
+  onEditLinkNote: (id: string, note: string) => void;
+  onDeleteLink: (id: string) => void;
+  onHint: (key: string, msg: string) => void;
+}
+
+const TYPE_LABEL: Record<Entry['type'], string> = { scene: 'Scene', lore: 'Lore', map: 'Map' };
+const MIN_PX = 1e-7;
+const MAX_PX = 300;
+
+function bezier(sx: number, sy: number, tx: number, ty: number) {
+  const dx = Math.max(50, Math.abs(tx - sx) / 2);
+  const c1x = sx + dx;
+  const c2x = tx - dx;
+  const d = `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}`;
+  const mx = (sx + 3 * c1x + 3 * c2x + tx) / 8;
+  const my = (sy + 3 * sy + 3 * ty + ty) / 8;
+  return { d, mx, my };
+}
+
+type Drag =
+  | { kind: 'pan'; startX: number; startY: number; vx: number; vy: number; moved: boolean; clearOnClick: boolean }
+  | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; additive: boolean; base: string[]; moved: boolean }
+  | {
+      kind: 'cards';
+      anchor: string;
+      ids: string[];
+      origin: Map<string, { x: number; y: number; dated: boolean }>;
+      startX: number;
+      startY: number;
+      dx: number;
+      dy: number;
+      moved: boolean;
+      collapseTo: string | null;
+    }
+  | { kind: 'connect'; source: string; px: number; py: number; hover: string | null; valid: boolean; reason?: string; moved: boolean };
+
+export function Timeline(props: Props) {
+  const { root, project, layout, viewport, setViewport, selection, onSelect, axisHalf, settings } = props;
+  const host = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 800, h: 600 });
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  dragRef.current = drag;
+  const [hoverLink, setHoverLink] = useState<string | null>(null);
+  const [editingLink, setEditingLink] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState<{ source: string; wx: number; wy: number } | null>(null);
+  const suppressMenuUntil = useRef(0);
+  const align = project.view.axisAlign;
+  const sel = useMemo(() => new Set(selectedIds(selection)), [selection]);
+
+  useLayoutEffect(() => {
+    const el = host.current!;
+    const measure = () => {
+      const s = { w: el.clientWidth, h: el.clientHeight };
+      setSize(s);
+      props.onResize(s);
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toWorld = useCallback(
+    (clientX: number, clientY: number) => {
+      const r = host.current!.getBoundingClientRect();
+      return { x: (clientX - r.left - viewport.x) / viewport.scale, y: (clientY - r.top - viewport.y) / viewport.scale };
+    },
+    [viewport],
+  );
+
+  // Escape cancels whatever is being dragged.
+  useEffect(() => {
+    if (!drag) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setDrag(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [drag]);
+
+  // Wheel: time zoom (or visual zoom when nothing is dated / with Ctrl), Shift = pan sideways.
+  const wheelState = useRef({ viewport, layout, px: project.view.pxPerDay });
+  wheelState.current = { viewport, layout, px: project.view.pxPerDay };
+  useEffect(() => {
+    const el = host.current!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { viewport: v, layout: l, px } = wheelState.current;
+      const r = el.getBoundingClientRect();
+      const cx = e.clientX - r.left;
+      const cy = e.clientY - r.top;
+      if (e.shiftKey || (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey && !e.metaKey)) {
+        const d = e.shiftKey ? e.deltaY || e.deltaX : e.deltaX;
+        setViewport({ ...v, x: v.x - d });
+        return;
+      }
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey || e.metaKey ? 0.01 : 0.0015));
+      // Ctrl (or ⌘, or a trackpad pinch, which arrives as Ctrl) zooms the view itself
+      if (e.ctrlKey || e.metaKey || !l.hasDates) {
+        const scale = Math.min(2.5, Math.max(0.2, v.scale * factor));
+        const k = scale / v.scale;
+        setViewport({ x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k, scale });
+        return;
+      }
+      const nextPx = Math.min(MAX_PX, Math.max(MIN_PX, px * factor));
+      const day = l.scale.xToDay((cx - v.x) / v.scale);
+      props.onZoomTime(nextPx, day, cx);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setViewport, props.onZoomTime]);
+
+  const entryUnder = (clientX: number, clientY: number): string | null => {
+    for (const el of document.elementsFromPoint(clientX, clientY)) {
+      const card = (el as HTMLElement).closest?.('[data-entry-id]') as HTMLElement | null;
+      if (card) return card.dataset.entryId ?? null;
+    }
+    return null;
+  };
+  const linkUnder = (target: EventTarget | null): string | null => {
+    const el = (target as Element | null)?.closest?.('[data-link-id]') as HTMLElement | SVGElement | null;
+    return el?.getAttribute('data-link-id') ?? null;
+  };
+
+  const cancelConnect = () => {
+    suppressMenuUntil.current = Date.now() + 1500;
+    setDrag(null);
+  };
+
+  // ---- pointer handling
+  const onPointerDownBg = (e: React.PointerEvent) => {
+    if (prompt) setPrompt(null);
+    if (e.button === 1) {
+      e.preventDefault();
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, vx: viewport.x, vy: viewport.y, moved: false, clearOnClick: false });
+      return;
+    }
+    if (e.button !== 0) return;
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    const selectMode = (settings.emptyDrag === 'select') !== e.shiftKey;
+    if (selectMode) {
+      const w = toWorld(e.clientX, e.clientY);
+      const additive = isAdditive(e);
+      setDrag({ kind: 'box', x0: w.x, y0: w.y, x1: w.x, y1: w.y, additive, base: additive ? selectedIds(selection) : [], moved: false });
+    } else {
+      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, vx: viewport.x, vy: viewport.y, moved: false, clearOnClick: !isAdditive(e) });
+    }
+  };
+
+  const onPointerDownCard = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    if (prompt) setPrompt(null);
+    const current = selectedIds(selection);
+    if (isAdditive(e)) {
+      onSelect(selectEntries(current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
+      return;
+    }
+    const ids = current.includes(id) ? current : [id];
+    if (!current.includes(id)) onSelect(selectEntries([id]));
+    const origin = new Map<string, { x: number; y: number; dated: boolean }>();
+    for (const i of ids) {
+      const p = layout.pos.get(i);
+      if (p) origin.set(i, { x: p.x, y: p.y, dated: p.dated });
+    }
+    host.current!.setPointerCapture?.(e.pointerId);
+    setDrag({ kind: 'cards', anchor: id, ids, origin, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false, collapseTo: current.length > 1 && current.includes(id) ? id : null });
+  };
+
+  const onPointerDownHandle = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    if (prompt) setPrompt(null);
+    host.current!.setPointerCapture?.(e.pointerId);
+    const w = toWorld(e.clientX, e.clientY);
+    setDrag({ kind: 'connect', source: id, px: w.x, py: w.y, hover: null, valid: false, moved: false });
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const w = toWorld(e.clientX, e.clientY);
+    props.onPointerWorld(w);
+    const d = dragRef.current;
+    if (!d) return;
+    // Right button pressed while holding a connection: drop the line, no menu.
+    if (d.kind === 'connect' && (e.buttons & 2) === 2) {
+      cancelConnect();
+      return;
+    }
+    if (d.kind === 'pan') {
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      setViewport({ ...viewport, x: d.vx + dx, y: d.vy + dy });
+      if (!d.moved && Math.hypot(dx, dy) > 3) setDrag({ ...d, moved: true });
+    } else if (d.kind === 'box') {
+      const moved = d.moved || Math.hypot((w.x - d.x0) * viewport.scale, (w.y - d.y0) * viewport.scale) > 4;
+      setDrag({ ...d, x1: w.x, y1: w.y, moved });
+    } else if (d.kind === 'cards') {
+      const dx = (e.clientX - d.startX) / viewport.scale;
+      const dy = (e.clientY - d.startY) / viewport.scale;
+      const moved = d.moved || Math.hypot(dx, dy) > 4;
+      if (moved && !d.moved && project.view.autoLayout)
+        props.onHint('pin', 'Cards you move stop following auto-arrange. Right-click → “Follow auto-arrange” puts them back.');
+      setDrag({ ...d, dx, dy, moved });
+    } else if (d.kind === 'connect') {
+      const hover = entryUnder(e.clientX, e.clientY);
+      let valid = false;
+      let reason: string | undefined;
+      if (hover && hover !== d.source) {
+        const c = checkConnect(project, d.source, hover);
+        valid = c.ok;
+        reason = c.ok ? undefined : c.reason;
+      }
+      setDrag({ ...d, px: w.x, py: w.y, hover: hover === d.source ? null : hover, valid, reason, moved: true });
+    }
+  };
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    if (e.button === 2 && dragRef.current?.kind === 'connect') cancelConnect();
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (e.button === 2) return; // releasing the right button after cancelling a line
+    if (d.kind === 'pan') {
+      if (!d.moved && d.clearOnClick) {
+        onSelect(null);
+        setEditingLink(null);
+      }
+    } else if (d.kind === 'box') {
+      if (!d.moved) {
+        if (!d.additive) onSelect(null);
+      } else {
+        const x0 = Math.min(d.x0, d.x1);
+        const x1 = Math.max(d.x0, d.x1);
+        const y0 = Math.min(d.y0, d.y1);
+        const y1 = Math.max(d.y0, d.y1);
+        const hits = [...layout.pos].filter(([, p]) => p.x < x1 && p.x + CARD_W > x0 && p.y < y1 && p.y + CARD_H > y0).map(([id]) => id);
+        onSelect(selectEntries([...new Set([...d.base, ...hits])]));
+      }
+    } else if (d.kind === 'cards') {
+      if (d.moved) {
+        props.onMoveMany(
+          d.ids.map((id) => {
+            const o = d.origin.get(id)!;
+            return { id, x: o.dated ? o.x : o.x + d.dx, y: o.y + d.dy };
+          }),
+        );
+      } else if (d.collapseTo) onSelect(selectEntries([d.collapseTo]));
+    } else if (d.kind === 'connect') {
+      const target = entryUnder(e.clientX, e.clientY);
+      if (target && target !== d.source) props.onConnect(d.source, target);
+      else if (!target && settings.dropToCreate && d.moved) {
+        const w = toWorld(e.clientX, e.clientY);
+        setPrompt({ source: d.source, wx: w.x, wy: w.y });
+      }
+    }
+    setDrag(null);
+  };
+
+  const onContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (Date.now() < suppressMenuUntil.current) {
+      suppressMenuUntil.current = 0;
+      return;
+    }
+    if (dragRef.current?.kind === 'connect') {
+      cancelConnect();
+      suppressMenuUntil.current = 0;
+      return;
+    }
+    if (dragRef.current) return;
+    if (prompt) {
+      setPrompt(null);
+      return;
+    }
+    const w = toWorld(e.clientX, e.clientY);
+    const entry = entryUnder(e.clientX, e.clientY);
+    const link = entry ? null : linkUnder(e.target);
+    const target: ContextTarget = entry ? { kind: 'entry', id: entry } : link ? { kind: 'link', id: link } : { kind: 'canvas' };
+    props.onContextMenu(target, { x: e.clientX, y: e.clientY }, w);
+  };
+
+  const onDoubleClickBg = (e: React.MouseEvent) => {
+    // While a card is held the canvas owns the pointer, so look at what is actually under it.
+    const onCard = entryUnder(e.clientX, e.clientY);
+    if (onCard) {
+      props.onOpen(onCard);
+      return;
+    }
+    const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    if (under?.closest('[data-link-dot],.drop-prompt,.link-card')) return;
+    const w = toWorld(e.clientX, e.clientY);
+    props.onCreateAt(w.x - CARD_W / 2, w.y - CARD_H / 2);
+  };
+
+  // ---- derived geometry
+  const posOf = (id: string) => {
+    const p = layout.pos.get(id);
+    if (!p) return p;
+    if (drag?.kind === 'cards' && drag.moved && drag.origin.has(id)) {
+      const o = drag.origin.get(id)!;
+      return { ...p, x: o.dated ? o.x : o.x + drag.dx, y: o.y + drag.dy };
+    }
+    return p;
+  };
+
+  // ---- axis ticks (screen space). With the compact scale every stretch between two
+  // dates has its own density, so ticks are chosen per stretch.
+  const ts = layout.scale;
+  const sys = systemOf(project);
+  const calId = sys.pick(project.view.calendar);
+  const cal = sys.engine(calId)!;
+  const vs = viewport.scale;
+  const worldFrom = -viewport.x / vs;
+  const worldTo = (size.w - viewport.x) / vs;
+  // Undated cards before the first or after the last dated card are not at any date, so the
+  // axis stops counting time where they begin (world x), instead of running on under them.
+  const datedRange = useMemo(() => {
+    let minD = Infinity;
+    let maxD = -Infinity;
+    for (const p of layout.pos.values()) if (p.dated) (minD = Math.min(minD, p.x)), (maxD = Math.max(maxD, p.x));
+    if (minD === Infinity) return { from: -Infinity, to: Infinity, leftLabel: -Infinity, rightLabel: Infinity };
+    let leftUndated = -Infinity;
+    let rightUndated = Infinity;
+    for (const p of layout.pos.values()) {
+      if (p.dated) continue;
+      if (p.x < minD) leftUndated = Math.max(leftUndated, p.x);
+      else if (p.x > maxD) rightUndated = Math.min(rightUndated, p.x);
+    }
+    // The counted stretch ends just past the last dated card's date (and starts just before the
+    // first); the "undated" labels sit where the undated cards begin.
+    const edge = 16;
+    return {
+      from: leftUndated === -Infinity ? -Infinity : Math.min(minD, Math.max(minD - edge, leftUndated + CARD_W)),
+      to: rightUndated === Infinity ? Infinity : Math.max(maxD + 1, Math.min(maxD + edge, rightUndated)),
+      leftLabel: leftUndated === -Infinity ? -Infinity : leftUndated + CARD_W,
+      rightLabel: rightUndated,
+    };
+  }, [layout]);
+  const { ticks, breaks } = useMemo(() => {
+    const out: Tick[] = [];
+    const brk: { x0: number; x1: number; label: string }[] = [];
+    if (!layout.hasDates) return { ticks: out, breaks: brk };
+    const regions: { d0: number; d1: number; px: number }[] = [];
+    const dFrom = ts.xToDay(Math.max(worldFrom, datedRange.from));
+    const dTo = ts.xToDay(Math.min(worldTo, datedRange.to));
+    if (!(dTo > dFrom)) return { ticks: out, breaks: brk };
+    if (ts.mode === 'true' || !ts.segments.length) regions.push({ d0: dFrom, d1: dTo, px: ts.pxPerDay });
+    else {
+      const first = ts.segments[0];
+      const last = ts.segments[ts.segments.length - 1];
+      if (dFrom < first.d0) regions.push({ d0: dFrom, d1: Math.min(first.d0, dTo), px: ts.pxPerDay });
+      for (const g of ts.segments) {
+        if (g.x1 < worldFrom || g.x0 > worldTo) continue;
+        const px = (g.x1 - g.x0) / Math.max(1e-9, g.d1 - g.d0);
+        regions.push({ d0: Math.max(g.d0, dFrom), d1: Math.min(g.d1, dTo), px });
+        if (g.compressed) brk.push({ x0: g.x0, x1: g.x1, label: describeSpan(cal, g.d1 - g.d0) });
+      }
+      if (dTo > last.d1) regions.push({ d0: Math.max(last.d1, dFrom), d1: dTo, px: ts.pxPerDay });
+    }
+    const seen = new Set<number>();
+    for (const r of regions) {
+      if (!(r.d1 > r.d0)) continue;
+      const sc = chooseTickScale(cal, r.px * vs);
+      let first = true;
+      for (const t of generateTicks(sys, calId, r.d0, r.d1, sc, 300)) {
+        if (seen.has(t.day) || t.day < dFrom || t.day > dTo) continue;
+        seen.add(t.day);
+        // The first month/day tick of each stretch carries its year, so labels are never ambiguous.
+        if (first && (sc.unit === 'day' || sc.unit === 'month') && !t.major)
+          out.push({ ...t, label: sys.format(calId, t.day, sc.unit === 'day' ? 'day' : 'month') });
+        else out.push(t);
+        first = false;
+      }
+    }
+    out.sort((a, b) => a.day - b.day);
+    return { ticks: out, breaks: brk };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, datedRange, cal, sys, calId, vs, Math.round(worldFrom), Math.round(worldTo)]);
+  const dayToScreen = (d: number) => viewport.x + ts.dayToX(d) * vs;
+  // Top/bottom alignment pins the axis to the edge of the canvas; cards scroll beneath it.
+  const sticky = align !== 'middle';
+  const axisY = align === 'top' ? AXIS_EDGE : align === 'bottom' ? size.h - AXIS_EDGE : viewport.y;
+  const labelBelow = align === 'bottom';
+  const centerDay = ts.xToDay((size.w / 2 - viewport.x) / vs);
+  const scaleInfo = chooseTickScale(cal, ts.localPx(centerDay) * vs);
+
+  // Thin out labels that would overlap (each other, or the "undated" markers).
+  let lastLabelX = -Infinity;
+  const countedFrom = viewport.x + datedRange.from * vs;
+  const countedTo = viewport.x + datedRange.to * vs;
+  const tickEls = ticks.map((t, i) => {
+    const sx = dayToScreen(t.day);
+    const half = (t.label.length * 6.5) / 2;
+    const clear = (countedTo === Infinity || sx + half < countedTo - 4) && (countedFrom === -Infinity || sx - half > countedFrom + 4);
+    const showLabel = clear && sx - lastLabelX > Math.max(t.major ? 60 : 38, t.label.length * 6.5 + 12);
+    if (showLabel) lastLabelX = sx;
+    return (
+      <g key={i} transform={`translate(${sx},0)`}>
+        <line y1={axisY - (t.major ? 9 : 5)} y2={axisY + (t.major ? 9 : 5)} className={t.major ? 'tick major' : 'tick'} />
+        {showLabel && (
+          <text y={labelBelow ? axisY + 22 : axisY - 13} className={t.major ? 'tick-label major' : 'tick-label'}>
+            {t.label}
+          </text>
+        )}
+      </g>
+    );
+  });
+  const breakEls = breaks.map((b, i) => {
+    const x0 = viewport.x + b.x0 * vs;
+    const x1 = viewport.x + b.x1 * vs;
+    const mid = (x0 + x1) / 2;
+    const ly = labelBelow ? axisY - 12 : axisY + 24;
+    return (
+      <g key={`b${i}`} className="axis-break">
+        <rect x={x0} y={axisY - 3} width={Math.max(0, x1 - x0)} height={6} className="break-band" />
+        <path d={`M ${mid - 9} ${axisY + 8} l 4 -8 l 5 8 l 5 -8 l 4 8`} className="break-zigzag" />
+        <text x={mid} y={ly} className="break-label">{b.label}</text>
+      </g>
+    );
+  });
+
+  const cursorClass = drag?.kind === 'pan' && drag.moved ? 'grabbing' : drag?.kind === 'connect' ? 'connecting' : drag?.kind === 'box' ? 'boxing' : '';
+  const box = drag?.kind === 'box' && drag.moved ? drag : null;
+  const promptSource = prompt ? project.entries[prompt.source] : null;
+
+  return (
+    <div
+      ref={host}
+      className={`timeline ${cursorClass} align-${align}`}
+      // a field in the details panel hands over its value when it loses the focus: now, while the panel still shows its entry
+      onPointerDownCapture={(e) => !e.currentTarget.contains(document.activeElement) && (document.activeElement as HTMLElement | null)?.blur()}
+      onPointerDown={onPointerDownBg}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onMouseDown={onMouseDown}
+      onContextMenu={onContextMenu}
+      onDoubleClick={onDoubleClickBg}
+      onScroll={(e) => {
+        // Focusing an off-screen card makes the browser scroll this box; the view pans itself instead.
+        const el = e.currentTarget;
+        if (el.scrollLeft || el.scrollTop) {
+          el.scrollLeft = 0;
+          el.scrollTop = 0;
+        }
+      }}
+      data-testid="timeline"
+    >
+      <svg className={`axis ${sticky ? 'sticky' : ''}`} width={size.w} height={size.h}>
+        {align === 'top' && <rect x={0} y={0} width={size.w} height={axisY + 22} className="axis-cover" />}
+        {align === 'bottom' && <rect x={0} y={axisY - 22} width={size.w} height={size.h - axisY + 22} className="axis-cover" />}
+        <rect x={0} y={axisY - 22} width={size.w} height={44} className="axis-band" />
+        {(() => {
+          // the counted stretch is solid; beyond it, over undated cards, the line is dashed
+          if (!layout.hasDates) return <line x1={0} x2={size.w} y1={axisY} y2={axisY} className="axis-line" />;
+          const a = Math.max(0, Math.min(size.w, viewport.x + datedRange.from * vs));
+          const b = Math.max(0, Math.min(size.w, viewport.x + datedRange.to * vs));
+          const ly = labelBelow ? axisY + 22 : axisY - 13;
+          const la = Math.min(a, viewport.x + datedRange.leftLabel * vs);
+          const lb = Math.max(b, viewport.x + datedRange.rightLabel * vs);
+          return (
+            <>
+              {a > 0 && <line x1={0} x2={a} y1={axisY} y2={axisY} className="axis-line undated" />}
+              {b > a && <line x1={a} x2={b} y1={axisY} y2={axisY} className="axis-line" />}
+              {b < size.w && <line x1={b} x2={size.w} y1={axisY} y2={axisY} className="axis-line undated" />}
+              {/* the anchor is a style: the rule for .tick-label would win over an attribute */}
+              {a > 40 && la > 40 && (
+                <text x={la - 2} y={ly} className="tick-label undated-label" style={{ textAnchor: 'end' }} data-testid="axis-undated-left">
+                  ← undated
+                </text>
+              )}
+              {b < size.w - 40 && lb < size.w - 40 && (
+                <text x={lb + 2} y={ly} className="tick-label undated-label" style={{ textAnchor: 'start' }} data-testid="axis-undated-right">
+                  undated →
+                </text>
+              )}
+            </>
+          );
+        })()}
+        {breakEls}
+        {tickEls}
+        {!layout.hasDates && (
+          <text x={16} y={labelBelow ? axisY + 20 : axisY - 12} className="tick-label hint-label">
+            No dates yet — give any entry a year to start the time axis
+          </text>
+        )}
+      </svg>
+
+      <div className="world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}>
+        <svg className="edges" width={1} height={1}>
+          {timelineView(project).bridges.map((b) => {
+            const s = posOf(b.source);
+            const t = posOf(b.target);
+            if (!s || !t) return null;
+            const { d } = bezier(s.x + CARD_W, s.y + CARD_H / 2, t.x, t.y + CARD_H / 2);
+            return (
+              <path key={b.id} d={d} className="edge bridge" data-testid="bridge">
+                <title>{b.hidden === 1 ? '1 hidden entry in between' : `${b.hidden} hidden entries in between`}</title>
+              </path>
+            );
+          })}
+          {project.links.map((l) => {
+            const s = posOf(l.source);
+            const t = posOf(l.target);
+            if (!s || !t) return null;
+            const { d } = bezier(s.x + CARD_W, s.y + CARD_H / 2, t.x, t.y + CARD_H / 2);
+            const selected = selection?.kind === 'link' && selection.id === l.id;
+            return (
+              <g key={l.id} className={`edge ${selected ? 'selected' : ''} ${hoverLink === l.id ? 'hover' : ''}`}>
+                <path
+                  d={d}
+                  className="edge-hit"
+                  data-link-id={l.id}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    onSelect({ kind: 'link', id: l.id });
+                  }}
+                />
+                <path d={d} className="edge-line" markerEnd="url(#arrow)" />
+              </g>
+            );
+          })}
+          {drag?.kind === 'connect' && (() => {
+            const s = posOf(drag.source);
+            if (!s) return null;
+            const { d } = bezier(s.x + CARD_W, s.y + CARD_H / 2, drag.px, drag.py);
+            return <path d={d} className={`edge-line pending ${drag.hover ? (drag.valid ? 'ok' : 'bad') : ''}`} />;
+          })()}
+          {prompt && (() => {
+            const s = posOf(prompt.source);
+            if (!s) return null;
+            const { d } = bezier(s.x + CARD_W, s.y + CARD_H / 2, prompt.wx, prompt.wy);
+            return <path d={d} className="edge-line pending ok" />;
+          })()}
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" className="arrow" />
+            </marker>
+          </defs>
+        </svg>
+
+        {project.links.map((l) => {
+          const s = posOf(l.source);
+          const t = posOf(l.target);
+          if (!s || !t) return null;
+          const { mx, my } = bezier(s.x + CARD_W, s.y + CARD_H / 2, t.x, t.y + CARD_H / 2);
+          return (
+            <LinkDot
+              key={l.id}
+              link={l}
+              zoom={viewport.scale}
+              x={mx}
+              y={my}
+              hovered={hoverLink === l.id}
+              editing={editingLink === l.id}
+              onHover={(h) => setHoverLink((cur) => (h ? l.id : cur === l.id ? null : cur))}
+              onEdit={() => {
+                setEditingLink(l.id);
+                onSelect({ kind: 'link', id: l.id });
+              }}
+              onDone={(note) => {
+                setEditingLink(null);
+                if (note !== l.note) props.onEditLinkNote(l.id, note);
+              }}
+              onDelete={() => {
+                setEditingLink(null);
+                props.onDeleteLink(l.id);
+              }}
+              sourceTitle={project.entries[l.source]?.title ?? ''}
+              targetTitle={project.entries[l.target]?.title ?? ''}
+            />
+          );
+        })}
+
+        {Object.values(project.entries).map((e) => {
+          const p = posOf(e.id);
+          if (!p) return null;
+          const connectState =
+            drag?.kind === 'connect' && drag.hover === e.id ? (drag.valid ? 'drop-ok' : 'drop-bad') : drag?.kind === 'connect' && drag.source === e.id ? 'drop-src' : '';
+          return (
+            <Card
+              key={e.id}
+              root={root}
+              project={project}
+              entry={e}
+              x={p.x}
+              y={p.y}
+              pinned={!!layout.pos.get(e.id)?.pinned && project.view.autoLayout}
+              selected={sel.has(e.id)}
+              extraClass={connectState}
+              dragging={drag?.kind === 'cards' && drag.moved && drag.origin.has(e.id)}
+              onPointerDown={(ev) => onPointerDownCard(ev, e.id)}
+              onHandleDown={(ev) => onPointerDownHandle(ev, e.id)}
+              onDoubleClick={() => props.onOpen(e.id)}
+            />
+          );
+        })}
+
+        {box && (
+          <div
+            className="select-box"
+            style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }}
+          />
+        )}
+      </div>
+
+      {drag?.kind === 'connect' && drag.hover && !drag.valid && drag.reason && (
+        <div className="connect-reason" style={{ left: viewport.x + drag.px * viewport.scale + 14, top: viewport.y + drag.py * viewport.scale + 14 }}>
+          {drag.reason}
+        </div>
+      )}
+
+      {prompt && promptSource && (
+        <DropPrompt
+          left={Math.max(8, Math.min(viewport.x + prompt.wx * viewport.scale + 10, size.w - 290))}
+          top={Math.max(8, Math.min(viewport.y + prompt.wy * viewport.scale - 20, size.h - 200))}
+          sourceTitle={promptSource.title}
+          defaultType={promptSource.type}
+          onCancel={() => setPrompt(null)}
+          onCreate={(title, type) => {
+            const pr = prompt;
+            setPrompt(null);
+            props.onCreateFromDrop(pr.source, title, type, pr.wx, pr.wy - CARD_H / 2);
+          }}
+        />
+      )}
+
+      <div className="zoom-badge" title={kbd("Scroll to zoom time · Ctrl+scroll to zoom the view · Shift+scroll to move sideways")}>
+        {layout.hasDates ? `${scaleInfo.description}${ts.mode === 'compact' ? ' · compact' : ''}` : 'Order only'}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- drop prompt
+
+function DropPrompt(props: {
+  left: number;
+  top: number;
+  sourceTitle: string;
+  defaultType: EntryType;
+  onCancel: () => void;
+  onCreate: (title: string, type: EntryType) => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState<EntryType>(props.defaultType);
+  return (
+    <div
+      className="drop-prompt"
+      style={{ left: props.left, top: props.top }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      data-testid="drop-prompt"
+    >
+      <div className="drop-prompt-head">New entry after “{props.sourceTitle || 'Untitled'}”</div>
+      <input
+        autoFocus
+        value={title}
+        placeholder="Title"
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') props.onCreate(title.trim() || 'New entry', type);
+          if (e.key === 'Escape') props.onCancel();
+        }}
+        data-testid="drop-prompt-title"
+      />
+      <div className="segmented">
+        {ENTRY_TYPES.map((t) => (
+          <button key={t.id} className={type === t.id ? 'on' : ''} onClick={() => setType(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="drop-prompt-actions">
+        <button onClick={props.onCancel}>Cancel</button>
+        <button className="primary" onClick={() => props.onCreate(title.trim() || 'New entry', type)}>
+          Create
+        </button>
+      </div>
+    </div>
+  );
+}
+
+
+// ---------------------------------------------------------------- card
+
+function Card(props: {
+  root: string;
+  project: Project;
+  entry: Entry;
+  x: number;
+  y: number;
+  selected: boolean;
+  pinned: boolean;
+  dragging: boolean;
+  extraClass: string;
+  onPointerDown: (e: React.PointerEvent) => void;
+  onHandleDown: (e: React.PointerEvent) => void;
+  onDoubleClick: () => void;
+}) {
+  const { entry: e } = props;
+  const img = useAsset(props.root, e.image);
+  const sys = systemOf(props.project);
+  const date = sys.entryDate(e);
+  const label = date ? dateLabel(sys, props.project.view.calendar, date) : null;
+  return (
+    <div
+      className={`card type-${e.type} ${props.selected ? 'selected' : ''} ${props.dragging ? 'dragging' : ''} ${img ? 'has-image' : ''} ${props.extraClass}`}
+      style={{ left: props.x, top: props.y, width: CARD_W, height: CARD_H, backgroundImage: img ? `url("${img}")` : undefined }}
+      data-entry-id={e.id}
+      onPointerDown={props.onPointerDown}
+      onDoubleClick={(ev) => {
+        ev.stopPropagation();
+        props.onDoubleClick();
+      }}
+    >
+      <div className="card-shade" />
+      <div className="card-top">
+        <span className="card-type">{TYPE_LABEL[e.type]}</span>
+        <span className={`card-date ${date ? '' : 'undated'}`}>
+          {props.pinned && <span className="pin" title="Excluded from auto-arrange">📌</span>}
+          {label ? <span title={label.title}>{label.text}</span> : 'undated'}
+        </span>
+      </div>
+      <div className="card-title">{e.title || 'Untitled'}</div>
+      <div className="handle in" />
+      <div className="handle out" title="Drag to connect to a later entry" onPointerDown={props.onHandleDown} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- link info dot
+
+function LinkDot(props: {
+  link: Link;
+  zoom: number;
+  x: number;
+  y: number;
+  hovered: boolean;
+  editing: boolean;
+  sourceTitle: string;
+  targetTitle: string;
+  onHover: (h: boolean) => void;
+  onEdit: () => void;
+  onDone: (note: string) => void;
+  onDelete: () => void;
+}) {
+  const { link, x, y } = props;
+  const [draft, setDraft] = useState(link.note);
+  useEffect(() => setDraft(link.note), [link.note, props.editing]);
+  const has = link.note.trim().length > 0;
+  return (
+    <div className="link-dot-wrap" style={{ left: x, top: y, transform: `scale(${1 / props.zoom})` }} data-link-dot={link.id} data-link-id={link.id}>
+      <button
+        className={`link-dot ${has ? 'filled' : 'empty'}`}
+        onPointerDown={(e) => e.button === 0 && e.stopPropagation()}
+        onPointerEnter={() => props.onHover(true)}
+        onPointerLeave={() => props.onHover(false)}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onEdit();
+        }}
+        aria-label="Connection note"
+      >
+        {has ? 'i' : ''}
+      </button>
+      {props.hovered && !props.editing && (
+        <div className="link-card">
+          <div className="link-card-head">
+            {props.sourceTitle} → {props.targetTitle}
+          </div>
+          {has ? <div className="link-card-body">{link.note}</div> : <div className="link-card-empty">No note yet — click to add why these are connected.</div>}
+        </div>
+      )}
+      {props.editing && (
+        <div className="link-card editing" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <div className="link-card-head">
+            {props.sourceTitle} → {props.targetTitle}
+          </div>
+          <textarea
+            autoFocus
+            value={draft}
+            placeholder="Why are these connected? (optional)"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') props.onDone(link.note);
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) props.onDone(draft);
+              e.stopPropagation();
+            }}
+          />
+          <div className="link-card-actions">
+            <button className="danger" onClick={props.onDelete}>
+              Remove connection
+            </button>
+            <span className="spacer" />
+            <button onClick={() => props.onDone(link.note)}>Cancel</button>
+            <button className="primary" onClick={() => props.onDone(draft)}>
+              Save
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

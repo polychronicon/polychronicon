@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import { tagsForLocal } from '../dates';
+import { newEntry, newProject, type Project } from '../model';
+import { sampleProject } from '../sample';
+import { compile } from './engine';
+import { checkCalendar } from './checks';
+import { CalSystem, systemOf } from './system';
+import { standardCalendar, TEMPLATES } from './templates';
+
+const tpl = (id: string) => TEMPLATES.find((t) => t.id === id)!.build();
+
+describe('several calendars', () => {
+  it('matches the sample world calendars through a shared event', () => {
+    const p = sampleProject();
+    const sys = systemOf(p);
+    const [ald, elv] = p.calendars;
+    expect(sys.status.get(elv.id)).toBe('matched');
+    expect(sys.matchStates[0].role).toBe('anchor');
+    const pact = Object.values(p.entries).find((e) => e.title === 'The Ember Pact')!;
+    const d = sys.entryDate(pact)!;
+    expect(d.calendar).toBe(ald.id);
+    expect(d.others).toHaveLength(1);
+    expect(d.others[0].diff).toBe(0);
+    expect(sys.format(elv.id, d.day)).toBe('1 First Leaf 1 SP');
+    // the day before is the last day of the elves' reckoning before the pact
+    expect(sys.format(elv.id, d.day - 1)).toMatch(/Hush Moon 1 BP$/);
+    // both calendars see the Silvermoon new on that day
+    expect(sys.engine(ald.id)!.moonPhaseName(ald.moons[0], sys.local(ald.id, d.day))).toBe('new');
+    expect(sys.engine(elv.id)!.moonPhaseName(elv.moons[0], sys.local(elv.id, d.day))).toBe('new');
+  });
+
+  it('places entries dated only in another calendar', () => {
+    let p = sampleProject();
+    const elv = p.calendars[1];
+    const e = newEntry('Elven feast');
+    e.tags = [
+      { type: 'era', value: 'SP', calendar: elv.id },
+      { type: 'year', value: '3', calendar: elv.id },
+      { type: 'month', value: 'Bud Moon', calendar: elv.id },
+      { type: 'day', value: '10', calendar: elv.id },
+    ];
+    p = { ...p, entries: { ...p.entries, [e.id]: e } };
+    const sys = systemOf(p);
+    const d = sys.entryDate(e)!;
+    expect(d.calendar).toBe(elv.id);
+    expect(sys.format(elv.id, d.day)).toBe('10 Bud Moon 3 SP');
+    expect(sys.format(p.calendars[0].id, d.day)).toMatch(/AE$/);
+  });
+
+  it('uses extra matches as checks and reports disagreements', () => {
+    const a = standardCalendar();
+    const b = tpl('thirty');
+    const c = tpl('tabular-lunar');
+    const sys = new CalSystem(
+      [a, b, c],
+      [
+        { id: 'm1', a: a.id, b: b.id, kind: 'dates', aDate: { year: 2000, item: 0, day: 1 }, bDate: { year: 10, item: 0, day: 1 } },
+        { id: 'm2', a: b.id, b: c.id, kind: 'dates', aDate: { year: 10, item: 0, day: 1 }, bDate: { year: 1, item: 0, day: 1 } },
+        { id: 'm3', a: a.id, b: c.id, kind: 'dates', aDate: { year: 2000, item: 0, day: 1 }, bDate: { year: 1, item: 0, day: 4 } },
+      ],
+      {},
+    );
+    expect(sys.status.get(b.id)).toBe('matched');
+    expect(sys.status.get(c.id)).toBe('matched');
+    expect(sys.matchStates.map((m) => m.role)).toEqual(['anchor', 'anchor', 'check']);
+    expect(sys.matchStates[2].ok).toBe(false);
+    expect(sys.matchStates[2].diff).toBe(3);
+    const day = sys.abs(a.id, compile(a).toDay({ year: 2000, item: 0, day: 1 }) as number);
+    expect(sys.format(b.id, day)).toBe('1 Month 1 X');
+  });
+
+  it('leaves unmatched calendars at offset 0 and flags them', () => {
+    const p: Project = newProject('x');
+    const extra = tpl('julian');
+    const sys = new CalSystem([...p.calendars, extra], [], {});
+    expect(sys.status.get(extra.id)).toBe('unmatched');
+    expect(sys.epoch.get(extra.id)).toBe(0);
+  });
+
+  it('writes dates back as tags that resolve to the same day, in every template', () => {
+    for (const t of TEMPLATES) {
+      const def = t.build();
+      const eng = compile(def);
+      const sys = new CalSystem([def], [], {});
+      for (const local of [-12345, -400, 0, 17, 999, 54321]) {
+        const tags = tagsForLocal(eng, local, 'day');
+        const r = sys.resolve(tags);
+        expect(r.ok, `${t.id} ${local}: ${!r.ok && r.error}`).toBe(true);
+        if (r.ok) expect(Math.floor(r.date!.day), `${t.id} ${local} ${JSON.stringify(tags)}`).toBe(local);
+      }
+    }
+  });
+
+  it('every template passes its own checks', () => {
+    for (const t of TEMPLATES) {
+      const r = checkCalendar(t.build(), 2000);
+      expect(r.errors, t.id).toEqual([]);
+    }
+  });
+});
+
+describe('applying calendar edits', () => {
+  it('changing the main calendar keeps every date and card where it was', async () => {
+    const { applyCalendars } = await import('./projectOps');
+    const p = sampleProject();
+    const before = systemOf(p);
+    const [ald, elv] = p.calendars;
+    const anyId = Object.keys(p.entries)[0];
+    p.manual = { [anyId]: { tDay: 1000, lane: 2 } };
+    const { project, report } = applyCalendars(p, [elv, ald], p.matches);
+    const after = systemOf(project);
+    expect(report.lostDates).toEqual([]);
+    expect(report.backwards).toBe(0);
+    const shift = before.epoch.get(elv.id)!;
+    for (const e of Object.values(p.entries)) {
+      const a = before.entryDate(e);
+      const b = after.entryDate(project.entries[e.id]);
+      if (!a) continue;
+      expect(after.format(ald.id, b!.day)).toBe(before.format(ald.id, a.day));
+      expect(b!.day).toBe(a.day - shift);
+    }
+    expect(project.manual[anyId].tDay).toBe(1000 - shift);
+    // dates once written without a calendar now name the old main calendar
+    const crown = Object.values(project.entries).find((e) => e.title === 'The First Crown')!;
+    expect(crown.tags.filter((t) => t.type === 'year')[0].calendar).toBe(ald.id);
+  });
+
+  it('deleting a calendar converts dates written only in it', async () => {
+    const { applyCalendars } = await import('./projectOps');
+    let p = sampleProject();
+    const [ald, elv] = p.calendars;
+    const e = newEntry('Elven only');
+    e.tags = [
+      { type: 'era', value: 'SP', calendar: elv.id },
+      { type: 'year', value: '2', calendar: elv.id },
+      { type: 'month', value: 'Bud Moon', calendar: elv.id },
+      { type: 'day', value: '4', calendar: elv.id },
+    ];
+    p = { ...p, entries: { ...p.entries, [e.id]: e } };
+    const day = systemOf(p).entryDate(e)!.day;
+    const { project, report } = applyCalendars(p, [ald], []);
+    expect(report.converted).toContain(e.id);
+    const after = systemOf(project);
+    expect(after.entryDate(project.entries[e.id])!.day).toBe(day);
+    expect(project.entries[e.id].tags.every((t) => !t.calendar)).toBe(true);
+    // the Ember Pact keeps its Aldmoor date and drops the elven one
+    const pact = Object.values(project.entries).find((x) => x.title === 'The Ember Pact')!;
+    expect(pact.tags.some((t) => t.calendar)).toBe(false);
+    expect(project.matches).toEqual([]);
+  });
+});

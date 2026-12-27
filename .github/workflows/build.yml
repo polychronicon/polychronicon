@@ -1,0 +1,33 @@
+# Builds Polychronicon for Windows and macOS on GitHub's own machines.
+# The macOS build is ad-hoc signed (runs after the one-time "Open" confirmation);
+# with an Apple Developer ID it could be fully signed and notarized instead.
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --mac dmg zip --x64 --arm64 -c.mac.identity=- --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: polychronicon-mac, path: "release/*.{dmg,zip}" }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --win nsis zip --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: polychronicon-windows, path: "release/*.{exe,zip}" }

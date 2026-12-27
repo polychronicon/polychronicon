@@ -1,0 +1,125 @@
+// Time-axis ticks in the viewing calendar.
+
+import type { CalendarEngine } from './engine';
+import type { CalSystem } from './system';
+
+export interface Tick {
+  /** shared day count */
+  day: number;
+  label: string;
+  major: boolean;
+}
+
+export interface TickScale {
+  unit: 'day' | 'month' | 'year' | 'count';
+  /** years per tick / count units per tick */
+  step: number;
+  /** count calendars: which unit (0 = smallest) */
+  level?: number;
+  description: string;
+}
+
+const NICE = [1, 2, 5];
+
+function monthsPerYear(eng: CalendarEngine): number {
+  const items = eng.itemsOf(eng.phases.length - 1).filter((i) => i.kind === 'month').length;
+  return Math.max(1, items);
+}
+
+export function chooseTickScale(eng: CalendarEngine, pxPerDay: number): TickScale {
+  if (eng.isCount) {
+    const units = eng.def.structure.units ?? [];
+    const days = eng.phases[0].engine.unitDays;
+    for (let k = 0; k < days.length; k++)
+      for (const s of NICE) {
+        const top = k === days.length - 1;
+        const next = days[k + 1];
+        const span = days[k] * s;
+        if (!top && next && span >= next) continue;
+        if (pxPerDay * span >= 80) return { unit: 'count', step: s, level: k, description: `${s === 1 ? '' : `${s} `}${units[k]?.name ?? 'units'}${s === 1 ? 's' : 's'}` };
+      }
+    const k = Math.max(0, days.length - 1);
+    for (let mag = 10; mag < 1e12; mag *= 10)
+      for (const s of NICE)
+        if (pxPerDay * days[k] * s * mag >= 80) return { unit: 'count', step: s * mag, level: k, description: `${(s * mag).toLocaleString('en')} ${units[k]?.name ?? 'units'}s` };
+    return { unit: 'count', step: 1e12, level: k, description: '' };
+  }
+  const yearLen = eng.avgYear || 1;
+  const monthLen = yearLen / monthsPerYear(eng);
+  if (pxPerDay >= 22) return { unit: 'day', step: 1, description: 'Days' };
+  if (pxPerDay * monthLen >= 70) return { unit: 'month', step: 1, description: 'Months' };
+  for (let mag = 1; mag < 1e12; mag *= 10)
+    for (const s of NICE) {
+      const step = s * mag;
+      if (pxPerDay * yearLen * step >= 80) {
+        const description = step === 1 ? 'Years' : step < 10 ? `${step} years` : step < 100 ? 'Decades' : step < 1000 ? 'Centuries' : 'Millennia';
+        return { unit: 'year', step, description };
+      }
+    }
+  return { unit: 'year', step: 1e12, description: 'Aeons' };
+}
+
+/** Ticks covering [fromDay, toDay] of the shared day count, in calendar `id`. */
+export function generateTicks(sys: CalSystem, id: string, fromDay: number, toDay: number, scale: TickScale, max = 400): Tick[] {
+  const eng = sys.engine(id);
+  const ticks: Tick[] = [];
+  if (!eng || !eng.ok || !(toDay > fromDay)) return ticks;
+  const from = sys.local(id, fromDay);
+  const to = sys.local(id, toDay);
+  const { from: useFrom, until: useUntil } = eng.useRange;
+  const push = (local: number, label: string, major: boolean) => {
+    if (local < useFrom || local > useUntil) return;
+    ticks.push({ day: sys.abs(id, local), label, major });
+  };
+
+  if (scale.unit === 'count') {
+    const unit = eng.phases[0].engine.unitDays[scale.level ?? 0] ?? 1;
+    const span = unit * scale.step;
+    const start = Math.floor(from / span) * span;
+    for (let n = start; n <= to + span && ticks.length < max; n += span)
+      push(n, eng.countDigits(n).join('.'), Math.round(n / span) % 5 === 0);
+    return ticks;
+  }
+  const y0 = eng.yearOf(from);
+  const y1 = eng.yearOf(to);
+  if (scale.unit === 'year') {
+    const start = Math.floor(y0 / scale.step) * scale.step;
+    for (let y = start; y <= y1 + scale.step && ticks.length < max; y += scale.step)
+      push(eng.yearStart(y), eng.yearLabelOfYear(y), y % (scale.step * 5) === 0);
+    return ticks;
+  }
+  if (scale.unit === 'month') {
+    for (let y = y0; y <= y1 && ticks.length < max; y++) {
+      const lay = eng.layout(y);
+      lay.forEach((l, i) => {
+        if (ticks.length >= max || l.start < from - 400 || l.start > to) return;
+        const first = i === 0;
+        push(l.start, first ? `${l.item.name} ${eng.yearLabelOfYear(y)}` : l.item.name, first);
+      });
+    }
+    return ticks;
+  }
+  for (let d = Math.floor(from); d <= to && ticks.length < max; d++) {
+    const cd = eng.fromDay(d);
+    const item = eng.item(cd);
+    const layoutPart = cd.day === 1 || eng.layout(cd.year).some((l) => l.start === d);
+    push(d, layoutPart ? `${item?.name ?? ''} ${eng.yearLabel(d, cd)}`.trim() : `${cd.day}`, layoutPart);
+  }
+  return ticks;
+}
+
+/** A long stretch of time in words ("≈ 1,200 years"), in the given calendar. */
+export function describeSpan(eng: CalendarEngine | undefined, days: number): string {
+  if (!eng || !eng.ok) return `≈ ${Math.round(days).toLocaleString('en')} days`;
+  if (eng.isCount) {
+    const units = eng.def.structure.units ?? [];
+    const dd = eng.phases[0].engine.unitDays;
+    for (let k = dd.length - 1; k >= 0; k--)
+      if (days >= dd[k] * 2 || k === 0) return `≈ ${Math.round(days / dd[k]).toLocaleString('en')} ${units[k]?.name ?? 'day'}s`;
+  }
+  const years = days / (eng.avgYear || 365);
+  if (years >= 2) return `≈ ${Math.round(years).toLocaleString('en')} years`;
+  const months = years * monthsPerYear(eng);
+  if (months >= 2) return `≈ ${Math.round(months)} months`;
+  return `${Math.round(days)} days`;
+}
