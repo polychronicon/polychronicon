@@ -67,6 +67,11 @@
         { "from": "dist/licenses.txt", "to": "LICENSES.packages.txt" }
       ]
     },
+    "nsis": {
+      "oneClick": false,
+      "license": "dist/license-installer.txt",
+      "include": "build/installer.nsh"
+    },
     "mac": {
       "category": "public.app-category.productivity",
       "extraResources": [

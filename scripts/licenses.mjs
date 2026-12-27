@@ -1,5 +1,5 @@
 // Makes two files that go into the packed app: dist/licenses.txt, with the license texts of exactly the packages that are in it, and
-// dist/license.txt, our own LICENSE below a few lines of the author.
+// dist/license.txt, our own LICENSE below a few lines of the author. The installer for Windows shows the second one, from a copy of its own.
 // electron-builder calls this before it packs (`beforePack` in package.json). A package without a text stops the packing.
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 
@@ -17,6 +17,16 @@ ${STATEMENT}
 ${'='.repeat(80)}
 
 ${license}`;
+
+/** The file for the installer: `nsis.license` in package.json. */
+export const INSTALLER_LICENSE = 'dist/license-installer.txt';
+
+/**
+ * The same words for the page of the installer. It is narrower than the lines of LICENSE, so each paragraph becomes one line, which the page
+ * wraps, and the dividing line is shorter. Without the mark at the start, the installer shows other signs for ’ and “.
+ */
+export const installerLicense = (text) =>
+  `\uFEFF${text.replaceAll('\r\n', '\n').replace(/^=+$/m, '='.repeat(40)).replace(/(?<=[^\n])\n(?=[^\n])/g, ' ').replaceAll('\n', '\r\n')}`;
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 
@@ -51,7 +61,9 @@ ${parts.join('\n')}`;
 }
 
 export default async function () {
-  await writeFile('dist/license.txt', ownLicense(await readFile('LICENSE', 'utf8')));
+  const own = ownLicense(await readFile('LICENSE', 'utf8'));
+  await writeFile('dist/license.txt', own);
+  await writeFile(INSTALLER_LICENSE, installerLicense(own));
   const inWindow = await json('dist/licenses.json'); // made by Vite: `license` in vite.config.mts
   const maps = await Promise.all(['main', 'preload'].map((f) => json(`dist-electron/${f}.cjs.map`)));
   const folders = [...foldersIn(maps.flatMap((m) => m.sources)), ...TOOLS.map((t) => `node_modules/${t}`)];

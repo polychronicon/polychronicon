@@ -93,6 +93,8 @@ Do not ask these again, and do not undo them.
     `docs/handover/2026-12-26-history-export-repairs.md`.
 *   **27 December 2026, the version and the license:** 1.0.0 is the version with version history, exporting and the first installer. Nobody may sell the app;
     writers may sell what they write in it. `docs/handover/2026-12-27-installer.md`
+*   **27 December 2026, the installer:** before it installs anything, it asks whether the person wants to install, and to agree to the license. The public installer of
+    1.0.0 does not do this yet. Six small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.
@@ -364,6 +366,10 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     the same license for the whole app. `docs/handover/2026-12-27-installer.md`, "The license of the app"
 *   **The packed app has the license text of each package in it.** `scripts/licenses.mjs` makes the file before each packing, from a list that Vite makes,
     and stops when a text is missing. `docs/handover/2026-12-27-installer.md`, also for the next point
+*   **The installer asks first, and shows the license.** It is electron-builder's installer with pages (`nsis` in `package.json`), with three macros of ours in
+    `build/installer.nsh`. Its license text is `dist/license-installer.txt`, made by `scripts/licenses.mjs`: without the mark at the start of that file, ’ and “ come out as other
+    signs. Nothing may be written before the person agrees, also no empty folder. `src/core/installer.test.ts` fails when a new electron-builder drops a place that this
+    needs. `docs/handover/2026-12-27-installer-consent.md`
 *   The id of the program (`appId` in `package.json`) was changed to `app.polychronicon` after 0.9.0. **Never change it again:** an installer finds the
     version that is there by that id. No 0.9.0 is known to be installed; one that is has to be removed first, or removing it later removes the new one. The settings do not depend on it.
 *   Never unpack `package.json` from `app.asar` into the project. It overwrote the real one once.
@@ -380,7 +386,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (507 since the installer) | `--dir src` is missing |
+| Far more unit tests than expected (511 since the installer asks first) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |
@@ -401,6 +407,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `docs/handover/2026-12-26-sync-closing-fixes.md`, "Found and left"
 *   Two small faults that were found and left: Esc in a window that asks for a name after OK was refused, and the badge with
     the scale over the note of a connection. `docs/handover/2026-12-26-menu-words.md`, which also has six choices the author has not seen.
+*   The installer with the question and the license was built and read, but not run: its pages, replacing 1.0.0, and removing are not tried.
+    `docs/handover/2026-12-27-installer-consent.md`
 *   Nothing is known yet about using the app, or its novel view, for real work.
 *   Known limits: `docs/ROADMAP.md`. What could come next: H "What could come next"
 
