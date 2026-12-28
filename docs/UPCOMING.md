@@ -10,8 +10,10 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 | 3 | An era can have an end | New | Question open |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | To do |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | To do |
-| 6 | The compact view has faults | Repair | To find out |
+| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | To find out |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | To find out |
+| 8 | Clean lines between connected cards that stand almost above or below each other | Repair | To do |
+| 9 | A view that zooms in until no line has to bend more than normal | New | Question open |
 
 ## The points
 
@@ -23,15 +25,22 @@ the code yet: that is the first step of each. A point that is done moves to `doc
     *   Open: may there be years between two eras that belong to none?
 4.  **Title first.** What is typed in the box of an entry that was just made on the timeline is its title, and does not go onto its page.
 5.  **Jump to a scale.** One step to each scale that the timeline has, without zooming through the others.
-6.  **Compact view.** Find the faults first, with a project that shows each, and then repair them. An example of what goes wrong helps.
+6.  **Compact view.** Find the faults first, with a project that shows each, and then repair them. 
+    *   Known: zooming in and out quickly ends at the wrong place on the timeline, each time. A card was probably selected then. Try it with and without one, and in
+        the true scale too.
 7.  **Auto-arrange.** Cards end up above or around each other for no reason that can be seen. Review the rules, write down in plain words where a card goes and why, and
     repair what does not follow them.
+8.  **Lines between close cards.** When two connected cards stand almost above or below each other, their line partly disappears behind the cards. It has to be visible as a whole, and
+    look clean.
+9.  **A view with room for the lines.** An option that zooms in by itself until no two cards are so close that the line between them needs extra bends. That can be very far in.
+    *   Open: does it zoom once when it is chosen, or stay on and adjust when cards are added or moved?
 
 ## Order of work
 
 *   2 and 3 belong together, and come first: they decide what the axis shows. They need the answers above.
-*   7 and then 6: both are about where cards and years are placed.
-*   5 after 2 and 6, because it uses the same axis.
+*   7 and then 6: both are about where cards and years are placed. The fault with quick zooming in 6 can be repaired before that, by itself.
+*   8 after 7, because the place of the cards decides which lines are difficult.
+*   5 after 2 and 6, because it uses the same axis. 9 after 5 and 8: it is one more way to choose a scale, and needs to know when a line bends too much.
 *   1 and 4 are small and stand alone.
 
 ## Earlier decisions that this changes
