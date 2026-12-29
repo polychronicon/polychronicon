@@ -36,6 +36,17 @@ async function launch() {
 
 const card = (win, title) => win.locator('.card', { hasText: title }).first();
 const step = (s) => console.log('•', s);
+// The words on the time axis: those that stand over each other, and the shortened stretches that are in view without their words.
+const axisWords = () => win.evaluate(() => {
+  const t = document.querySelector('[data-testid=timeline]').getBoundingClientRect();
+  const boxes = [...document.querySelectorAll('.axis text')].map((e) => ({ text: e.textContent, r: e.getBoundingClientRect() }));
+  const over = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 3 && b.r.top < a.r.bottom - 3).map((b) => `“${a.text}” and “${b.text}”`));
+  const words = [...document.querySelectorAll('.break-label')].map((e) => e.getBoundingClientRect());
+  const bare = [...document.querySelectorAll('.break-band')].map((e) => e.getBoundingClientRect())
+    .filter((b) => Math.min(b.right, t.right) - Math.max(b.left, t.left) > 120)
+    .filter((b) => !words.some((w) => w.left >= Math.max(b.left, t.left) - 1 && w.right <= Math.min(b.right, t.right) + 1));
+  return { over, bare: bare.length, stretches: words.length };
+});
 
 // ---------------------------------------------------------------- an app that can't start
 // Electron would show a box on the main screen. `-r` runs this before the app, so that no box comes up if the check fails.
@@ -494,6 +505,100 @@ await win.waitForTimeout(400);
   await win.waitForTimeout(300);
 }
 step('quick zooming keeps the date under the cursor, in both scales, with and without a selected card');
+
+// The compact scale: what stands on the axis can be read, and the view stays where the writer is looking.
+{
+  const timeline = win.getByTestId('timeline');
+  // send wheel steps one after another without a pause
+  const wheel = async (steps) => {
+    await win.evaluate((steps) => {
+      const el = document.querySelector('[data-testid=timeline]');
+      const r = el.getBoundingClientRect();
+      for (const step of steps) el.dispatchEvent(new WheelEvent('wheel', { clientX: r.left + r.width / 2, clientY: r.top + 40, bubbles: true, cancelable: true, ...step }));
+    }, steps);
+    await win.waitForTimeout(150);
+  };
+  const viewX = () => win.evaluate(() => +document.querySelector('.world').style.transform.match(/translate\((.+?)px/)[1]);
+  const near = (got, want, what) => assert.ok(Math.abs(got - want) < 0.5, `${what}: ${got} instead of ${want}`);
+  const width = (await timeline.boundingBox()).width;
+
+  // sideways steps count one by one, also right after a step that zooms
+  const x = await viewX();
+  await wheel(Array(5).fill({ deltaY: 40, shiftKey: true }));
+  near(await viewX(), x - 200, 'five quick sideways steps');
+  await wheel(Array(5).fill({ deltaX: -40 }));
+  near(await viewX(), x, 'five quick steps back with a trackpad');
+  await wheel([{ deltaY: -120 }]);
+  const zoomed = await viewX();
+  await wheel([{ deltaY: 120 }]);
+  near(await viewX(), x, 'a zoom step and back');
+  await wheel([{ deltaY: -120 }, { deltaY: 40, shiftKey: true }]);
+  near(await viewX(), zoomed - 40, 'a sideways step right after a zoom step');
+  await wheel([{ deltaY: 40, shiftKey: true }, { deltaY: 120 }]);
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+  step('quick sideways steps all count, also beside zooming');
+
+  // where a card stands on the screen, from the left edge of the timeline
+  const at = async (title) => (await card(win, title).boundingBox()).x - (await timeline.boundingBox()).x;
+  const toMiddle = async (from, to, part) => {
+    const point = (await at(from)) + part * ((await at(to)) - (await at(from)));
+    await wheel([{ deltaY: point - width / 2, shiftKey: true }]);
+  };
+  const under = async (from, to) => (width / 2 - (await at(from))) / ((await at(to)) - (await at(from)));
+
+  // Two undated cards make the last stretch wider. In the true scale its two dates are close together; the date in the middle comes back with the compact one.
+  const part = async () => (await under('Mira finds the letter', 'The gates close')) * 100;
+  await toMiddle('Mira finds the letter', 'The gates close', 0.6);
+  near(await part(), 60, 'the middle of the view, in per cent of the stretch');
+  await win.getByTestId('scale-true').click();
+  await win.waitForTimeout(200);
+  assert.ok(Math.abs((await at('Mira finds the letter')) - width / 2) < 20, 'in the true scale, the middle is still just after the first date');
+  await win.getByTestId('scale-compact').click();
+  await win.waitForTimeout(200);
+  near(await part(), 60, 'back in the compact scale, the same date');
+  step('switching between compact and true scale keeps the date in the middle, also beside undated cards');
+
+  // the drawing starts at the earliest date: when that card goes or comes back, the cards in view stay where they are
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+  await reveal('The Creation of the World');
+  await card(win, 'The Creation of the World').click();
+  await toMiddle('The First Crown', 'Mira finds the letter', 0.5);
+  const where = await at('The First Crown');
+  const left = () => card(win, 'The First Crown').evaluate((c) => parseFloat(c.style.left));
+  const drawn = await left();
+  await win.keyboard.press('Delete');
+  await win.waitForTimeout(300);
+  assert.ok(Math.abs((await left()) - drawn) > 200, 'in the drawing the card moved');
+  near(await at('The First Crown'), where, 'the earliest card deleted: the card in the middle');
+  await win.keyboard.press('Control+z');
+  await win.waitForTimeout(300);
+  near(await at('The First Crown'), where, 'and brought back');
+  step('a date that goes or comes does not move the card in the middle of the view');
+
+  // the words on the axis, from far out to far in
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+  await wheel(Array(12).fill({ deltaY: 300 }));
+  const wrong = [];
+  let stretches = 0;
+  for (let i = 0; i <= 40; i++) {
+    for (const [sideways, back] of [[0, 0], [width, -width]]) {
+      if (sideways) await wheel([{ deltaY: sideways, shiftKey: true }]);
+      const found = await axisWords();
+      stretches += found.stretches;
+      if (found.over.length || found.bare) wrong.push(`step ${i}, ${sideways}: ${found.over.join(', ')}${found.bare ? ` ${found.bare} shortened stretches without their words` : ''}`);
+      if (back) await wheel([{ deltaY: back, shiftKey: true }]);
+    }
+    await wheel([{ deltaY: -200 }]);
+  }
+  assert.ok(stretches > 20, `shortened stretches were looked at: ${stretches}`);
+  assert.deepEqual(wrong, [], 'what stands on the axis');
+  step('no word on the axis stands over another, and a shortened stretch in view says how long it is');
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+}
 // The middle button moves the timeline sideways only while all cards fit in its height. When they do not, it also moves
 // up and down, no further than the highest and the lowest card. Cards that are out of sight can be brought back.
 {
@@ -591,6 +696,50 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
   await win.waitForTimeout(300);
 }
 step('the middle button moves the timeline up and down only when the cards do not fit, and never past them');
+assert.deepEqual(errors, [], 'no renderer errors');
+await app.close();
+
+// ---------------------------------------------------------------- the months of a shortened stretch
+env.POLYCHRONICON_TEST_DIR = path.join(base, 'Month World');
+env.POLYCHRONICON_USER_DATA = path.join(base, 'month userdata');
+({ app, win, errors } = await launch());
+await win.getByTestId('new-project').click();
+for (const [month, day] of [['September', '28'], ['November', '2']]) {
+  await win.getByTestId('add-entry').click();
+  await win.getByTestId('date-year').fill('1200');
+  await win.getByTestId('date-year').press('Enter');
+  await win.getByTestId('date-month').selectOption(month);
+  await win.getByTestId('date-day').fill(day);
+  await win.getByTestId('date-day').press('Enter');
+  await win.waitForTimeout(200);
+}
+await win.getByTestId('timeline').click({ position: { x: 20, y: 60 } });
+await win.keyboard.press('f');
+await win.waitForTimeout(300);
+// the months that are written from the first card on: the first of them says which year it is
+const months = await win.evaluate(() => {
+  const from = document.querySelector('.card').getBoundingClientRect().left;
+  return [...document.querySelectorAll('.axis .tick-label')].filter((e) => e.getBoundingClientRect().right > from).map((e) => e.textContent).filter((t) => /^[A-Z][a-z]+/.test(t));
+});
+assert.equal(months[0], 'October 1200', `the first month in the stretch says the year: ${months.join(', ')}`);
+step('the first month of a shortened stretch says its year');
+
+// zoom in on the first card until the days of the stretch are written, each beside its neighbours
+const over = [];
+let days = 0;
+for (let i = 0; i < 40; i++) {
+  await win.evaluate(() => {
+    const el = document.querySelector('[data-testid=timeline]');
+    const { left } = document.querySelector('.card').getBoundingClientRect();
+    el.dispatchEvent(new WheelEvent('wheel', { deltaY: -150, clientX: left, clientY: el.getBoundingClientRect().top + 40, bubbles: true, cancelable: true }));
+  });
+  await win.waitForTimeout(80);
+  over.push(...(await axisWords()).over.map((o) => `step ${i}: ${o}`));
+  days = Math.max(days, await win.locator('.axis .tick-label', { hasText: /^\d{1,2}$/ }).count());
+}
+assert.ok(days > 5, `days were written: ${days}`);
+assert.deepEqual(over, [], 'words on the axis over each other');
+step('days and the date before them are written beside each other, not over each other');
 assert.deepEqual(errors, []);
 await app.close();
 console.log('E2E PASSED');
