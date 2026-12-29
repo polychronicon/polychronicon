@@ -6,8 +6,8 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | | Change | Kind | Status |
 |---|---|---|---|
 | 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Design approved |
-| 2 | Years are counted continuously; eras are no longer the main way of counting | Change | In design |
-| 3 | An era can have an end | New | In design |
+| 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Design approved |
+| 3 | An era can have an end | New | Design approved |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | To do |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | To do |
 | 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Quick zooming done, the rest to find out |
@@ -16,7 +16,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 9 | A view that zooms in until no line has to bend more than normal | New | To do |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | To do |
-| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | In design |
+| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Design approved |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Design approved |
 
 ## For all points
@@ -62,7 +62,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
     *   Decided on 29 December 2026:
         *   A date that is half readable, like 31 February 1204, stays as typed, with a mark, and its card stands at the part that can be read: February 1204.
         *   A small sign on the card or the line shows a mistake, with the reason in the details panel. A count in the toolbar opens a list of all mistakes.
-        *   The writer can say of a mistake that it is meant. Its sign then goes quiet, and the mistake stays in the full list for good, where it can be brought back.
+        *   The writer can say of a mistake that it is meant. Its sign then goes quiet, and the mistake stays in the full list for good, where it can be brought back. A mistake that is repaired leaves the list.
         *   A calendar with a fault can be saved, with its faults marked. When it can't count at all, its dates have no place until it is repaired, and the editor says beforehand
             for how many entries.
         *   A project opens without an entry or a novel whose file is damaged. The file stays untouched, and a message names it.
