@@ -60,15 +60,25 @@ export function makeTimeScale(days: number[], pxPerDay: number, mode: ScaleMode,
   const originDay = uniq[0] ?? 0;
   const segments: Segment[] = [];
   if (mode === 'compact') {
+    const widths = uniq.slice(1).map((d1, i) => compressGap((d1 - uniq[i]) * pxPerDay));
+    // Room for undated cards between two dates, also when other dates lie between those. Short stretches first.
+    const at = new Map(uniq.map((d, i) => [d, i]));
+    const rooms = [...(minGaps ?? [])].flatMap(([key, width]) => {
+      const [from, to] = key.split('|').map((d) => at.get(Number(d))!);
+      return from < to ? [{ from, to, width }] : [];
+    });
+    for (const { from, to, width } of rooms.sort((a, b) => a.to - a.from - (b.to - b.from) || a.from - b.from)) {
+      const short = width - widths.slice(from, to).reduce((sum, w) => sum + w, 0);
+      for (let i = from; short > 0 && i < to; i++) widths[i] += short / (to - from);
+    }
     let x = 0;
-    for (let i = 0; i + 1 < uniq.length; i++) {
+    widths.forEach((w, i) => {
       const d0 = uniq[i];
       const d1 = uniq[i + 1];
-      const lin = (d1 - d0) * pxPerDay;
-      const w = compressGap(lin, Math.max(MIN_DATED_GAP_PX, minGaps?.get(`${d0}|${d1}`) ?? 0));
-      segments.push({ d0, d1, x0: x, x1: x + w, compressed: lin > MAX_GAP_PX });
+      // marked as shortened only when it is narrower than in the true scale: room for cards can make it wider
+      segments.push({ d0, d1, x0: x, x1: x + w, compressed: w < (d1 - d0) * pxPerDay });
       x += w;
-    }
+    });
   }
   const lastDay = uniq[uniq.length - 1] ?? originDay;
   const lastX = segments.length ? segments[segments.length - 1].x1 : 0;
@@ -148,6 +158,24 @@ export function originOf(ids: string[], dayOf: (id: string) => number | null): n
     if (d !== null && (min === null || d < min)) min = d;
   }
   return min ?? 0;
+}
+
+/**
+ * The scale starts at the earliest date, so a date that comes, goes or changes can move every card in the drawing. This is how far
+ * the view has to move along (in canvas units), so that a dated card near `middle` stays where it is on the screen.
+ */
+export function keepInPlace(was: LayoutResult, now: LayoutResult, middle: number): number {
+  const a = was.scale;
+  const b = now.scale;
+  if (a.mode !== b.mode || a.pxPerDay !== b.pxPerDay) return 0; // zooming and switching the scale move the view themselves
+  if (a.originDay === b.originDay && a.segments.length === b.segments.length && a.segments.every((s, i) => s.d1 === b.segments[i].d1 && s.x1 === b.segments[i].x1)) return 0;
+  const both = [...now.pos].flatMap(([id, q]) => (was.pos.has(id) ? [{ p: was.pos.get(id)!, q }] : []));
+  // best a card whose date stayed; when the only date is new or changed, that card itself; without any date, any card
+  const stayed = both.filter(({ p, q }) => p.dated && q.dated && Math.abs(a.xToDay(p.x) - b.xToDay(q.x)) < 1e-3);
+  const dated = both.filter(({ q }) => q.dated);
+  const off = (x: number) => Math.abs(x + CARD_W / 2 - middle);
+  const [best] = (stayed.length ? stayed : dated.length ? dated : both).sort((m, n) => off(m.p.x) - off(n.p.x));
+  return best ? best.p.x - best.q.x : 0;
 }
 
 /** Horizontal positions only (auto mode). */

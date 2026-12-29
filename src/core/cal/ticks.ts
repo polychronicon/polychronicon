@@ -108,6 +108,34 @@ export function generateTicks(sys: CalSystem, id: string, fromDay: number, toDay
   return ticks;
 }
 
+export interface AxisLabel {
+  /** the middle, in screen px */
+  x: number;
+  text: string;
+  major: boolean;
+  /** the first of a stretch of months or days, which says the month and the year */
+  lead?: boolean;
+}
+
+/**
+ * Which labels along the axis are written, so that none stands over another. Those that say which month and year it is come first:
+ * the first of each stretch, then the major ones, then the rest.
+ */
+export function labelsShown(labels: AxisLabel[]): boolean[] {
+  const width = (l: AxisLabel) => l.text.length * 6.5;
+  const rank = (l: AxisLabel) => (l.lead ? 0 : l.major ? 1 : 2);
+  const shown = labels.map(() => false);
+  const placed: AxisLabel[] = [];
+  for (const i of labels.map((_, i) => i).sort((a, b) => rank(labels[a]) - rank(labels[b]) || labels[a].x - labels[b].x)) {
+    const l = labels[i];
+    const apart = (o: AxisLabel) => Math.abs(l.x - o.x) > Math.max(l.major ? 60 : 38, (width(l) + width(o)) / 2 + 12);
+    if (!placed.every(apart)) continue;
+    placed.push(l);
+    shown[i] = true;
+  }
+  return shown;
+}
+
 /** A long stretch of time in words ("≈ 1,200 years"), in the given calendar. */
 export function describeSpan(eng: CalendarEngine | undefined, days: number): string {
   if (!eng || !eng.ok) return `≈ ${Math.round(days).toLocaleString('en')} days`;
