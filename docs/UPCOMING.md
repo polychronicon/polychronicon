@@ -10,7 +10,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 3 | An era can have an end | New | Design approved |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | To do |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | To do |
-| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Quick zooming done, the rest to find out |
+| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, four questions open |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | Done |
 | 9 | A view that zooms in until no line has to bend more than normal | New | To do |
