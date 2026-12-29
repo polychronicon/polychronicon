@@ -1326,6 +1326,7 @@ function Workspace({
             project={project}
             selection={selection}
             focusTitleToken={focusTitle}
+            onTitleFocused={() => setFocusTitle(0)}
             writing={writing}
             inNovel={inNovel}
             wordsOf={wordsOf}

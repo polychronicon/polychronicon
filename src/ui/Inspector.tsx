@@ -16,6 +16,8 @@ interface Props {
   project: Project;
   selection: Selection;
   focusTitleToken: number;
+  /** the cursor is in the title now: the request is used up */
+  onTitleFocused: () => void;
   writing: boolean;
   /** beside a novel, nothing here can create or delete entries or connections */
   inNovel: boolean;
@@ -172,6 +174,7 @@ function EntryPanel(props: Props & { entry: Entry }) {
     if (props.focusTitleToken) {
       titleRef.current?.focus();
       titleRef.current?.select();
+      props.onTitleFocused(); // or a panel that is drawn anew takes the cursor again, and keys overwrite the title
     }
   }, [props.focusTitleToken]);
 

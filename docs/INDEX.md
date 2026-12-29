@@ -260,6 +260,10 @@ counts.
     (`byKeys` in both). Enter does nothing on a greyed-out row. `docs/handover/2026-12-26-menu-highlight.md`
 *   When text from elsewhere replaces the text of an editor, set the text and the cursor in one `chain()`. Otherwise a redo
     loses the cursor. `docs/handover/2026-12-26-cursor-after-undo.md`
+*   **A request for the cursor in the title is used once** (`focusTitle` in `App.tsx`, cleared by `onTitleFocused`). Left standing, a
+    panel that is drawn anew takes the cursor: an entry chosen in the list got its title selected, so a shortcut key overwrote it, and Enter in the box of a dropped line
+    went on into it and wiped the name. In that box, a click on a type leaves the cursor in the title. Type for real in a test:
+    `fill` also writes into a field without the cursor. `e2e-interactions`, the last two parts
 *   The panel shows the entry being written in, also after "Edit details". H "The details panel goes back to the entry
     being written in"
 *   What is half typed in the panel belongs to the entry it was typed for. A new field there needs the same: cleared, or

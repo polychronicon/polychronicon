@@ -756,14 +756,18 @@ function DropPrompt(props: {
         onChange={(e) => setTitle(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === 'Enter') props.onCreate(title.trim() || 'New entry', type);
+          if (e.key === 'Enter') {
+            e.preventDefault(); // the key must not reach what has the cursor once the box is gone
+            props.onCreate(title.trim() || 'New entry', type);
+          }
           if (e.key === 'Escape') props.onCancel();
         }}
         data-testid="drop-prompt-title"
       />
+      {/* a click on a type leaves the cursor in the title, so that typing goes on there and Enter creates */}
       <div className="segmented">
         {ENTRY_TYPES.map((t) => (
-          <button key={t.id} className={type === t.id ? 'on' : ''} onClick={() => setType(t.id)}>
+          <button key={t.id} className={type === t.id ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => setType(t.id)}>
             {t.label}
           </button>
         ))}

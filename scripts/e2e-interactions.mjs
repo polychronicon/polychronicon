@@ -289,6 +289,22 @@ step('what is typed in the box of a dropped line is the title, and Enter confirm
 await dropAndType('Typed after the type', true);
 step('also after choosing the type first');
 
+// 12. The panel takes the cursor once, when asked. Later, an entry chosen in the list leaves the keys to the timeline.
+await win.keyboard.press('Escape');
+await win.getByTestId('timeline').click({ position: { x: 5, y: 5 } });
+spot = await emptySpot(30);
+await win.mouse.dblclick(spot.x, spot.y);
+await win.keyboard.type('Made the ordinary way');
+assert.equal(await win.getByTestId('entry-title').inputValue(), 'Made the ordinary way', 'a new entry still takes the cursor');
+await win.getByTestId('timeline').click({ position: { x: 5, y: 5 } });
+await win.getByTestId('toggle-entry-list').click();
+await win.getByTestId('tl-row').filter({ hasText: 'The Ember Pact' }).first().click();
+await settle(300);
+await win.keyboard.press('f');
+await settle();
+assert.equal(await win.getByTestId('entry-title').inputValue(), 'The Ember Pact', 'the key did not go into the title');
+step('an entry chosen later in the list keeps its title when a shortcut key is pressed');
+
 assert.deepEqual(errors, [], 'no renderer errors');
 await app.close();
 console.log('E2E INTERACTIONS PASSED');
