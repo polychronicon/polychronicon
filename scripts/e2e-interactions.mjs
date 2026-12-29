@@ -264,6 +264,31 @@ assert.equal(projJson.view.axisAlign, 'middle');
 step('axis can sit at the top (cards below) or bottom (cards above)');
 await win.screenshot({ path: `${shots}/08-final.png` });
 
+// 11. The box of a dropped line, typed into for real: `fill` also writes into a field that does not have the cursor.
+// An entry was made earlier and nothing is selected now, so the details panel is drawn anew when the box makes its card.
+async function dropAndType(title, typeFirst) {
+  await win.keyboard.press('Escape');
+  await win.getByTestId('timeline').click({ position: { x: 5, y: 5 } });
+  await reveal('The Ember Pact');
+  await startLineFrom('The Ember Pact');
+  const b = await card('The Ember Pact').boundingBox();
+  const tb = await tlBox();
+  await win.mouse.move(Math.min(b.x + b.width + 120, tb.x + tb.width - 40), tb.y + 40, { steps: 10 });
+  await win.mouse.up();
+  await win.getByTestId('drop-prompt').waitFor();
+  if (typeFirst) await win.getByTestId('drop-prompt').getByRole('button', { name: 'Scene' }).click();
+  await win.keyboard.type(title);
+  await win.keyboard.press('Enter');
+  await settle();
+  assert.equal(await win.getByTestId('drop-prompt').count(), 0, `${title}: Enter closes the box`);
+  assert.equal(await win.getByTestId('entry-title').inputValue(), title, `${title}: what was typed is the title`);
+  assert.equal(await cards(title).count(), 1, `${title}: and it stands on the card`);
+}
+await dropAndType('Typed into the box', false);
+step('what is typed in the box of a dropped line is the title, and Enter confirms it');
+await dropAndType('Typed after the type', true);
+step('also after choosing the type first');
+
 assert.deepEqual(errors, [], 'no renderer errors');
 await app.close();
 console.log('E2E INTERACTIONS PASSED');
