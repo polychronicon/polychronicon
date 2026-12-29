@@ -263,6 +263,8 @@ const parts = {
       await key('f'); await settle(300); const first = await box('The Creation of the World'); is('F goes back to the start of the story', first.x > tl.x && first.x < tl.x + 200);
       for (const x of ['top', 'bottom', 'middle']) { await id(`align-${x}`).click(); await settle(100); }
       await id('scale-true').click(); await settle(200); is('True scale', (await badge()).includes('compact'), false); await id('scale-compact').click(); await settle(200);
+      is('Compact says how much time a shortened stretch covers', await win.locator('.break-label').allTextContents().then((x) => x.join(' ')), '≈');
+      await card('The First Crown').click(); await key('f'); await settle(300); await card('The Creation of the World').click(); const stays = (await box('The First Crown')).x; await key('Delete'); await settle(300); is('a date that goes does not move the cards in view', Math.abs((await box('The First Crown')).x - stays) < 1); await key('Control+z'); await settle(300);
       // connections
       await key('f'); await settle(300); await win.locator('.link-dot.filled').first().hover(); await settle(400);
       is('hovering a filled dot shows the note', await win.locator('.link-card').innerText(), 'Men only arrive once');

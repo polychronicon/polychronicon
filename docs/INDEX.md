@@ -97,6 +97,9 @@ Do not ask these again, and do not undo them.
     tick for the license, our logo on the pages, and the question in English. Public since 1.0.1; the installer of 1.0.0 has none of this. Five small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
 *   **28 December 2026, what changes after 1.0.1:** thirteen points, among them mistakes that are shown and not refused, auto-arrange off by default, a continuous count of years instead of one by era, and eras with an
     end. They change some of the decisions above. Not built yet. `docs/UPCOMING.md`
+*   **29 December 2026, mistakes are shown and not refused** (point 12, designed, not built yet; until then the refusals above are in the code): what was typed or placed stays, with a sign, a reason and
+    a list; a mistake can be "meant"; only what can't be drawn or saved is refused. `docs/designs/show-mistakes.md` has every refusal and silent correction of the app in tables ("Everything that is refused or changed
+    back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). It is built after "Years and eras" and "Free placement".
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.
@@ -260,6 +263,10 @@ counts.
     (`byKeys` in both). Enter does nothing on a greyed-out row. `docs/handover/2026-12-26-menu-highlight.md`
 *   When text from elsewhere replaces the text of an editor, set the text and the cursor in one `chain()`. Otherwise a redo
     loses the cursor. `docs/handover/2026-12-26-cursor-after-undo.md`
+*   **A request for the cursor in the title is used once** (`focusTitle` in `App.tsx`, cleared by `onTitleFocused`). Left standing, a
+    panel that is drawn anew takes the cursor: an entry chosen in the list got its title selected, so a shortcut key overwrote it, and Enter in the box of a dropped line
+    went on into it and wiped the name. In that box, a click on a type leaves the cursor in the title. Type for real in a test:
+    `fill` also writes into a field without the cursor. `e2e-interactions`, the last two parts
 *   The panel shows the entry being written in, also after "Edit details". H "The details panel goes back to the entry
     being written in"
 *   What is half typed in the panel belongs to the entry it was typed for. A new field there needs the same: cleared, or
@@ -306,7 +313,9 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
 *   Several wheel steps can arrive before the next drawing: work from the newest view and project, never from what was drawn. A date on
     screen is worked out with the scale of `layoutFor`: one made with `makeTimeScale` alone lacks the room for undated cards and counts hidden entries.
-    `setScaleMode` still does that, and Shift+wheel still starts from the drawn view. `docs/handover/2026-12-29-quick-zoom.md`
+    `docs/handover/2026-12-29-quick-zoom.md`
+*   **The drawing starts at the earliest date.** A layout effect in `App.tsx` moves the view along when dates change (`keepInPlace`), not on zoom or on switching the scale: those move it themselves.
+    Which labels the axis writes is `labelsShown` (`cal/ticks.ts`). Open points for the author and faults left: `docs/handover/2026-12-29-compact-view.md`
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
@@ -415,7 +424,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (607 since the years that count on) | `--dir src` is missing |
+| Far more unit tests than expected (619 since the years that count on) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |

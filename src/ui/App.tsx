@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import logo from '../../build/logo-with-name.svg';
 import { buildGraph } from '../core/graph';
 import { type Clip, copyEntries, insertOnLink, parseClip, pasteClip, serializeClip, setTypes } from '../core/clipboard';
 import { addCategory, deleteCategory, type Group, moveCategory, renameCategory, setCategory } from '../core/categories';
-import { AXIS_HALF, CARD_H, CARD_W, clampLane, layoutTimeline, makeTimeScale, STEP_PX, yToLane } from '../core/layout';
+import { AXIS_HALF, CARD_H, CARD_W, clampLane, keepInPlace, layoutTimeline, STEP_PX, yToLane } from '../core/layout';
 import { type Entry, ENTRY_TYPES, type EntryType, makeId, type ManualPos, type PaneLayout, type Place, type Project, newProject, VISIBLE_PANES, type WorkspaceState } from '../core/model';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Editor } from '@tiptap/react';
@@ -234,6 +234,17 @@ function Workspace({
   // Keep the band around the time axis readable at any view zoom.
   const axisHalf = Math.max(AXIS_HALF, 40 / viewport.scale);
   const layout = useMemo(() => layoutFor(project, project.view.pxPerDay, project.view.autoLayout, axisHalf), [project, layoutFor, axisHalf]);
+  // a date that comes, goes or changes must not take the view away from where the writer is looking
+  const drawn = useRef(layout);
+  useLayoutEffect(() => {
+    const was = drawn.current;
+    drawn.current = layout;
+    if (was === layout) return;
+    setViewport((v) => {
+      const by = keepInPlace(was, layout, (canvas.current.w / 2 - v.x) / v.scale);
+      return by ? { ...v, x: v.x + by * v.scale } : v;
+    });
+  }, [layout, setViewport]);
   const ids = selectedIds(selection);
   /**
    * Ctrl or Shift+click on row `i` of an entry list. Ctrl adds an entry or takes it out. Shift takes everything from the
@@ -672,12 +683,14 @@ function Workspace({
       return { ...p, manual };
     });
   const setScaleMode = (mode: Project['view']['scaleMode']) => {
+    const p = store.latest();
+    if (!p) return;
+    // the scales the cards are placed with, before and after: hidden entries and the room for undated ones count
+    const from = layoutFor(p).scale;
+    const to = layoutFor({ ...p, view: { ...p.view, scaleMode: mode } }).scale;
     const cx = canvas.current.w / 2;
-    const anchor = layout.scale.xToDay((cx - viewport.x) / viewport.scale);
-    const days = Object.keys(project.entries).map(ops.dayOfFn(project)).filter((d): d is number => d !== null);
-    const nextScale = makeTimeScale(days, project.view.pxPerDay, mode);
-    setViewport((v) => ({ ...v, x: cx - nextScale.dayToX(anchor) * v.scale }));
-    store.update((p) => ({ ...p, view: { ...p.view, scaleMode: mode } }), { noUndo: true });
+    setViewport((v) => ({ ...v, x: cx - to.dayToX(from.xToDay((cx - v.x) / v.scale)) * v.scale }));
+    store.update((q) => ({ ...q, view: { ...q.view, scaleMode: mode } }), { noUndo: true });
   };
   /** show every date in another calendar; the previous one is remembered for swapping back */
   const setViewCalendar = (id: string) =>
@@ -1313,6 +1326,7 @@ function Workspace({
             project={project}
             selection={selection}
             focusTitleToken={focusTitle}
+            onTitleFocused={() => setFocusTitle(0)}
             writing={writing}
             inNovel={inNovel}
             wordsOf={wordsOf}

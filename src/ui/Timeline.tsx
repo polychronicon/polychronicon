@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { systemOf } from '../core/cal/system';
 import { timelineView } from '../core/visibility';
 import { isAdditive, kbd } from './platform';
-import { chooseTickScale, describeSpan, generateTicks, type Tick } from '../core/cal/ticks';
+import { chooseTickScale, describeSpan, generateTicks, labelsShown, type Tick } from '../core/cal/ticks';
 import { dateLabel } from './dateLabel';
 import { CARD_H, CARD_W, type LayoutResult } from '../core/layout';
 import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
@@ -133,19 +133,19 @@ export function Timeline(props: Props) {
 
   // Wheel: time zoom (or visual zoom when nothing is dated / with Ctrl), Shift = pan sideways.
   // Several wheel steps can arrive before the next drawing: each one starts from the newest view and zoom, never from the drawn ones.
-  const wheelState = useRef({ viewport, hasDates: layout.hasDates });
-  wheelState.current = { viewport, hasDates: layout.hasDates };
+  const wheelState = useRef({ hasDates: layout.hasDates });
+  wheelState.current = { hasDates: layout.hasDates };
   useEffect(() => {
     const el = host.current!;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const { viewport: v, hasDates } = wheelState.current;
+      const { hasDates } = wheelState.current;
       const r = el.getBoundingClientRect();
       const cx = e.clientX - r.left;
       const cy = e.clientY - r.top;
       if (e.shiftKey || (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey && !e.metaKey)) {
         const d = e.shiftKey ? e.deltaY || e.deltaX : e.deltaX;
-        setViewport({ ...v, x: v.x - d });
+        setViewport((now) => ({ ...now, x: now.x - d }));
         return;
       }
       const factor = Math.exp(-e.deltaY * (e.ctrlKey || e.metaKey ? 0.01 : 0.0015));
@@ -438,8 +438,8 @@ export function Timeline(props: Props) {
       rightLabel: rightUndated,
     };
   }, [layout]);
-  const { ticks, breaks } = useMemo(() => {
-    const out: Tick[] = [];
+  const { ticks, breaks } = useMemo((): { ticks: (Tick & { lead?: boolean })[]; breaks: { x0: number; x1: number; label: string }[] } => {
+    const out: (Tick & { lead?: boolean })[] = [];
     const brk: { x0: number; x1: number; label: string }[] = [];
     if (!layout.hasDates) return { ticks: out, breaks: brk };
     const regions: { d0: number; d1: number; px: number }[] = [];
@@ -465,11 +465,12 @@ export function Timeline(props: Props) {
       const sc = chooseTickScale(cal, r.px * vs);
       let first = true;
       for (const t of generateTicks(sys, calId, r.d0, r.d1, sc, 300)) {
-        if (seen.has(t.day) || t.day < dFrom || t.day > dTo) continue;
+        // a tick from beside the stretch belongs to the neighbour, with its own steps
+        if (seen.has(t.day) || t.day < Math.max(dFrom, r.d0) || t.day > Math.min(dTo, r.d1)) continue;
         seen.add(t.day);
         // The first month/day tick of each stretch carries its year, so labels are never ambiguous.
         if (first && (sc.unit === 'day' || sc.unit === 'month') && !t.major)
-          out.push({ ...t, label: sys.format(calId, t.day, sc.unit === 'day' ? 'day' : 'month') });
+          out.push({ ...t, label: sys.format(calId, t.day, sc.unit === 'day' ? 'day' : 'month'), lead: true });
         else out.push(t);
         first = false;
       }
@@ -487,19 +488,21 @@ export function Timeline(props: Props) {
   const scaleInfo = chooseTickScale(cal, ts.localPx(centerDay) * vs);
 
   // Thin out labels that would overlap (each other, or the "undated" markers).
-  let lastLabelX = -Infinity;
   const countedFrom = viewport.x + datedRange.from * vs;
   const countedTo = viewport.x + datedRange.to * vs;
-  const tickEls = ticks.map((t, i) => {
+  const clear = ticks.filter((t) => {
     const sx = dayToScreen(t.day);
     const half = (t.label.length * 6.5) / 2;
-    const clear = (countedTo === Infinity || sx + half < countedTo - 4) && (countedFrom === -Infinity || sx - half > countedFrom + 4);
-    const showLabel = clear && sx - lastLabelX > Math.max(t.major ? 60 : 38, t.label.length * 6.5 + 12);
-    if (showLabel) lastLabelX = sx;
+    return (countedTo === Infinity || sx + half < countedTo - 4) && (countedFrom === -Infinity || sx - half > countedFrom + 4);
+  });
+  const shown = labelsShown(clear.map((t) => ({ x: dayToScreen(t.day), text: t.label, major: t.major, lead: t.lead })));
+  const written = new Set(clear.filter((_, i) => shown[i]));
+  const tickEls = ticks.map((t, i) => {
+    const sx = dayToScreen(t.day);
     return (
       <g key={i} transform={`translate(${sx},0)`}>
         <line y1={axisY - (t.major ? 9 : 5)} y2={axisY + (t.major ? 9 : 5)} className={t.major ? 'tick major' : 'tick'} />
-        {showLabel && (
+        {written.has(t) && (
           <text y={labelBelow ? axisY + 22 : axisY - 13} className={t.major ? 'tick-label major' : 'tick-label'}>
             {t.label}
           </text>
@@ -510,7 +513,9 @@ export function Timeline(props: Props) {
   const breakEls = breaks.map((b, i) => {
     const x0 = viewport.x + b.x0 * vs;
     const x1 = viewport.x + b.x1 * vs;
-    const mid = (x0 + x1) / 2;
+    // The words stand in the middle of what is in view: the stretch can be far wider than the window.
+    const [from, to] = [Math.max(x0, 0), Math.min(x1, size.w)];
+    const mid = to - from >= b.label.length * 6 ? (from + to) / 2 : (x0 + x1) / 2;
     const ly = labelBelow ? axisY - 12 : axisY + 24;
     return (
       <g key={`b${i}`} className="axis-break">
@@ -751,14 +756,18 @@ function DropPrompt(props: {
         onChange={(e) => setTitle(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === 'Enter') props.onCreate(title.trim() || 'New entry', type);
+          if (e.key === 'Enter') {
+            e.preventDefault(); // the key must not reach what has the cursor once the box is gone
+            props.onCreate(title.trim() || 'New entry', type);
+          }
           if (e.key === 'Escape') props.onCancel();
         }}
         data-testid="drop-prompt-title"
       />
+      {/* a click on a type leaves the cursor in the title, so that typing goes on there and Enter creates */}
       <div className="segmented">
         {ENTRY_TYPES.map((t) => (
-          <button key={t.id} className={type === t.id ? 'on' : ''} onClick={() => setType(t.id)}>
+          <button key={t.id} className={type === t.id ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => setType(t.id)}>
             {t.label}
           </button>
         ))}
