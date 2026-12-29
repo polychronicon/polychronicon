@@ -401,4 +401,99 @@ assert.equal(await entryCount(), opened + 1, 'the entry added before the first f
 step('a change made before the first frame after opening stays');
 assert.deepEqual(errors, [], 'no renderer errors');
 await app.close();
+
+// ---------------------------------------------------------------- quick zooming, in a sample world as it is made
+env.POLYCHRONICON_TEST_DIR = path.join(base, 'Zoom World');
+env.POLYCHRONICON_USER_DATA = path.join(base, 'zoom userdata');
+({ app, win, errors } = await launch());
+await win.getByTestId('new-sample').click();
+await win.waitForSelector('.card');
+await win.waitForTimeout(400);
+
+// Quick zooming: the date under the cursor stays there, also when several wheel steps arrive before the next drawing.
+{
+  // where the cards stand (in the timeline's own units) and how the view shows them
+  const view = () => win.evaluate(() => {
+    const [, x, scale] = document.querySelector('.world').style.transform.match(/translate\((.+?)px, .+?\) scale\((.+?)\)/);
+    const left = (title) => parseFloat([...document.querySelectorAll('.card')].find((c) => c.textContent.includes(title)).style.left);
+    return { x: +x, scale: +scale, left: Object.fromEntries(['The Creation of the World', 'The Coming of Man', 'The First Crown', 'Mira finds the letter', 'The gates close'].map((t) => [t, left(t)])) };
+  });
+  // wheel steps one after another without a pause, or each one after the drawing of the one before
+  const wheel = async (cx, deltas, { waited = false, ctrl = false } = {}) => {
+    await win.evaluate(async ([cx, deltas, waited, ctrl]) => {
+      const el = document.querySelector('[data-testid=timeline]');
+      const r = el.getBoundingClientRect();
+      for (const deltaY of deltas) {
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY, ctrlKey: ctrl, clientX: r.left + cx, clientY: r.top + 40, bubbles: true, cancelable: true }));
+        if (waited) await new Promise((done) => setTimeout(done, 60));
+      }
+    }, [cx, deltas, waited, ctrl]);
+    await win.waitForTimeout(150);
+  };
+  const near = (got, want, what) => assert.ok(Math.abs(got - want) < 0.01, `${what}: ${got} instead of ${want}`);
+  const six = (d) => Array(6).fill(d);
+
+  // True scale: any two dates give the measure. Compact: each stretch between two dates has its own. The last one here
+  // has two undated cards in it, which makes it wider.
+  const stretches = {
+    true: [['The Creation of the World', 'The Coming of Man', 0.4]],
+    compact: [['The First Crown', 'Mira finds the letter', 0.4], ['Mira finds the letter', 'The gates close', 0.7]],
+  };
+  for (const selected of [false, true]) {
+    for (const mode of ['compact', 'true']) {
+      await win.getByTestId(`scale-${mode}`).click();
+      await win.keyboard.press('f');
+      await win.waitForTimeout(300);
+      if (selected) {
+        await reveal('Mira finds the letter');
+        await card(win, 'Mira finds the letter').click();
+      } else {
+        const t = await win.getByTestId('timeline').boundingBox();
+        await win.mouse.click(t.x + 20, t.y + t.height - 60);
+      }
+      await win.waitForTimeout(200);
+      assert.equal(await win.locator('.card.selected').count(), selected ? 1 : 0);
+      if (mode === 'compact') {
+        const { left } = await view();
+        assert.ok(left['The gates close'] - left['Mira finds the letter'] > 500, 'the two undated cards still widen this stretch');
+      }
+      for (const [a, b, part] of stretches[mode]) {
+        const start = await view();
+        const cx = start.x + (start.left[a] + part * (start.left[b] - start.left[a])) * start.scale;
+        const under = (v) => ((cx - v.x) / v.scale - v.left[a]) / (v.left[b] - v.left[a]);
+        const where = `${mode} scale, ${selected ? 'a card' : 'nothing'} selected, between “${a}” and “${b}”`;
+        const same = (v, w, what) => {
+          near(under(v), under(w), `${where}, ${what}: the date under the cursor`);
+          near(v.x, w.x, `${where}, ${what}: the view`);
+        };
+
+        for (let i = 0; i < 6; i++) {
+          await wheel(cx, [-120], { waited: true });
+          near(under(await view()), part, `${where}, ${i + 1} slow steps in: the date under the cursor`);
+        }
+        const slowly = await view();
+        await wheel(cx, six(120), { waited: true });
+        same(await view(), start, 'slowly in and out');
+
+        await wheel(cx, six(-120));
+        same(await view(), slowly, 'six quick steps in, like six slow ones');
+        await wheel(cx, six(120));
+        same(await view(), start, 'six quick steps back out');
+        await wheel(cx, [...six(-120), ...six(120)]);
+        same(await view(), start, 'quickly in and out in one go');
+
+        await wheel(cx, [...six(-10), ...six(10)], { ctrl: true });
+        const after = await view();
+        near(after.scale, start.scale, `${where}, Ctrl+wheel quickly in and out: the size of the view`);
+        same(after, start, 'Ctrl+wheel quickly in and out');
+      }
+    }
+  }
+  await win.getByTestId('scale-compact').click();
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+}
+step('quick zooming keeps the date under the cursor, in both scales, with and without a selected card');
+assert.deepEqual(errors, []);
+await app.close();
 console.log('E2E PASSED');
