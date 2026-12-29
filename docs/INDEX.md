@@ -298,6 +298,9 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **The row of a card** follows six rules, in `placeLanes` (`layout.ts`): connected cards that follow each other are a line with one row, and no other card stands on it. A card
     leaves the row only without room, and cards without connections come last. Cards with the same date go in the order in which they were made, which
     `timelineView` takes care of. Rules, reasons, and five choices not seen by the author yet: `docs/handover/2026-12-29-auto-arrange.md`
+*   **How a line between two cards runs** is `lineBetween` (`src/core/lines.ts`): from side to side when the cards stand beside each other, from bottom to top when
+    above each other, round a card that is in the way. `needsMoreBends` says when a line is not the normal S. The arrow head there is 12 long: a change of the marker in `Timeline.tsx`
+    belongs there too. Choices not seen by the author yet: `docs/handover/2026-12-29-lines.md`
 *   The middle button moves sideways only; up and down only to reach cards that do not fit or are out of sight (`middlePanY` in
     `Timeline.tsx`). The left button drags freely. `docs/handover/2026-12-29-level-dragging.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
@@ -401,7 +404,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (545 since the rules of auto-arrange) | `--dir src` is missing |
+| Far more unit tests than expected (580 since the lines between close cards) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |

@@ -5,6 +5,7 @@ import { isAdditive, kbd } from './platform';
 import { chooseTickScale, describeSpan, generateTicks, type Tick } from '../core/cal/ticks';
 import { dateLabel } from './dateLabel';
 import { CARD_H, CARD_W, type LayoutResult } from '../core/layout';
+import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, type Link, type Project } from '../core/model';
 import { checkConnect } from '../core/ops';
 import type { Settings } from './settings';
@@ -63,16 +64,6 @@ interface Props {
 const TYPE_LABEL: Record<Entry['type'], string> = { scene: 'Scene', lore: 'Lore', map: 'Map' };
 const MIN_PX = 1e-7;
 const MAX_PX = 300;
-
-function bezier(sx: number, sy: number, tx: number, ty: number) {
-  const dx = Math.max(50, Math.abs(tx - sx) / 2);
-  const c1x = sx + dx;
-  const c2x = tx - dx;
-  const d = `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}`;
-  const mx = (sx + 3 * c1x + 3 * c2x + tx) / 8;
-  const my = (sy + 3 * sy + 3 * ty + ty) / 8;
-  return { d, mx, my };
-}
 
 type Drag =
   | { kind: 'pan'; startX: number; startY: number; vx: number; vy: number; moved: boolean; clearOnClick: boolean; middle?: boolean }
@@ -384,6 +375,36 @@ export function Timeline(props: Props) {
     return p;
   };
 
+  // ---- lines, worked out once for each line and its point
+  const lines = useMemo(() => {
+    const cards = [...layout.pos.keys()].map((id) => [id, posOf(id)!] as const);
+    const run = (source: string, target: string, slot = 0) => {
+      const s = posOf(source);
+      const t = posOf(target);
+      if (!s || !t) return null;
+      // only a line between close cards looks out for the others
+      const others = needsMoreBends(s, t) ? cards.filter(([id]) => id !== source && id !== target).map(([, p]) => p) : [];
+      return lineBetween(s, t, others, slot);
+    };
+    // two lines between the same two cards run beside each other
+    const pairs = new Map<string, string[]>();
+    for (const l of project.links) {
+      const key = [l.source, l.target].sort().join(' ');
+      pairs.set(key, [...(pairs.get(key) ?? []), l.id]);
+    }
+    const links = project.links.flatMap((l) => {
+      const same = pairs.get([l.source, l.target].sort().join(' '))!;
+      const line = run(l.source, l.target, same.indexOf(l.id) - (same.length - 1) / 2);
+      return line ? [{ l, ...line }] : [];
+    });
+    const bridges = timelineView(project).bridges.flatMap((b) => {
+      const line = run(b.source, b.target);
+      return line ? [{ b, ...line }] : [];
+    });
+    return { links, bridges };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, project, drag]);
+
   // ---- axis ticks (screen space). With the compact scale every stretch between two
   // dates has its own density, so ticks are chosen per stretch.
   const ts = layout.scale;
@@ -571,22 +592,12 @@ export function Timeline(props: Props) {
 
       <div className="world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}>
         <svg className="edges" width={1} height={1}>
-          {timelineView(project).bridges.map((b) => {
-            const s = posOf(b.source);
-            const t = posOf(b.target);
-            if (!s || !t) return null;
-            const { d } = bezier(s.x + CARD_W, s.y + CARD_H / 2, t.x, t.y + CARD_H / 2);
-            return (
-              <path key={b.id} d={d} className="edge bridge" data-testid="bridge">
-                <title>{b.hidden === 1 ? '1 hidden entry in between' : `${b.hidden} hidden entries in between`}</title>
-              </path>
-            );
-          })}
-          {project.links.map((l) => {
-            const s = posOf(l.source);
-            const t = posOf(l.target);
-            if (!s || !t) return null;
-            const { d } = bezier(s.x + CARD_W, s.y + CARD_H / 2, t.x, t.y + CARD_H / 2);
+          {lines.bridges.map(({ b, d }) => (
+            <path key={b.id} d={d} className="edge bridge" data-testid="bridge">
+              <title>{b.hidden === 1 ? '1 hidden entry in between' : `${b.hidden} hidden entries in between`}</title>
+            </path>
+          ))}
+          {lines.links.map(({ l, d }) => {
             const selected = selection?.kind === 'link' && selection.id === l.id;
             return (
               <g key={l.id} className={`edge ${selected ? 'selected' : ''} ${hoverLink === l.id ? 'hover' : ''}`}>
@@ -607,13 +618,13 @@ export function Timeline(props: Props) {
           {drag?.kind === 'connect' && (() => {
             const s = posOf(drag.source);
             if (!s) return null;
-            const { d } = bezier(s.x + CARD_W, s.y + CARD_H / 2, drag.px, drag.py);
+            const { d } = lineTo(s, drag.px, drag.py);
             return <path d={d} className={`edge-line pending ${drag.hover ? (drag.valid ? 'ok' : 'bad') : ''}`} />;
           })()}
           {prompt && (() => {
             const s = posOf(prompt.source);
             if (!s) return null;
-            const { d } = bezier(s.x + CARD_W, s.y + CARD_H / 2, prompt.wx, prompt.wy);
+            const { d } = lineTo(s, prompt.wx, prompt.wy);
             return <path d={d} className="edge-line pending ok" />;
           })()}
           <defs>
@@ -623,11 +634,7 @@ export function Timeline(props: Props) {
           </defs>
         </svg>
 
-        {project.links.map((l) => {
-          const s = posOf(l.source);
-          const t = posOf(l.target);
-          if (!s || !t) return null;
-          const { mx, my } = bezier(s.x + CARD_W, s.y + CARD_H / 2, t.x, t.y + CARD_H / 2);
+        {lines.links.map(({ l, mx, my }) => {
           return (
             <LinkDot
               key={l.id}
