@@ -260,6 +260,16 @@
       <li>With <b>Auto-arrange</b> on, cards find their own place. If you drag a card, it stays where you put it and gets a 📌. To let it go again, tick <b>Follow auto-arrange</b> in the panel on the right.</li>
       <li>With <b>Auto-arrange</b> off, every card stays where you put it. <b>Re-arrange</b> tidies up once.</li>
     </ul>
+    <h3 id="auto-arrange">Where auto-arrange puts a card</h3>
+    <p>The date decides how far to the right a card stands. These rules decide its row:</p>
+    <ul>
+      <li><b>Connected cards that follow each other share one row.</b> No other card is put on the connection between them.</li>
+      <li><b>If several cards follow one card,</b> the earliest stays in the row. The others branch off, each into the nearest free row: first below, then above.</li>
+      <li><b>If two story lines overlap in time,</b> the one that begins first is closest to the time axis.</li>
+      <li><b>If two cards are too close together to fit side by side,</b> the later one moves a row further from the axis. The next card that fits is back in the row.</li>
+      <li><b>Cards without connections come last.</b> They take the free places closest to the axis. Cards with the same date go in the order in which you made them.</li>
+      <li><b>A card that you dragged stays where you put it,</b> and the rest of its story line keeps its row. If you drag the first card of a story line, the cards after it come along to its row.</li>
+    </ul>
   </section>
 
   <section id="cards">

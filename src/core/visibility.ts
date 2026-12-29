@@ -23,7 +23,10 @@ let last: { entries: Project['entries']; links: Project['links']; view: Timeline
 export function timelineView(p: Pick<Project, 'entries' | 'links'>): TimelineView {
   if (last && last.entries === p.entries && last.links === p.links) return last.view;
   const shown = (id: string) => !!p.entries[id] && !p.entries[id].hidden;
-  const visible = Object.keys(p.entries).filter(shown);
+  // In the order in which they were made. The order in `entries` changes when a project is opened again, and cards with the same date
+  // would change places.
+  const made = (id: string) => `${p.entries[id].created} ${id}`;
+  const visible = Object.keys(p.entries).filter(shown).sort((a, b) => (made(a) < made(b) ? -1 : 1));
   const links = p.links.filter((l) => shown(l.source) && shown(l.target));
   const succ = new Map<string, string[]>();
   for (const l of p.links) {

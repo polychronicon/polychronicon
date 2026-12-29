@@ -3,8 +3,8 @@
 // x: dated entries sit exactly at their date (x = (day - origin) * pxPerDay).
 //    Undated entries sit between their nearest dated ancestor and descendant, spread by
 //    how many steps away they are; with no dated neighbours they are spaced by order.
-// y: lanes above and below the axis. An entry prefers its first parent's lane; the first
-//    child continues a parent's lane, later children branch to the nearest free lane.
+// y: lanes above and below the axis. Connected cards that follow each other form a line, and a
+//    line has one row; see `placeLanes`.
 
 import type { Graph } from './graph';
 import { topoOrder } from './graph';
@@ -280,6 +280,120 @@ export function mirrorLane(lane: number, align: AxisAlign = 'middle'): number {
 
 const allowed = (lane: number, align: AxisAlign) => lane === clampLane(lane, align);
 
+/**
+ * The row of every card. `docs/handover/2026-12-29-auto-arrange.md` has these rules in full.
+ *
+ * 1. A card placed by hand (`heldLane`) keeps its row, unless it would cover another one placed by hand.
+ * 2. Connected cards that follow each other form a line, and a line has one row. Of several cards after one card, the
+ *    earliest goes on in its line; the others begin lines of their own. A card after several goes on in the line that began first.
+ * 3. A line takes the nearest row that no other line uses in that time: nearest to the axis, or to the card it branches off from.
+ *    Lines that begin first choose first. Below comes before above.
+ *    With the same beginning, a branch comes before a line of its own, so that it stays beside the card it comes from.
+ * 4. A card steps out of the row of its line only where it has no room beside another card: to the first row with room, away
+ *    from the axis. The next card that has room is back in the row.
+ * 5. Loose cards come last, from left to right, each in the nearest row to the axis with room, and never on a connection.
+ */
+function placeLanes(
+  graph: Graph, order: string[], xs: Map<string, number>, heldLane: (id: string) => number | null, align: AxisAlign,
+): Map<string, number> {
+  const W = CARD_W + H_GAP;
+  const lanes = new Map<string, number>();
+  const held = (id: string) => heldLane(id) !== null;
+  const rank = new Map(order.map((id, i) => [id, i]));
+  const root = (id: string) => +!graph.preds.get(id)!.length;
+  const sorted = [...order].sort((a, b) => xs.get(a)! - xs.get(b)! || root(a) - root(b) || rank.get(a)! - rank.get(b)!);
+
+  type Spans = Map<number, [number, number][]>;
+  const byHand: Spans = new Map();
+  const cards: Spans = new Map();
+  const lines: Spans = new Map(); // from the first card of a line to its last, in its row
+  const add = (spans: Spans, lane: number, from: number, to: number) => {
+    if (!spans.has(lane)) spans.set(lane, []);
+    spans.get(lane)!.push([from, to]);
+  };
+  const free = (spans: Spans, lane: number, from: number, to: number) => !spans.get(lane)?.some(([a, b]) => from < b - 0.5 && to > a + 0.5);
+  /** The nearest row that will do, below before above. */
+  const nearest = (want: number, ok: (lane: number) => boolean) => {
+    for (let k = 0; ; k++) {
+      if (allowed(want + k, align) && ok(want + k)) return want + k;
+      if (allowed(want - k, align) && ok(want - k)) return want - k;
+    }
+  };
+  const rootLane = align === 'bottom' ? -1 : 0;
+
+  // 1. By hand, left to right. One that would land on another (e.g. after the axis moved to the top) moves to the nearest free row.
+  for (const id of sorted) {
+    if (!held(id)) continue;
+    const x = xs.get(id)!;
+    const lane = nearest(mirrorLane(heldLane(id)!, align), (l) => !byHand.get(l)?.some(([a]) => Math.abs(a - x) < CARD_W + 8));
+    lanes.set(id, lane);
+    add(byHand, lane, x, x + W);
+  }
+
+  // 2. Lines, in the order in which they begin.
+  const all: string[][] = [];
+  const lineOf = new Map<string, number>();
+  for (const id of sorted) {
+    let line = -1;
+    for (const p of graph.preds.get(id)!) {
+      const l = lineOf.get(p);
+      if (l !== undefined && all[l][all[l].length - 1] === p && (line < 0 || l < line)) line = l;
+    }
+    if (line < 0) line = all.push([]) - 1;
+    all[line].push(id);
+    lineOf.set(id, line);
+  }
+  const loose = (id: string) => !graph.preds.get(id)!.length && !graph.succs.get(id)!.length;
+
+  // Cards placed by hand that follow each other in one row are a line there too.
+  for (const line of all)
+    line.forEach((id, i) => {
+      const next = line[i + 1];
+      if (next && held(id) && held(next) && lanes.get(id) === lanes.get(next)) add(lines, lanes.get(id)!, xs.get(id)!, xs.get(next)! + W);
+    });
+
+  // 3 and 4.
+  const laneOfLine: (number | undefined)[] = [];
+  all.forEach((line, n) => {
+    const rest = line.filter((id) => !held(id));
+    if (!rest.length || loose(line[0])) return;
+    const from = xs.get(rest[0])!;
+    const to = xs.get(rest[rest.length - 1])! + W;
+    // Cards placed by hand at the beginning: the line goes on in the row of the last of them.
+    const begin = line[line.indexOf(rest[0]) - 1];
+    // Otherwise it stays near the card it branches off from, of several the one whose line began first.
+    const parent = begin ?? graph.preds.get(rest[0])!.filter((p) => lanes.has(p)).sort((a, b) => lineOf.get(a)! - lineOf.get(b)!)[0];
+    const near = parent === undefined ? rootLane : lanes.get(parent)!;
+    // The row of the parent's own line would look as if this line went on from there.
+    const avoid = begin === undefined && parent !== undefined ? laneOfLine[lineOf.get(parent)!] : undefined;
+    // In the row of the card before it, the connection between them has to be free as well.
+    const start = (l: number) => (parent !== undefined && l === near ? Math.min(from, xs.get(parent)! + W) : from);
+    const own = nearest(near, (l) => l !== avoid && free(lines, l, start(l), to) && free(cards, l, start(l), to));
+    laneOfLine[n] = own;
+    for (const id of rest) {
+      const x = xs.get(id)!;
+      const fits = (l: number) => free(byHand, l, x, x + W) && free(cards, l, x, x + W);
+      let lane = own;
+      while (!fits(lane) || (lane !== own && !free(lines, lane, x, x + W))) lane += own < 0 ? -1 : 1;
+      lanes.set(id, lane);
+      add(cards, lane, x, x + W);
+    }
+    add(lines, own, start(own), to);
+  });
+
+  // 5. Loose cards, which stay off every connection that runs within a row.
+  for (const id of order)
+    for (const p of graph.preds.get(id)!) if (lanes.get(p) === lanes.get(id)) add(lines, lanes.get(id)!, xs.get(p)!, xs.get(id)! + W);
+  for (const id of sorted) {
+    if (held(id) || !loose(id)) continue;
+    const x = xs.get(id)!;
+    const lane = nearest(rootLane, (l) => free(byHand, l, x, x + W) && free(cards, l, x, x + W) && free(lines, l, x, x + W));
+    lanes.set(id, lane);
+    add(cards, lane, x, x + W);
+  }
+  return lanes;
+}
+
 export function layoutTimeline(input: LayoutInput): LayoutResult {
   const { graph, dayOf, pxPerDay, autoLayout, manual } = input;
   const align: AxisAlign = input.axisAlign ?? 'middle';
@@ -326,57 +440,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     }
   }
 
-  // Lanes. Held entries claim their lane first; the rest are packed around them.
-  const occupied = new Map<number, [number, number][]>();
-  const occupy = (lane: number, x: number) => {
-    if (!occupied.has(lane)) occupied.set(lane, []);
-    occupied.get(lane)!.push([x, x + CARD_W + H_GAP]);
-  };
-  const free = (lane: number, x: number) =>
-    !(occupied.get(lane) ?? []).some(([a, b]) => x < b - 0.5 && x + CARD_W + H_GAP > a + 0.5);
-  const lanes = new Map<string, number>();
-  // Cards that keep their own spot go first, left to right. One that would land on another
-  // (e.g. after the axis moved to the top) moves to the nearest free row instead.
-  const touching = (lane: number, x: number) => (occupied.get(lane) ?? []).some(([a]) => Math.abs(a - x) < CARD_W + 8);
-  const heldIds = order.filter(held).sort((a, b) => xs.get(a)! - xs.get(b)!);
-  for (const id of heldIds) {
-    const x = xs.get(id)!;
-    const want = mirrorLane(manual[id].lane, align);
-    let lane = want;
-    if (touching(lane, x)) {
-      for (let k = 1; k < 2000; k++) {
-        if (allowed(want + k, align) && !touching(want + k, x)) { lane = want + k; break; }
-        if (allowed(want - k, align) && !touching(want - k, x)) { lane = want - k; break; }
-      }
-    }
-    lanes.set(id, lane);
-    occupy(lane, x);
-  }
-  const rank = new Map(order.map((id, i) => [id, i]));
-  const sorted = order.filter((id) => !held(id)).sort((a, b) => xs.get(a)! - xs.get(b)! || rank.get(a)! - rank.get(b)!);
-  const parentLaneTaken = new Set<string>();
-  const rootLane = align === 'bottom' ? -1 : 0;
-  for (const id of sorted) {
-    const x = xs.get(id)!;
-    const primary = graph.preds.get(id)!.find((p) => lanes.has(p));
-    let preferred = rootLane;
-    let avoid: number | null = null;
-    if (primary !== undefined) {
-      preferred = lanes.get(primary)!;
-      if (parentLaneTaken.has(primary)) avoid = preferred;
-    }
-    const ok = (l: number) => allowed(l, align) && l !== avoid && free(l, x);
-    let lane = preferred;
-    if (!ok(lane)) {
-      for (let k = 1; k < 2000; k++) {
-        if (ok(preferred + k)) { lane = preferred + k; break; }
-        if (ok(preferred - k)) { lane = preferred - k; break; }
-      }
-    }
-    if (primary !== undefined && lane === lanes.get(primary)) parentLaneTaken.add(primary);
-    lanes.set(id, lane);
-    occupy(lane, x);
-  }
+  const lanes = placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align);
 
   const pos = new Map<string, NodePos>();
   for (const id of order) {

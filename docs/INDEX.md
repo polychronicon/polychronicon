@@ -295,6 +295,9 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **A circle in the connections stops the layout with an error.** `parseProject` keeps circles out (`inCircles` in `graph.ts`); the
     newest connections stay, and new ones are added at the end of the list. Two connections between the same entries, and one
     backwards in time, do no harm and are shown. `docs/handover/2026-12-26-missing-file.md`
+*   **The row of a card** follows six rules, in `placeLanes` (`layout.ts`): connected cards that follow each other are a line with one row, and no other card stands on it. A card
+    leaves the row only without room, and cards without connections come last. Cards with the same date go in the order in which they were made, which
+    `timelineView` takes care of. Rules, reasons, and five choices not seen by the author yet: `docs/handover/2026-12-29-auto-arrange.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
@@ -329,6 +332,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     paste has a clipboard of its own there.
 *   Random numbers: use `numbers` in `src/core/testTimeline.ts`. **`engine.test.ts` still has the old formula, which
     soon repeats itself. Do not copy it.**
+*   Chats that run the same suite at the same time use the same folder, `polychronicon-e2e` in the temp folder of the system. Set `TEMP` and `TMP` to a folder of your
+    own for `run-suites.sh`.
 *   When the computer is busy with something else: run fewer suites at once, and wait for a result, not for a time.
 *   Two clicks within half a second are a double click. Do not use Shift+Home to select a paragraph. Bring a card into
     view before dragging. After Ctrl+Shift+F, wait until the window fills the screen.
@@ -391,7 +396,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (513 since the installer asks first) | `--dir src` is missing |
+| Far more unit tests than expected (545 since the rules of auto-arrange) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |
