@@ -15,7 +15,9 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | To do |
 | 9 | A view that zooms in until no line has to bend more than normal | New | To do |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | To do |
-| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Question open |
+| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | To do |
+| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | To do |
+| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Question open |
 
 ## The points
 
@@ -41,9 +43,17 @@ the code yet: that is the first step of each. A point that is done moves to `doc
     *   Proposed: then no further than the highest and the lowest card.
 11. **A card in the middle of a connection.** Cards 1 and 3 are connected. Dragging the point on their line onto card 2 makes it 1 to 2 to 3, and the line from 1 to 3 goes. When the dates
     are in the wrong order, the cards are connected all the same, and a warning shows what does not fit.
-    *   Open: may an ordinary new connection against the dates then be made too, with the same warning? Now it is refused.
+    *   Decided: an ordinary new connection against the dates can be made too, with the same warning (12).
     *   Still refused: a connection that would run in a circle, because the timeline cannot be drawn with one. A message says why.
     *   Proposed: a note on the old line stays on the line from 1 to 2; a line that is there already is not made twice; one undo puts everything back.
+12. **Show it, do not refuse it.** A mistake that does not break the app, above all one with dates, is no wall any more. The app shows what is wrong and where, and leaves the card where it was
+    put and the text as it was written. This is the rule for the whole app, unless something says otherwise.
+    *   First step: a list of everything that is refused or changed back now, with for each whether it can be shown instead.
+    *   Still refused: only what the app cannot draw or save, like connections in a circle. The message then says why.
+    *   What was written has to come back the same after saving and opening, also when it is no valid date.
+13. **Free placement.** An option of the timeline in which the writer arranges the cards at will. The years stay on the cards, and do not decide where they stand.
+    *   Open: what happens to the line of years, which no longer fits the cards then?
+    *   Proposed: the places of free placement are kept apart, so that switching back and forth loses nothing.
 
 ## Order of work
 
@@ -51,11 +61,12 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 *   7 and then 6: both are about where cards and years are placed. The fault with quick zooming in 6 can be repaired before that, by itself.
 *   8 after 7, because the place of the cards decides which lines are difficult.
 *   5 after 2 and 6, because it uses the same axis. 9 after 5 and 8: it is one more way to choose a scale, and needs to know when a line bends too much.
-*   11 after 8, because both are about the lines.
-*   1, 4 and 10 are small and stand alone.
+*   12 before 11, because 11 needs its warnings. 11 after 8 too, because both are about the lines.
+*   13 after 7, together with 1: all three decide who chooses the place of a card.
+*   4 and 10 are small and stand alone.
 
 ## Earlier decisions that this changes
 
 *   Cards arrange themselves, with an opt-out per card: it becomes a choice that is off at first (1).
-*   Connections against the dates are refused: not any more when a card is put in the middle of a connection (11).
+*   Connections against the dates or the order are refused: they can be made, with a warning (11, 12). Only a circle is still refused.
 *   Lists are grouped by era at first, and years by ruler are counted with an era per reign: look at both again with 2 and 3.

@@ -95,7 +95,7 @@ Do not ask these again, and do not undo them.
     writers may sell what they write in it. `docs/handover/2026-12-27-installer.md`
 *   **27 December 2026, the installer:** before it installs anything, it asks whether the person wants to install, and to agree to the license. The author wants a box to
     tick for the license, our logo on the pages, and the question in English. Public since 1.0.1; the installer of 1.0.0 has none of this. Five small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
-*   **28 December 2026, what changes after 1.0.1:** eleven points, among them auto-arrange off by default, a continuous count of years instead of one by era, and eras with an
+*   **28 December 2026, what changes after 1.0.1:** thirteen points, among them mistakes that are shown and not refused, auto-arrange off by default, a continuous count of years instead of one by era, and eras with an
     end. They change some of the decisions above. Not built yet. `docs/UPCOMING.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
