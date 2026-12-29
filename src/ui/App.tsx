@@ -711,15 +711,17 @@ function Workspace({
     store.update((p) => ({ ...p, view: { ...p.view, axisAlign: a } }), { noUndo: true });
   };
   const onZoomTime = useCallback(
-    (px: number, anchorDay: number, screenX: number) => {
+    (zoom: (pxPerDay: number) => number, screenX: number) => {
       const p = store.latest();
       if (!p) return;
-      const days = Object.keys(p.entries).map(ops.dayOfFn(p)).filter((d): d is number => d !== null);
-      const nextScale = makeTimeScale(days, px, p.view.scaleMode);
-      setViewport((v) => ({ ...v, x: screenX - nextScale.dayToX(anchorDay) * v.scale }));
+      const px = zoom(p.view.pxPerDay);
+      // the scales the cards are placed with, before and after: hidden entries and the room for undated ones count
+      const from = layoutFor(p).scale;
+      const to = layoutFor(p, px).scale;
+      setViewport((v) => ({ ...v, x: screenX - to.dayToX(from.xToDay((screenX - v.x) / v.scale)) * v.scale }));
       store.update((q) => ({ ...q, view: { ...q.view, pxPerDay: px } }), { noUndo: true });
     },
-    [store, setViewport],
+    [store, setViewport, layoutFor],
   );
 
   /** the window with the versions of the project, or of one entry */

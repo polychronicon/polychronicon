@@ -46,7 +46,8 @@ interface Props {
   onOpen: (id: string) => void;
   onConnect: (source: string, target: string) => void;
   onMoveMany: (moves: Move[]) => void;
-  onZoomTime: (pxPerDay: number, anchorDay: number, screenX: number) => void;
+  /** `zoom` gets the pixels per day as they are now, and returns the new ones */
+  onZoomTime: (zoom: (pxPerDay: number) => number, screenX: number) => void;
   onCreateAt: (x: number, y: number) => void;
   onCreateFromDrop: (source: string, title: string, type: EntryType, x: number, y: number) => void;
   onContextMenu: (target: ContextTarget, client: { x: number; y: number }, world: { x: number; y: number }) => void;
@@ -138,13 +139,14 @@ export function Timeline(props: Props) {
   }, [drag]);
 
   // Wheel: time zoom (or visual zoom when nothing is dated / with Ctrl), Shift = pan sideways.
-  const wheelState = useRef({ viewport, layout, px: project.view.pxPerDay });
-  wheelState.current = { viewport, layout, px: project.view.pxPerDay };
+  // Several wheel steps can arrive before the next drawing: each one starts from the newest view and zoom, never from the drawn ones.
+  const wheelState = useRef({ viewport, hasDates: layout.hasDates });
+  wheelState.current = { viewport, hasDates: layout.hasDates };
   useEffect(() => {
     const el = host.current!;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const { viewport: v, layout: l, px } = wheelState.current;
+      const { viewport: v, hasDates } = wheelState.current;
       const r = el.getBoundingClientRect();
       const cx = e.clientX - r.left;
       const cy = e.clientY - r.top;
@@ -155,15 +157,15 @@ export function Timeline(props: Props) {
       }
       const factor = Math.exp(-e.deltaY * (e.ctrlKey || e.metaKey ? 0.01 : 0.0015));
       // Ctrl (or ⌘, or a trackpad pinch, which arrives as Ctrl) zooms the view itself
-      if (e.ctrlKey || e.metaKey || !l.hasDates) {
-        const scale = Math.min(2.5, Math.max(0.2, v.scale * factor));
-        const k = scale / v.scale;
-        setViewport({ x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k, scale });
+      if (e.ctrlKey || e.metaKey || !hasDates) {
+        setViewport((now) => {
+          const scale = Math.min(2.5, Math.max(0.2, now.scale * factor));
+          const k = scale / now.scale;
+          return { x: cx - (cx - now.x) * k, y: cy - (cy - now.y) * k, scale };
+        });
         return;
       }
-      const nextPx = Math.min(MAX_PX, Math.max(MIN_PX, px * factor));
-      const day = l.scale.xToDay((cx - v.x) / v.scale);
-      props.onZoomTime(nextPx, day, cx);
+      props.onZoomTime((px) => Math.min(MAX_PX, Math.max(MIN_PX, px * factor)), cx);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);

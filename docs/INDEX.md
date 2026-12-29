@@ -296,6 +296,9 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     newest connections stay, and new ones are added at the end of the list. Two connections between the same entries, and one
     backwards in time, do no harm and are shown. `docs/handover/2026-12-26-missing-file.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
+*   Several wheel steps can arrive before the next drawing: work from the newest view and project, never from what was drawn. A date on
+    screen is worked out with the scale of `layoutFor`: one made with `makeTimeScale` alone lacks the room for undated cards and counts hidden entries.
+    `setScaleMode` still does that, and Shift+wheel still starts from the drawn view. `docs/handover/2026-12-29-quick-zoom.md`
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
