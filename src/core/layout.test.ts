@@ -1,7 +1,7 @@
 // The rules by which auto-arrange chooses the row of a card: docs/handover/2026-12-29-auto-arrange.md
 import { describe, expect, it } from 'vitest';
 import { buildGraph } from './graph';
-import { type AxisAlign, CARD_W, layoutTimeline, type ScaleMode } from './layout';
+import { type AxisAlign, CARD_W, keepInPlace, layoutTimeline, makeTimeScale, MIN_DATED_GAP_PX, type ScaleMode } from './layout';
 import { newEntry, newProject } from './model';
 import { numbers } from './testTimeline';
 import { timelineView } from './visibility';
@@ -245,5 +245,91 @@ describe('auto-arrange: many projects made at random', () => {
     const t = performance.now();
     layoutTimeline({ graph: buildGraph(ids, links), dayOf: (id) => +id.slice(1) >> 2, pxPerDay: 1, autoLayout: true, manual: {} });
     expect(performance.now() - t).toBeLessThan(500);
+  });
+});
+
+describe('the compact scale', () => {
+  const chain = (days: Record<string, number | null>, links: string[], scaleMode: ScaleMode = 'compact', pxPerDay = 0.5) =>
+    layoutTimeline({
+      graph: buildGraph(Object.keys(days), links.map((l, i) => ({ id: `l${i}`, source: l.split('>')[0], target: l.split('>')[1], note: '' }))),
+      dayOf: (id) => days[id],
+      pxPerDay,
+      autoLayout: true,
+      manual: {},
+      scaleMode,
+    });
+  const x = (r: ReturnType<typeof chain>, id: string) => r.pos.get(id)!.x;
+
+  it('keeps the room for undated cards between two dates when another date comes between them', () => {
+    const days = { A: 0, U: null, V: null, W: null, B: 1000 };
+    const links = ['A>U', 'U>V', 'V>W', 'W>B'];
+    const alone = chain(days, links);
+    const beside = chain({ ...days, C: 500 }, links);
+    for (const id of ['U', 'V', 'W', 'B']) expect(x(beside, id), id).toBeCloseTo(x(alone, id));
+    expect(x(beside, 'B')).toBe(4 * MIN_DATED_GAP_PX);
+  });
+
+  it('marks a stretch as shortened only when it is narrower than in the true scale', () => {
+    const days = { A: 0, U: null, V: null, W: null, X: null, B: 600 };
+    const [widened] = chain(days, ['A>U', 'U>V', 'V>W', 'W>X', 'X>B'], 'compact', 1).scale.segments;
+    expect([widened.x1 - widened.x0, widened.compressed]).toEqual([5 * MIN_DATED_GAP_PX, false]);
+    const [long] = chain({ A: 0, B: 600 }, [], 'compact', 1).scale.segments;
+    expect([long.x1 - long.x0 < 600, long.compressed]).toEqual([true, true]);
+  });
+
+  it('never turns the order of days round, and a day turned into a place and back is the same day', () => {
+    for (let seed = 1; seed < 400; seed++) {
+      const n = numbers(seed);
+      const days = Array.from({ length: 1 + n(12) }, () => (n(2) ? n(20) - 10 : n(2_000_000) - 1_000_000));
+      const pxPerDay = [1e-7, 0.004, 0.5, 30, 300][n(5)];
+      for (const mode of ['compact', 'true'] as const) {
+        const scale = makeTimeScale(days, pxPerDay, mode);
+        const all = [...days, ...days.map((d) => d - 1), ...days.map((d) => d + 1)].sort((a, b) => a - b);
+        all.forEach((d, i) => {
+          if (i && d > all[i - 1]) expect(scale.dayToX(d)).toBeGreaterThan(scale.dayToX(all[i - 1]));
+          expect(Math.abs(scale.xToDay(scale.dayToX(d)) - d) * pxPerDay).toBeLessThan(1e-4);
+        });
+      }
+    }
+  });
+});
+
+describe('the view stays where it is when dates change', () => {
+  const at = (days: Record<string, number | null>, scaleMode: ScaleMode = 'compact', pxPerDay = 0.5) =>
+    layoutTimeline({ graph: buildGraph(Object.keys(days), []), dayOf: (id) => days[id], pxPerDay, autoLayout: true, manual: {}, scaleMode });
+  /** where a card is on the screen after the view went along; it started at its x */
+  const moved = (was: ReturnType<typeof at>, now: ReturnType<typeof at>, id: string, middle: number) => now.pos.get(id)!.x + keepInPlace(was, now, middle) - was.pos.get(id)!.x;
+  const days = { A: 400_000, B: 400_400, C: null };
+
+  for (const mode of ['compact', 'true'] as const)
+    it(`a date before all others moves no card that was there (${mode} scale)`, () => {
+      const was = at(days, mode);
+      const now = at({ ...days, C: 0 }, mode);
+      expect(now.pos.get('A')!.x).toBeGreaterThan(1000); // in the drawing it did move
+      for (const id of ['A', 'B']) expect(moved(was, now, id, was.pos.get('A')!.x)).toBeCloseTo(0);
+    });
+
+  it('a date between two others moves not the card in the middle of the view', () => {
+    const was = at(days);
+    const now = at({ ...days, C: 400_200 });
+    expect(moved(was, now, 'B', was.pos.get('B')!.x)).toBeCloseTo(0);
+    expect(moved(was, now, 'A', was.pos.get('A')!.x)).toBeCloseTo(0);
+    expect(moved(was, now, 'A', was.pos.get('B')!.x)).not.toBeCloseTo(0);
+  });
+
+  it('a card with a new date is not the one to hold on to, unless it has the only date', () => {
+    const was = at(days);
+    expect(moved(was, at({ ...days, A: 100 }), 'B', 0)).toBeCloseTo(0);
+    const first = at({ A: null, B: null, C: null });
+    const now = at({ A: null, B: 500, C: null });
+    expect(moved(first, now, 'B', 0)).toBeCloseTo(0);
+  });
+
+  it('nothing moves when the dates are the same, or when the scale is another one', () => {
+    const was = at(days);
+    const b = was.pos.get('B')!.x;
+    expect(keepInPlace(was, at({ ...days }), b)).toBe(0);
+    expect(keepInPlace(was, at(days, 'compact', 2), b)).toBe(0);
+    expect(keepInPlace(was, at(days, 'true'), b)).toBe(0);
   });
 });

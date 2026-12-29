@@ -309,7 +309,9 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
 *   Several wheel steps can arrive before the next drawing: work from the newest view and project, never from what was drawn. A date on
     screen is worked out with the scale of `layoutFor`: one made with `makeTimeScale` alone lacks the room for undated cards and counts hidden entries.
-    `setScaleMode` still does that, and Shift+wheel still starts from the drawn view. `docs/handover/2026-12-29-quick-zoom.md`
+    `docs/handover/2026-12-29-quick-zoom.md`
+*   **The drawing starts at the earliest date.** A layout effect in `App.tsx` moves the view along when dates change (`keepInPlace`), not on zoom or on switching the scale: those move it themselves.
+    Which labels the axis writes is `labelsShown` (`cal/ticks.ts`). Open points for the author and faults left: `docs/handover/2026-12-29-compact-view.md`
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
@@ -407,7 +409,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (580 since the lines between close cards) | `--dir src` is missing |
+| Far more unit tests than expected (592 since the repair of the compact view) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |
