@@ -15,6 +15,7 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | To do |
 | 9 | A view that zooms in until no line has to bend more than normal | New | To do |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | To do |
+| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Question open |
 
 ## The points
 
@@ -38,6 +39,11 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 10. **Dragging stays level.** Holding the middle mouse button and dragging moves the timeline sideways only, as long as all cards fit in its height. Now it also moves up and down, and then
     the cards are easily lost from sight. Up and down is possible only when there are more cards than fit.
     *   Proposed: then no further than the highest and the lowest card.
+11. **A card in the middle of a connection.** Cards 1 and 3 are connected. Dragging the point on their line onto card 2 makes it 1 to 2 to 3, and the line from 1 to 3 goes. When the dates
+    are in the wrong order, the cards are connected all the same, and a warning shows what does not fit.
+    *   Open: may an ordinary new connection against the dates then be made too, with the same warning? Now it is refused.
+    *   Still refused: a connection that would run in a circle, because the timeline cannot be drawn with one. A message says why.
+    *   Proposed: a note on the old line stays on the line from 1 to 2; a line that is there already is not made twice; one undo puts everything back.
 
 ## Order of work
 
@@ -45,9 +51,11 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 *   7 and then 6: both are about where cards and years are placed. The fault with quick zooming in 6 can be repaired before that, by itself.
 *   8 after 7, because the place of the cards decides which lines are difficult.
 *   5 after 2 and 6, because it uses the same axis. 9 after 5 and 8: it is one more way to choose a scale, and needs to know when a line bends too much.
+*   11 after 8, because both are about the lines.
 *   1, 4 and 10 are small and stand alone.
 
 ## Earlier decisions that this changes
 
 *   Cards arrange themselves, with an opt-out per card: it becomes a choice that is off at first (1).
+*   Connections against the dates are refused: not any more when a card is put in the middle of a connection (11).
 *   Lists are grouped by era at first, and years by ruler are counted with an era per reign: look at both again with 2 and 3.
