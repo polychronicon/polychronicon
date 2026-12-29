@@ -6,8 +6,8 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 | | Change | Kind | Status |
 |---|---|---|---|
 | 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | To do |
-| 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Question open |
-| 3 | An era can have an end | New | Question open |
+| 2 | Years are counted continuously; eras are no longer the main way of counting | Change | To do |
+| 3 | An era can have an end | New | To do |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | To do |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | To do |
 | 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | To find out |
@@ -17,16 +17,16 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | To do |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | To do |
 | 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | To do |
-| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Question open |
+| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | To do |
 
 ## The points
 
 1.  **Auto-arrange off by default.** A new entry on the timeline stays where it was made.
-    *   Open: only for new projects, or also for projects that exist?
+    *   Decided: off at all times, so also in projects that exist. Their cards stay where they stand at that moment. When the writer turns it on, the project remembers that.
 2.  **A continuous year count.** The main timeline shows years that count on without starting again. An era that is added does not take over the counting.
-    *   Open: where does an era still show: as a band or name on the timeline, beside the year in a date, or both?
+    *   Decided: the writer chooses where eras show: on the timeline, beside the year in a date, or both.
 3.  **The end of an era.** An era has an optional end date, or shows that it ends when the next one begins.
-    *   Open: may there be years between two eras that belong to none?
+    *   Decided: there can be years without an era while others have one. Whether that is possible differs per calendar, so it is a choice in the era settings of each calendar.
 4.  **Title first.** What is typed in the box of an entry that was just made on the timeline is its title, and does not go onto its page.
 5.  **Jump to a scale.** One step to each scale that the timeline has, without zooming through the others.
 6.  **Compact view.** Find the faults first, with a project that shows each, and then repair them. 
@@ -52,12 +52,12 @@ the code yet: that is the first step of each. A point that is done moves to `doc
     *   Still refused: only what the app cannot draw or save, like connections in a circle. The message then says why.
     *   What was written has to come back the same after saving and opening, also when it is no valid date.
 13. **Free placement.** An option of the timeline in which the writer arranges the cards at will. The years stay on the cards, and do not decide where they stand.
-    *   Open: what happens to the line of years, which no longer fits the cards then?
+    *   Decided: the line of years stays in view, also in free placement. The writer can hide it.
     *   Proposed: the places of free placement are kept apart, so that switching back and forth loses nothing.
 
 ## Order of work
 
-*   2 and 3 belong together, and come first: they decide what the axis shows. They need the answers above.
+*   2 and 3 belong together, and come first: they decide what the axis shows.
 *   7 and then 6: both are about where cards and years are placed. The fault with quick zooming in 6 can be repaired before that, by itself.
 *   8 after 7, because the place of the cards decides which lines are difficult.
 *   5 after 2 and 6, because it uses the same axis. 9 after 5 and 8: it is one more way to choose a scale, and needs to know when a line bends too much.
