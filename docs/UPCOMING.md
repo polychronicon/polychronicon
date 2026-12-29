@@ -8,7 +8,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Design approved |
 | 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Design approved |
 | 3 | An era can have an end | New | Design approved |
-| 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | To do |
+| 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | To do |
 | 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, four questions open |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
