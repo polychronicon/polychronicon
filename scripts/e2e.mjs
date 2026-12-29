@@ -494,6 +494,103 @@ await win.waitForTimeout(400);
   await win.waitForTimeout(300);
 }
 step('quick zooming keeps the date under the cursor, in both scales, with and without a selected card');
+// The middle button moves the timeline sideways only while all cards fit in its height. When they do not, it also moves
+// up and down, no further than the highest and the lowest card. Cards that are out of sight can be brought back.
+{
+  const EDGE = 16; // the room left above the highest and below the lowest card
+  const AXIS = 46; // where an axis at the top or bottom stands
+  // the view, and the highest top and lowest bottom of all cards, in pixels of the timeline
+  const view = () => win.evaluate(() => {
+    const t = document.querySelector('[data-testid=timeline]').getBoundingClientRect();
+    const [, x, y] = document.querySelector('.world').style.transform.match(/translate\((.+?)px, (.+?)px\)/);
+    const cards = [...document.querySelectorAll('.card')].map((c) => c.getBoundingClientRect());
+    return { x: +x, y: +y, h: t.height, top: Math.min(...cards.map((r) => r.top)) - t.top, bottom: Math.max(...cards.map((r) => r.bottom)) - t.top };
+  });
+  // several drags of the same kind in a row, to get further than the window is high
+  const drag = async (dx, dy, { button = 'middle', times = 1 } = {}) => {
+    const t = await win.getByTestId('timeline').boundingBox();
+    for (let i = 0; i < times; i++) {
+      const from = { x: t.x + 20, y: dy < 0 ? t.y + t.height - 80 : t.y + 80 };
+      await win.mouse.move(from.x, from.y);
+      await win.mouse.down({ button });
+      await win.mouse.move(from.x + dx / 2, from.y + dy / 2);
+      await win.mouse.move(from.x + dx, from.y + dy);
+      await win.mouse.up({ button });
+      await win.waitForTimeout(100);
+    }
+  };
+  const near = (got, want, what) => assert.ok(Math.abs(got - want) < 1.5, `${what}: ${got} instead of ${want}`);
+  const down = Math.round((await win.getByTestId('timeline').boundingBox()).height) - 160;
+  const zoom = async (deltaY) => {
+    await win.evaluate((deltaY) => {
+      const el = document.querySelector('[data-testid=timeline]');
+      const r = el.getBoundingClientRect();
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+    }, deltaY);
+    await win.waitForTimeout(150);
+  };
+
+  for (const align of ['top', 'middle', 'bottom']) {
+    const where = `axis at the ${align}`;
+    await win.getByTestId(`align-${align}`).click();
+    await win.keyboard.press('f');
+    await win.waitForTimeout(300);
+
+    // all cards fit
+    const home = await view();
+    assert.ok(home.top >= 0 && home.bottom <= home.h, `${where}: all cards are in sight to begin with`);
+    for (const dy of [down, -down]) {
+      const before = await view();
+      await drag(60, dy);
+      const after = await view();
+      near(after.y, before.y, `${where}, all cards fit, dragged ${dy} down: up and down`);
+      near(after.x, before.x + 60, `${where}, all cards fit: sideways`);
+    }
+
+    // they fit, but the left button has moved them out of sight (a pinned axis lets the view go one way only)
+    const away = align === 'top' ? -down : down;
+    await drag(0, away, { button: 'left', times: 3 });
+    const lost = await view();
+    assert.ok(lost.bottom < 0 || lost.top > lost.h, `${where}: the left button moves the cards out of sight as before`);
+    await drag(0, away);
+    near((await view()).y, lost.y, `${where}, out of sight: no further away`);
+    await drag(0, -away, { times: 6 });
+    const back = await view();
+    assert.ok(back.top >= EDGE - 1.5 && back.bottom <= back.h - EDGE + 1.5, `${where}, out of sight: all cards come back, at ${back.top} to ${back.bottom} of ${back.h}`);
+    await drag(0, -away);
+    near((await view()).y, back.y, `${where}, back in sight: up and down`);
+
+  }
+
+  // more entries, each in a row of its own, and zoomed in with Ctrl: now they do not fit
+  for (let i = 0; i < 6; i++) {
+    await win.getByTestId('add-entry').click();
+    await win.waitForTimeout(150);
+  }
+  for (const align of ['top', 'middle', 'bottom']) {
+    const where = `axis at the ${align}`;
+    await win.getByTestId(`align-${align}`).click();
+    await win.keyboard.press('f');
+    await win.waitForTimeout(300);
+    await zoom(-300);
+    const big = await view();
+    assert.ok(big.bottom - big.top > big.h, `${where}: zoomed in, the cards do not fit: ${big.top} to ${big.bottom} of ${big.h}`);
+    await drag(0, down, { times: 8 });
+    const highest = await view();
+    if (align === 'top') near(highest.y, AXIS, `${where}, dragged down to the end: the axis in its place`);
+    else near(highest.top, EDGE, `${where}, dragged down to the end: the highest card`);
+    await drag(0, -down);
+    assert.ok((await view()).y < highest.y - 50, `${where}, cards do not fit: the view moves up`);
+    await drag(0, -down, { times: 8 });
+    const lowest = await view();
+    if (align === 'bottom') near(lowest.y, lowest.h - AXIS, `${where}, dragged up to the end: the axis in its place`);
+    else near(lowest.bottom, lowest.h - EDGE, `${where}, dragged up to the end: the lowest card`);
+  }
+  await win.getByTestId('align-middle').click();
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+}
+step('the middle button moves the timeline up and down only when the cards do not fit, and never past them');
 assert.deepEqual(errors, []);
 await app.close();
 console.log('E2E PASSED');

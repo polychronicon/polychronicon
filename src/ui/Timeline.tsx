@@ -32,6 +32,8 @@ export interface Move {
 
 /** Distance of a pinned (top/bottom) time axis from the edge of the canvas, in screen px. */
 export const AXIS_EDGE = 46;
+/** Room left above the highest and below the lowest card when the middle button reaches the end, in screen px. */
+const PAN_EDGE = 16;
 
 interface Props {
   root: string;
@@ -73,7 +75,7 @@ function bezier(sx: number, sy: number, tx: number, ty: number) {
 }
 
 type Drag =
-  | { kind: 'pan'; startX: number; startY: number; vx: number; vy: number; moved: boolean; clearOnClick: boolean }
+  | { kind: 'pan'; startX: number; startY: number; vx: number; vy: number; moved: boolean; clearOnClick: boolean; middle?: boolean }
   | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; additive: boolean; base: string[]; moved: boolean }
   | {
       kind: 'cards';
@@ -195,7 +197,7 @@ export function Timeline(props: Props) {
     if (e.button === 1) {
       e.preventDefault();
       (e.target as Element).setPointerCapture?.(e.pointerId);
-      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, vx: viewport.x, vy: viewport.y, moved: false, clearOnClick: false });
+      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, vx: viewport.x, vy: viewport.y, moved: false, clearOnClick: false, middle: true });
       return;
     }
     if (e.button !== 0) return;
@@ -239,6 +241,20 @@ export function Timeline(props: Props) {
     setDrag({ kind: 'connect', source: id, px: w.x, py: w.y, hover: null, valid: false, moved: false });
   };
 
+  // The middle button moves up and down only to reach cards that are out of sight, and never past the outermost ones.
+  const middlePanY = (want: number) => {
+    const now = viewport.y;
+    if (!layout.pos.size) return now;
+    const ys = [...layout.pos.values()].map((p) => p.y * viewport.scale);
+    // the view with the highest card at the top edge, and with the lowest at the bottom one; a pinned axis ends its side
+    const highest = align === 'top' ? AXIS_EDGE : PAN_EDGE - Math.min(...ys);
+    const lowest = align === 'bottom' ? size.h - AXIS_EDGE : size.h - PAN_EDGE - Math.max(...ys) - CARD_H * viewport.scale;
+    // all cards fit: the only way is to the nearest place that shows them all
+    const [from, to] = lowest >= highest ? Array(2).fill(Math.min(lowest, Math.max(highest, now))) : [lowest, highest];
+    // from further out than that, the way leads back only
+    return Math.min(Math.max(to, now), Math.max(Math.min(from, now), want));
+  };
+
   const onPointerMove = (e: React.PointerEvent) => {
     const w = toWorld(e.clientX, e.clientY);
     props.onPointerWorld(w);
@@ -252,7 +268,7 @@ export function Timeline(props: Props) {
     if (d.kind === 'pan') {
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
-      setViewport({ ...viewport, x: d.vx + dx, y: d.vy + dy });
+      setViewport({ ...viewport, x: d.vx + dx, y: d.middle ? middlePanY(d.vy + dy) : d.vy + dy });
       if (!d.moved && Math.hypot(dx, dy) > 3) setDrag({ ...d, moved: true });
     } else if (d.kind === 'box') {
       const moved = d.moved || Math.hypot((w.x - d.x0) * viewport.scale, (w.y - d.y0) * viewport.scale) > 4;

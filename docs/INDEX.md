@@ -298,6 +298,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **The row of a card** follows six rules, in `placeLanes` (`layout.ts`): connected cards that follow each other are a line with one row, and no other card stands on it. A card
     leaves the row only without room, and cards without connections come last. Cards with the same date go in the order in which they were made, which
     `timelineView` takes care of. Rules, reasons, and five choices not seen by the author yet: `docs/handover/2026-12-29-auto-arrange.md`
+*   The middle button moves sideways only; up and down only to reach cards that do not fit or are out of sight (`middlePanY` in
+    `Timeline.tsx`). The left button drags freely. `docs/handover/2026-12-29-level-dragging.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
 *   Several wheel steps can arrive before the next drawing: work from the newest view and project, never from what was drawn. A date on
     screen is worked out with the scale of `layoutFor`: one made with `makeTimeScale` alone lacks the room for undated cards and counts hidden entries.
