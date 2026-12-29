@@ -13,7 +13,7 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 | 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | To find out |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | To find out |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | To do |
-| 9 | A view that zooms in until no line has to bend more than normal | New | Question open |
+| 9 | A view that zooms in until no line has to bend more than normal | New | To do |
 
 ## The points
 
@@ -33,7 +33,7 @@ the code yet: that is the first step of each. A point that is done moves to `doc
 8.  **Lines between close cards.** When two connected cards stand almost above or below each other, their line partly disappears behind the cards. It has to be visible as a whole, and
     look clean.
 9.  **A view with room for the lines.** An option that zooms in by itself until no two cards are so close that the line between them needs extra bends. That can be very far in.
-    *   Open: does it zoom once when it is chosen, or stay on and adjust when cards are added or moved?
+    *   Decided: it zooms once, when it is chosen. It does not stay on, and nothing shifts when cards are added or moved.
 
 ## Order of work
 
