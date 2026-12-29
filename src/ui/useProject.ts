@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Conflict, type Settled, settleOpen } from '../core/conflicts';
-import { diffFiles, entryPath, findChanged, findConflicts, type Found, openProject, parseProject, rescueFiles, savedUnderOldName, serializeEntry, serializeProject, slugify } from '../core/format';
+import { diffFiles, entryPath, findChanged, findConflicts, type Found, openProject, parseProject, rescueFiles, savedByOlderVersion, savedUnderOldName, serializeEntry, serializeProject, slugify } from '../core/format';
 import type { Project } from '../core/model';
 import { Recorder } from '../core/recorder';
 import { aboutCopied, aboutSecond } from '../core/synced';
@@ -102,7 +102,7 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     if (text !== null) said.current.push(text);
     onMessage(text);
   };
-  /** A project from before the app got its new name, in which nothing was changed yet. Until then nothing is written, not even what is open; the first save then gives every file the new name. */
+  /** A project from before the app got its new name, or from an older version of the app, in which nothing was changed yet. Until then nothing is written, not even what is open; the first save then gives every file the new name and version. */
   const asFound = useRef(false);
   /** Counts what was put back from the history. The page of a novel holds its own text and order, so it is made anew then. */
   const [restored, setRestored] = useState(0);
@@ -557,7 +557,7 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     tell.current(null);
     saved.current = known;
     dropped.current = Object.fromEntries(Object.entries(left).map(([k, text]) => [nameIn(k), text]));
-    asFound.current = savedUnderOldName(known) && !settled.length; // an answer is a change by the writer
+    asFound.current = (savedUnderOldName(known) || savedByOlderVersion(known)) && !settled.length; // an answer is a change by the writer
     const writes = differs && !asFound.current;
     swap(dir, p);
     if (writes) setSaveState('pending');

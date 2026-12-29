@@ -671,8 +671,8 @@ if (part('text')) {
   await dateWindow.waitFor();
   const asked = await dateWindow.innerText();
   assert.match(asked, /“The market \(2\)”/);
-  assert.match(asked, /5 Frost 312/, 'its own date');
-  assert.match(asked, /7 Frost 312/, 'the date of the first half');
+  assert.match(asked, /5 Frost 311/, 'its own date');
+  assert.match(asked, /7 Frost 311/, 'the date of the first half');
   assert.match(asked, /no longer fits\. That is earlier than “The market”/, 'why');
   if (process.env.E2E_SHOTS) await win.screenshot({ path: path.join(process.env.E2E_SHOTS, 'date-window.png') });
   await win.keyboard.press('Escape');
@@ -1306,7 +1306,7 @@ if (part('adding')) {
   assert.equal((await ticked()).length, 11, 'every scene on all paths');
   assert.equal((await ticked()).includes('The old law'), false, 'lore is passed through, not ticked');
   // by date, as in the lists: the undated ones count with the date of the scene before them
-  const byDate = [['1|The forest|undated · 2 scenes', '2|The mountain|undated · 2 scenes', '3|The river|9 Frost 312 AM · 2 scenes']];
+  const byDate = [['1|The forest|undated · 2 scenes', '2|The mountain|undated · 2 scenes', '3|The river|9 Frost 311 · 2 scenes']];
   assert.deepEqual(await questions(), byDate);
   assert.match(await addWindow.getByTestId('path-question').innerText(), /After “The crossroads”, the timeline branches\./);
   assert.deepEqual(await willBe(), ['The bridge', 'The inn', 'The crossroads', 'The forest', 'The mill', 'The mountain', 'The cave', 'The river', 'The ferry', 'The gate', 'The throne']);
@@ -1328,7 +1328,7 @@ if (part('adding')) {
     assert.equal((await placed()).map((x) => x.replace(/^. The /, '')).join(' '), expected, `Arrow${key}`);
   }
   await leaveOut('The mountain');
-  assert.deepEqual(await questions(), [['1|The river|9 Frost 312 AM · 2 scenes', '–|The mountain|undated · 2 scenes', '2|The forest|undated · 2 scenes']]);
+  assert.deepEqual(await questions(), [['1|The river|9 Frost 311 · 2 scenes', '–|The mountain|undated · 2 scenes', '2|The forest|undated · 2 scenes']]);
   const expected = ['The bridge', 'The inn', 'The crossroads', 'The river', 'The ferry', 'The forest', 'The mill', 'The gate', 'The throne'];
   assert.deepEqual(await willBe(), expected);
   await picture('answered');
@@ -1340,14 +1340,14 @@ if (part('adding')) {
   assert.deepEqual(await placed(), ['1 The river', '2 The forest', '– The mountain']);
   // all paths left out: straight from the scene before the branch to the one where the paths meet
   await leaveOut('The river');
-  assert.deepEqual(await questions(), [['–|The river|9 Frost 312 AM · 2 scenes', '1|The forest|undated · 2 scenes', '–|The mountain|undated · 2 scenes']]);
+  assert.deepEqual(await questions(), [['–|The river|9 Frost 311 · 2 scenes', '1|The forest|undated · 2 scenes', '–|The mountain|undated · 2 scenes']]);
   await leaveOut('The forest');
-  assert.deepEqual(await questions(), [['–|The river|9 Frost 312 AM · 2 scenes', '–|The forest|undated · 2 scenes', '–|The mountain|undated · 2 scenes']]);
+  assert.deepEqual(await questions(), [['–|The river|9 Frost 311 · 2 scenes', '–|The forest|undated · 2 scenes', '–|The mountain|undated · 2 scenes']]);
   assert.deepEqual(await willBe(), ['The bridge', 'The inn', 'The crossroads', 'The gate', 'The throne']);
   await picture('all-left-out');
   // with the third path back, the scene where the other two meet is a path beside it
   await leaveOut('The mountain');
-  assert.deepEqual(await questions(), [['–|The river|9 Frost 312 AM · 2 scenes', '–|The forest|undated · 2 scenes', '1|The mountain|undated · 2 scenes', '2|The gate|undated · 2 scenes']]);
+  assert.deepEqual(await questions(), [['–|The river|9 Frost 311 · 2 scenes', '–|The forest|undated · 2 scenes', '1|The mountain|undated · 2 scenes', '2|The gate|undated · 2 scenes']]);
   assert.deepEqual(await willBe(), ['The bridge', 'The inn', 'The crossroads', 'The mountain', 'The cave', 'The gate', 'The throne']);
   await dragPath('The gate', 'The mountain');
   assert.deepEqual((await willBe()).slice(3), ['The gate', 'The throne', 'The mountain', 'The cave']);

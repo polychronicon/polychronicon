@@ -4,12 +4,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { checkCalendar } from '../../core/cal/checks';
 import { compile } from '../../core/cal/engine';
-import { applyCalendars } from '../../core/cal/projectOps';
+import { applyCalendars, keepErasAtFirst } from '../../core/cal/projectOps';
 import { CalSystem, dateGroups } from '../../core/cal/system';
 import { duplicateDef } from '../../core/cal/templates';
 import type { CalendarDef, CalendarMatch } from '../../core/cal/types';
 import type { Project } from '../../core/model';
-import { NumInput } from './fields';
+import { YearInput } from './fields';
 import { MatchingSection } from './Matching';
 import { NewCalendar } from './NewCalendar';
 import { Relationships } from './Relationships';
@@ -49,7 +49,8 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const dirty = cals !== project.calendars || matches !== project.matches || viewCal !== project.view.calendar;
 
-  const sys = useMemo(() => new CalSystem(cals, matches, project.entries), [cals, matches, project.entries]);
+  // with the eras by which the dates are read, or a changed era moves the calendars that are matched by an entry
+  const sys = useMemo(() => new CalSystem(keepErasAtFirst(project.calendars, cals), matches, project.entries), [cals, matches, project]);
   const def = cals.find((c) => c.id === sel);
   const eng = def ? compile(def) : null;
 
@@ -233,7 +234,7 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
                       <button className="ghost" onClick={() => setYear(previewYear - 1)} type="button">
                         ◀
                       </button>
-                      <NumInput value={previewYear} onChange={(v) => v !== undefined && setYear(v)} width={80} testId="cal-preview-year" />
+                      <YearInput eng={eng!} value={previewYear} onChange={(v) => v !== undefined && setYear(v)} width={80} testId="cal-preview-year" />
                       <button className="ghost" onClick={() => setYear(previewYear + 1)} type="button">
                         ▶
                       </button>

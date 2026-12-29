@@ -1,7 +1,7 @@
 // Checking a calendar while it is being built: hard errors (it can't work like
 // this), warnings (it works, but probably not as intended) and facts to check by eye.
 
-import { compile } from './engine';
+import { type CalendarEngine, compile } from './engine';
 import { lcm } from './rules';
 import type { StructureEngine } from './structure';
 import type { CalendarDef, Structure } from './types';
@@ -21,7 +21,7 @@ const fmt = (n: number, digits = 4) => (Number.isInteger(n) ? String(n) : n.toFi
 const plural = (n: number, w: string) => `${fmt(n, 1)} ${w}${n === 1 ? '' : 's'}`;
 
 /** can rules make an item shorter than 0 days? checked year by year over the rule pattern */
-function negativeCheck(eng: StructureEngine, where: string, out: CheckReport) {
+function negativeCheck(eng: StructureEngine, where: string, out: CheckReport, label: (y: number) => string) {
   const s = eng.s;
   if (s.mode !== 'year') return;
   const pre = where ? `${where}: ` : '';
@@ -36,7 +36,7 @@ function negativeCheck(eng: StructureEngine, where: string, out: CheckReport) {
       let len = it.days;
       for (const r of s.rules) if (eng.ruleFires(r.id, y)) for (const e of r.effects) if (e.item === it.id) len += e.days;
       if (len < 0) {
-        out.errors.push(`${pre}Rules make "${it.name}" shorter than 0 days, for example in year ${y}.`);
+        out.errors.push(`${pre}Rules make "${it.name}" shorter than 0 days, for example in year ${label(y)}.`);
         break;
       }
     }
@@ -79,6 +79,16 @@ function structureChecks(s: Structure, where: string, out: CheckReport) {
   }
 }
 
+/** "The years 3111 to 3119 have", or the days when it does not begin or end at New Year */
+function stretch(cal: CalendarEngine, { first, last }: { first: number; last: number }): string {
+  const [a, b] = [cal.yearOf(first), last === Infinity ? Infinity : cal.yearOf(last)];
+  const day = (n: number) => cal.format(n, 'day', undefined, { plain: true });
+  const whole = cal.yearStart(a) === first;
+  if (b === Infinity) return whole ? `The years from ${cal.yearLabelOfYear(a)} on have` : `The time from ${day(first)} on has`;
+  if (!whole || cal.yearStart(b + 1) - 1 !== last) return `The time from ${day(first)} to ${day(last)} has`;
+  return a === b ? `The year ${cal.yearLabelOfYear(a)} has` : `The years ${cal.yearLabelOfYear(a)} to ${cal.yearLabelOfYear(b)} have`;
+}
+
 export function checkCalendar(def: CalendarDef, fromYear = 0): CheckReport {
   const out: CheckReport = { errors: [], warnings: [], facts: [] };
   if (!def.name.trim()) out.errors.push('The calendar needs a name.');
@@ -87,25 +97,23 @@ export function checkCalendar(def: CalendarDef, fromYear = 0): CheckReport {
   const cal = compile(def);
   for (const e of cal.errors) if (!out.errors.includes(e)) out.errors.push(e);
   if (!cal.ok) return out;
-  cal.phases.forEach((p, k) => negativeCheck(p.engine, p.reform?.name ?? '', out));
+  cal.phases.forEach((p, k) => negativeCheck(p.engine, p.reform?.name ?? '', out, (y) => cal.yearLabelOfYear(y)));
 
   const isCount = cal.isCount;
   // eras
   if (!isCount) {
-    const starts = new Map<string, string>();
+    const names = new Map<string, number>();
     for (const e of def.eras) {
       if (!e.name.trim()) out.errors.push('Every era needs a name.');
-      if (e.start) {
-        const key = `${e.start.year}/${e.start.item ?? ''}/${e.start.day ?? ''}`;
-        if (starts.has(key)) out.errors.push(`"${e.name}" and "${starts.get(key)}" start on the same day.`);
-        starts.set(key, e.name);
-      } else if (e.direction === 'up') out.errors.push(`"${e.name}" needs a start, because it counts up.`);
-      if (e.direction === 'down') {
-        const eras = cal.sortedEras();
-        const i = eras.indexOf(e);
-        if (i === eras.length - 1) out.errors.push(`"${e.name}" counts down, so another era has to follow it.`);
-      }
+      const key = e.name.trim().toLowerCase();
+      names.set(key, (names.get(key) ?? 0) + 1);
+      if (!e.start && e.direction === 'up') out.errors.push(`"${e.name}" needs a start, because it counts up.`);
+      const { first, last } = cal.rangeOf(e.id)!;
+      if (e.direction === 'down' && last === Infinity) out.errors.push(`"${e.name}" counts down, so it has to end: on a date, or because another era follows it.`);
+      if (last < first) out.warnings.push(`"${e.name}" ends before it starts.`);
     }
+    for (const [k, n] of names) if (n > 1 && k) out.warnings.push(`${n} eras are called "${k}", so choosing that name for a date is ambiguous.`);
+    for (const g of cal.gaps()) out.warnings.push(`${stretch(cal, g)} no era.`);
     if (def.inUse.from && def.inUse.until) {
       const a = cal.toDay(def.inUse.from);
       const b = cal.toDay(def.inUse.until);

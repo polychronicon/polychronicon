@@ -63,6 +63,7 @@ export function serializeEntry(e: ExtraEntry): string {
     const out: Record<string, string> = { type: t.type, value: t.value };
     if (t.calendar) out.calendar = t.calendar;
     if (t.entry) out.entry = t.entry;
+    if (t.era && t.type === 'year') out.era = t.era;
     return out;
   });
   head.created = e.created;
@@ -97,6 +98,7 @@ export function parseEntry(file: string, fallbackId: string, time = Date.now()):
           const tag: Tag = { type: str(r.type, 'tag'), value: str(r.value) };
           if (typeof r.calendar === 'string' && r.calendar) tag.calendar = r.calendar;
           if (typeof r.entry === 'string' && r.entry) tag.entry = r.entry;
+          if (tag.type === 'year' && typeof r.era === 'string' && r.era) tag.era = r.era;
           return tag;
         })
     : [];
@@ -490,6 +492,9 @@ export const savedUnderOldName = (files: Record<string, string>) =>
     const format = k.endsWith('.json') ? JSON.parse(text)?.format : null;
     return isOldFormat(format, FORMAT_ID) || isOldFormat(format, NOVEL_FORMAT_ID);
   });
+
+/** Was the project saved by an older version of the app? Only for files that `parseProject` could read. */
+export const savedByOlderVersion = (files: Record<string, string>) => !(JSON.parse(files[PROJECT_FILE]).version >= FORMAT_VERSION);
 
 const clampRatio = (v: unknown) => (typeof v === 'number' && v >= 0.15 && v <= 0.85 ? v : 0.5);
 

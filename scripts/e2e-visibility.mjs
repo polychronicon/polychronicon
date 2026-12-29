@@ -148,7 +148,7 @@ for (let i = 0; i < N; i++) await put(`entries/entry-${pad(i)}--${id(i)}.md`, ol
 await put('novels/the-book--n1.json', json({ format: 'chronicle-novel', version: 1, id: 'n1', name: 'The book', contents: [{ scene: id(0) }, { scene: id(1) }, { chapter: 'c1', title: 'Two' }, { scene: id(3) }, { scene: id(5) }] }));
 await put('timeline.json', json({ format: 'polychronicon-project', // as if a save was cut short after this file
    version: 2, links: Array.from({ length: N - 1 }, (_, i) => ({ id: `k${i}`, source: id(i >> 1), target: id(i + 1), note: i % 5 ? '' : `Because ${i}` })), manual: { [id(1)]: { tDay: 12.5, lane: 2, pinned: true }, [id(3)]: { tDay: 40, lane: -1 } } }));
-const oldProject = { ...fromSample, format: 'chronicle-project', name: 'Old world', typeDefaults: { bible: { timeline: false }, map: { timeline: false } }, categories: ['People'] };
+const oldProject = { ...fromSample, format: 'chronicle-project', version: 2, name: 'Old world', typeDefaults: { bible: { timeline: false }, map: { timeline: false } }, categories: ['People'] };
 oldProject.view = { ...fromSample.view, scaleMode: 'true', workspace: { ...fromSample.view.workspace, mode: 'write', panes: [{ tabs: [id(1), id(3)], active: id(3) }, ...fromSample.view.workspace.panes.slice(1).map(() => ({ tabs: [], active: null }))], listGroup: 'type', collapsed: ['type:bible', 'type:map'] } };
 await put('project.json', json(oldProject));
 const then = await filesIn(oldDir);
@@ -211,13 +211,13 @@ let changed = 0;
 for (const k of Object.keys(then)) {
   if (k === 'project.json') continue;
   if (now[k] !== then[k]) changed++;
-  const [from, to] = k.startsWith('entries/') ? ['\ntype: bible\n', '\ntype: lore\n'] : ['{\n  "format": "chronicle-', '{\n  "format": "polychronicon-'];
+  const [from, to] = k === 'timeline.json' ? ['"version": 2', '"version": 3'] : k.startsWith('entries/') ? ['\ntype: bible\n', '\ntype: lore\n'] : ['{\n  "format": "chronicle-', '{\n  "format": "polychronicon-'];
   assert.equal(now[k], then[k].replace(from, to), k);
 }
-assert.equal(changed, had.bible + 1, 'the Bible entries and the novel');
+assert.equal(changed, had.bible + 2, 'the Bible entries, the novel, and the version in timeline.json');
 const { typeDefaults, view, ...rest } = JSON.parse(now['project.json']);
 const { typeDefaults: _, view: oldView, ...oldRest } = JSON.parse(then['project.json']);
-assert.deepEqual(rest, { ...oldRest, format: 'polychronicon-project' });
+assert.deepEqual(rest, { ...oldRest, format: 'polychronicon-project', version: 3 });
 assert.deepEqual(typeDefaults, { map: { timeline: false } }, 'the old setting for Bible is gone, the others stay');
 assert.notEqual(view.pxPerDay, oldView.pxPerDay, 'the scale was fitted to the window at opening');
 assert.deepEqual(view, { ...oldView, pxPerDay: view.pxPerDay, workspace: { ...oldView.workspace, mode: 'timeline', collapsed: ['type:map'] } });

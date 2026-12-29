@@ -163,7 +163,7 @@ describe('the place in each novel', () => {
     const files = serializeProject(at(both));
     expect(places(files)).toEqual(both);
     expect(serializeProject(parseProject(files))).toEqual(files);
-    expect(JSON.parse(files['project.json']).version).toBe(2);
+    expect(JSON.parse(files['project.json']).version).toBe(3);
   });
 
   it('is not written when the novel is gone, or the scene is no longer in it, so that opening changes no file', () => {

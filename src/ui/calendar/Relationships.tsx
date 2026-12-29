@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import type { CalSystem } from '../../core/cal/system';
 import type { CalendarDef } from '../../core/cal/types';
-import { NumInput } from './fields';
+import { YearInput } from './fields';
 
 const fmt = (n: number, d = 2) => (Number.isInteger(n) ? String(n) : n.toFixed(d).replace(/0+$/, '').replace(/\.$/, ''));
 
@@ -48,7 +48,7 @@ export function Relationships({ calendars, sys, startA, startB, refDay }: { cale
               <h4>One year side by side</h4>
               <div className="cf-sentence">
                 {ea.name} year
-                <NumInput value={year} onChange={(v) => v !== undefined && setYear(v)} width={80} testId="rel-year" />
+                <YearInput eng={ea} value={year} onChange={(v) => v !== undefined && setYear(v)} width={80} testId="rel-year" />
                 <button className="ghost" onClick={() => setYear(year - 1)} type="button">
                   ◀
                 </button>

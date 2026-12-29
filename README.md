@@ -60,7 +60,7 @@ To work on the app, begin with `CLAUDE.md` and `docs/INDEX.md`: the rules, and a
 - Drag from the dot on a card's right edge onto a later entry to connect them. Connections
   that would run backwards in order or in time are refused, with the reason.
 - Hover the dot on a connection to read why two entries are linked; click it to write the note.
-- Give an entry a year (and optionally era, month, day) in the panel on the right and it
+- Give an entry a year (and optionally month, day and era) in the panel on the right and it
   snaps to its place on the time axis. Undated entries sit between their neighbours.
 - Scroll to zoom through time, Ctrl+scroll to zoom the view, drag empty space to pan, F to fit.
 - **Compact** squeezes long empty stretches of history (the axis shows how much time each
@@ -262,7 +262,7 @@ calendars, running counts with day cycles, calendars that were reformed part-way
   months and days outside months, leap rules (every N years with exceptions, positions in a cycle,
   listed years, limited to a range, depending on other rules), leap months and leap festival days,
   weeks (restarting each month or year, paused by festival days, a different week per month), day and
-  year cycles, eras (starting mid-year, by anniversary, counting down), year zero or not, Roman or named
+  year cycles, eras (starting mid-year, by anniversary, counting down, with an end of their own, several at a time), a count of years that goes on through them, year zero or not, Roman or named
   years, moons (including erratic ones), seasons (fixed or following the sun) with weather notes,
   holidays (by date, by weekday, by moon), time of day, reforms, the date format, and when the calendar
   was in use. A live year grid and a list of checks update as you type; *Done* stays disabled while
@@ -393,6 +393,11 @@ programs put at the start of a text file, does no harm.
   `timeline.sync-conflict-20261226-101500-ABCDEFG.json` or `timeline - Copy.json`, a message names it at each opening. The app does not read,
   change or move that file. Connections, places of cards, calendars or tag types that are only in there do not show. To get the message away,
   move the file out of the folder. There is no message when it says the same as the file that is open.
+
+### Projects from v1.0.1
+
+They open with every date on the same day. Opening one and looking around in it changes no file. **After the first change, v1.0.1 can't open the
+project any more.** Make a copy of the folder first if you still want to use that version.
 
 ### Projects from before v0.9
 

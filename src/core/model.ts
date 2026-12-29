@@ -23,6 +23,8 @@ export interface Tag {
   calendar?: string;
   /** the entry this tag refers to (its value follows the entry's title) */
   entry?: string;
+  /** a year tag: the era that the writer chose for the date (missing = by date) */
+  era?: string;
 }
 
 /** Built-in time tag types. Any other tag type is free text (character, place, thread...). */
@@ -174,7 +176,8 @@ export interface Aside {
 }
 
 export const FORMAT_ID = 'polychronicon-project';
-export const FORMAT_VERSION = 2;
+/** 3: after version 1.0.1. It counts once for all changes since then (docs/UPCOMING.md), so do not raise it again before the next release. */
+export const FORMAT_VERSION = 3;
 
 export function newProject(name: string): Project {
   const cal = standardCalendar();

@@ -6,10 +6,10 @@
 // calendars. Matches are worked through outwards from the main calendar; the first
 // match that reaches a calendar sets its offset, and any further matches are checks.
 
-import { type LocalResult, resolveLocal } from '../dates';
+import { type ChosenEra, type LocalResult, resolveLocal } from '../dates';
 import type { Entry, Tag } from '../model';
 import { isTimeTag } from '../model';
-import { type CalendarEngine, compile, type Precision } from './engine';
+import { type CalendarEngine, compile, type EraShow, type Precision } from './engine';
 import type { CalendarDef, CalendarMatch } from './types';
 
 export interface MatchState {
@@ -29,8 +29,10 @@ export interface ResolvedDate {
   calendar: string;
   /** the date as written, in its own calendar */
   label: string;
+  /** the era that the writer chose for it */
+  chosen?: ChosenEra;
   /** the same entry dated in other calendars, and how far those dates are off */
-  others: { calendar: string; day: number; label: string; diff: number }[];
+  others: { calendar: string; day: number; label: string; diff: number; chosen?: ChosenEra }[];
 }
 
 export type DateResult = { ok: true; date: ResolvedDate | null } | { ok: false; error: string };
@@ -172,11 +174,11 @@ export class CalSystem {
   }
 
   /** a shared-count day shown in a calendar ("—" when that calendar wasn't in use) */
-  format(id: string, abs: number, precision: Precision = 'day'): string {
+  format(id: string, abs: number, precision: Precision = 'day', show?: EraShow): string {
     const eng = this.engines.get(id);
     if (!eng) return '?';
     const local = this.local(id, abs);
-    const s = eng.format(local, precision);
+    const s = eng.format(local, precision, undefined, show);
     const frac = local - Math.floor(local);
     return precision === 'day' && frac > 1e-9 && s !== '—' ? `${s}, ${eng.formatTime(frac)}` : s;
   }
@@ -193,9 +195,10 @@ export class CalSystem {
       if (!r.ok) return { ok: false, error: groups.length > 1 ? `${eng.name}: ${r.error}` : r.error };
       if (!r.date) continue;
       const day = this.abs(g.calendar, r.date.local);
-      const label = this.format(g.calendar, day, r.date.precision);
-      if (!primary) primary = { day, precision: r.date.precision, calendar: g.calendar, label, others };
-      else others.push({ calendar: g.calendar, day, label, diff: Math.floor(day) - Math.floor(primary.day) });
+      const { chosen } = r.date;
+      const label = this.format(g.calendar, day, r.date.precision, { chosen: chosen?.id });
+      if (!primary) primary = { day, precision: r.date.precision, calendar: g.calendar, label, others, ...(chosen ? { chosen } : {}) };
+      else others.push({ calendar: g.calendar, day, label, diff: Math.floor(day) - Math.floor(primary.day), ...(chosen ? { chosen } : {}) });
     }
     return { ok: true, date: primary };
   }

@@ -21,9 +21,9 @@ describe('several calendars', () => {
     expect(d.calendar).toBe(ald.id);
     expect(d.others).toHaveLength(1);
     expect(d.others[0].diff).toBe(0);
-    expect(sys.format(elv.id, d.day)).toBe('1 First Leaf 1 SP');
+    expect(sys.format(elv.id, d.day)).toBe('1 First Leaf 1');
     // the day before is the last day of the elves' reckoning before the pact
-    expect(sys.format(elv.id, d.day - 1)).toMatch(/Hush Moon 1 BP$/);
+    expect(sys.format(elv.id, d.day - 1)).toMatch(/Hush Moon 0$/);
     // both calendars see the Silvermoon new on that day
     expect(sys.engine(ald.id)!.moonPhaseName(ald.moons[0], sys.local(ald.id, d.day))).toBe('new');
     expect(sys.engine(elv.id)!.moonPhaseName(elv.moons[0], sys.local(elv.id, d.day))).toBe('new');
@@ -43,8 +43,8 @@ describe('several calendars', () => {
     const sys = systemOf(p);
     const d = sys.entryDate(e)!;
     expect(d.calendar).toBe(elv.id);
-    expect(sys.format(elv.id, d.day)).toBe('10 Bud Moon 3 SP');
-    expect(sys.format(p.calendars[0].id, d.day)).toMatch(/AE$/);
+    expect(sys.format(elv.id, d.day)).toBe('10 Bud Moon 3');
+    expect(sys.format(p.calendars[0].id, d.day)).toMatch(/ -\d+$/); // in the Age of Embers
   });
 
   it('uses extra matches as checks and reports disagreements', () => {

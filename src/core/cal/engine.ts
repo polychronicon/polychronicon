@@ -71,13 +71,27 @@ export function fromRoman(s: string): number | null {
   return toRoman(n) === v ? n : null;
 }
 
+/** The days on which an era runs, the last one included. */
+export interface EraRange {
+  era: Era;
+  first: number;
+  last: number;
+}
+
+/** How the era of a date shows. `chosen`: the id of the era that the writer chose for it. `plain`: leave eras out. */
+export interface EraShow {
+  chosen?: string;
+  plain?: boolean;
+}
+
 const cmpParts = (a: DateParts, b: DateParts) => a.year - b.year || a.item - b.item || a.day - b.day;
 
 export class CalendarEngine {
   readonly phases: Phase[] = [];
   readonly errors: string[] = [];
   readonly isCount: boolean;
-  private eraStarts: { era: Era; start: number }[] = [];
+  /** in the order in which they start; of two that start on one day, the one lower in the list comes last */
+  readonly eraRanges: EraRange[] = [];
   private inUseFrom = -Infinity;
   private inUseUntil = Infinity;
   private festCache = new Map<number, { festival: Festival; day: number }[]>();
@@ -126,9 +140,11 @@ export class CalendarEngine {
       this.pausedAt[k] = this.pausedInPhase(k - 1, start);
     }
     if (!this.isCount) {
-      this.eraStarts = def.eras
-        .map((era) => ({ era, start: era.start ? this.eraStartDay(era) : -Infinity }))
-        .sort((a, b) => a.start - b.start);
+      const starts = def.eras.map((era) => ({ era, first: era.start ? this.eraStartDay(era) : -Infinity })).sort((a, b) => (a.first === b.first ? 0 : a.first - b.first));
+      for (const { era, first } of starts) {
+        const next = starts.find((x) => x.first > first);
+        this.eraRanges.push({ era, first, last: era.end === 'never' ? Infinity : era.end ? this.eraEndDay(era.end) : next ? next.first - 1 : Infinity });
+      }
       if (def.inUse.from) {
         const d = this.toDay(def.inUse.from);
         if (typeof d === 'number') this.inUseFrom = d;
@@ -373,17 +389,59 @@ export class CalendarEngine {
     return typeof d === 'number' ? d : this.yearStart(s.year);
   }
 
+  private eraEndDay(end: Exclude<Era['end'], string | undefined>): number {
+    const part = end.item === undefined ? undefined : this.layout(end.year).filter((l) => l.index === end.item).at(-1);
+    if (!part) return this.yearStart(end.year + 1) - 1;
+    const d = end.day === undefined ? null : this.toDay({ year: end.year, item: part.index, day: end.day });
+    return typeof d === 'number' ? d : part.start + part.length - 1;
+  }
+
+  /** the era that runs on this day; of several, the one that started last */
   eraAt(n: number): Era | null {
-    let found: Era | null = null;
-    for (const e of this.eraStarts) if (e.start <= n) found = e.era;
-    return found;
+    return this.eraRanges.filter((r) => r.first <= n && n <= r.last).at(-1)?.era ?? null;
   }
 
   sortedEras(): Era[] {
-    return this.eraStarts.map((e) => e.era);
+    return this.eraRanges.map((r) => r.era);
   }
 
-  /** the year number shown inside an era (no era: the plain year) */
+  rangeOf(id: string): EraRange | undefined {
+    return this.eraRanges.find((r) => r.era.id === id);
+  }
+
+  /** the first of these days on which the era runs */
+  firstDayIn(r: EraRange, from: number, to: number): number | null {
+    const day = Math.max(r.first, from);
+    return day <= Math.min(r.last, to) ? day : null;
+  }
+
+  /** The stretches without an era, when that is a mistake. The time before the first era never is. */
+  gaps(): { first: number; last: number }[] {
+    const out: { first: number; last: number }[] = [];
+    if (this.def.eraGaps !== false || !this.eraRanges.length) return out;
+    let end = this.eraRanges[0].first - 1;
+    const add = (first: number, last: number) => {
+      const gap = { first: Math.max(first, this.inUseFrom), last: Math.min(last, this.inUseUntil) };
+      if (gap.first <= gap.last) out.push(gap);
+    };
+    for (const r of this.eraRanges.filter((x) => x.last >= x.first)) {
+      if (r.first > end + 1) add(end + 1, r.first - 1);
+      end = Math.max(end, r.last);
+    }
+    if (end !== Infinity) add(end + 1, Infinity);
+    return out;
+  }
+
+  /** the last day of a date that starts on day n and is known this precisely */
+  lastDayOf(n: number, precision: Precision): number {
+    n = Math.floor(n);
+    if (precision === 'day' || this.isCount) return n;
+    const y = this.yearOf(n);
+    const part = precision === 'month' ? this.layout(y).find((l) => l.start <= n && n < l.start + l.length) : undefined;
+    return (part ? part.start + part.length : this.yearStart(y + 1)) - 1;
+  }
+
+  /** the year number inside an era (no era: the own year) */
   eraYear(era: Era | null, d: CalDate): number {
     if (!era) return d.year;
     const s = era.start;
@@ -418,45 +476,63 @@ export class CalendarEngine {
     return y;
   }
 
-  /** a counting-down era reaches its first year number in the year the next era begins
-   *  (when that era begins mid-year) or in the year before it */
-  private downLastYear(era: Era): number | null {
-    const i = this.eraStarts.findIndex((e) => e.era === era);
-    const next = this.eraStarts[i + 1];
-    if (!next?.era.start) return null;
-    const y = next.era.start.year;
-    return next.start > this.yearStart(y) ? y : y - 1;
+  /** a counting-down era reaches its first year number in the year of its last day */
+  downLastYear(era: Era): number | null {
+    const last = this.rangeOf(era.id)?.last ?? Infinity;
+    return Number.isFinite(last) ? this.yearOf(last) : null;
+  }
+
+  // The own year is what the app calculates with. The overall year is the same count from the year that the writer calls 1.
+  // Both have a 0. Only what the writer reads or types knows that a calendar can go from 1 BC to 1.
+
+  overallOf(own: number): number {
+    return own - (this.def.yearOne ?? 1) + 1;
+  }
+  ownOf(overall: number): number {
+    return overall + (this.def.yearOne ?? 1) - 1;
   }
 
   yearName(y: number): string | null {
     return this.def.yearNames.find((n) => n.year === y)?.name ?? null;
   }
 
-  private yearNumberText(num: number, y: number): string {
-    if (this.def.yearStyle === 'roman') return toRoman(num);
-    if (this.def.yearStyle === 'name') return this.yearName(y) ?? String(num);
-    return String(num);
+  private numberText(n: number): string {
+    return this.def.yearStyle === 'roman' ? toRoman(n) : String(n);
   }
 
-  /** the full year label at day n, e.g. "412 AM" or "5 BC" */
+  /** The year as the writer sees it, without its era: "3412", "5 BC", or the name of the year. `names`: false for a number, also when the calendar shows names. */
+  yearLabelOfYear(own: number, names = true): string {
+    const name = names && this.def.yearStyle === 'name' ? this.yearName(own) : null;
+    if (name) return name;
+    const n = this.overallOf(own);
+    if (this.def.yearZero || n > 0) return this.numberText(n);
+    const num = this.numberText(1 - n);
+    const tag = this.def.beforeLabel || 'before 1';
+    return this.def.eraPosition === 'before' && this.def.beforeLabel ? `${tag} ${num}` : `${num} ${tag}`;
+  }
+
   yearLabel(n: number, d: CalDate = this.fromDay(n)): string {
-    const era = this.eraAt(n);
-    if (era) {
-      const num = this.yearNumberText(this.eraYear(era, d), d.year);
-      const tag = era.abbr || era.name;
-      return this.def.eraPosition === 'before' ? `${tag} ${num}` : `${num} ${tag}`;
-    }
-    if (!this.def.yearZero && d.year <= 0) {
-      const num = this.yearNumberText(1 - d.year, d.year);
-      const tag = this.def.beforeLabel || 'before 1';
-      return this.def.eraPosition === 'before' && this.def.beforeLabel ? `${tag} ${num}` : `${num} ${tag}`;
-    }
-    return this.yearNumberText(d.year, d.year);
+    return this.yearLabelOfYear(d.year);
   }
 
-  yearLabelOfYear(y: number): string {
-    const s = this.yearStart(y);
-    return this.yearLabel(s, { year: y, item: this.layout(y)[0]?.index ?? 0, day: 1, phase: this.phaseAt(s) });
+  /** "412 AM", or null when the era has no year on this day: it does not run, or it counts down and never ends */
+  eraYearLabel(era: Era, n: number | null): string | null {
+    const num = this.eraYearText(era, n);
+    const tag = era.abbr || era.name;
+    return num === null ? null : this.def.eraPosition === 'before' ? `${tag} ${num}` : `${num} ${tag}`;
+  }
+
+  private eraYearText(era: Era, n: number | null): string | null {
+    if (n === null || (era.direction === 'down' && this.downLastYear(era) === null)) return null;
+    return this.numberText(this.eraYear(era, this.fromDay(n)));
+  }
+
+  /** the era that shows with a date from day `n` to day `to`, and the first of those days on which it runs */
+  eraShown(n: number, to: number, chosen?: string): { era: Era; day: number | null } | null {
+    const r = chosen === undefined ? undefined : this.rangeOf(chosen);
+    if (r) return { era: r.era, day: this.firstDayIn(r, n, to) };
+    const era = this.eraAt(n);
+    return era && { era, day: n };
   }
 
   // ---- cycles ----------------------------------------------------------------
@@ -593,7 +669,7 @@ export class CalendarEngine {
     return n;
   }
 
-  format(n: number, precision: Precision = 'day', template?: string): string {
+  format(n: number, precision: Precision = 'day', template?: string, show: EraShow = {}): string {
     n = Math.floor(n);
     if (!this.ok) return '?';
     if (!this.inUse(n)) return '—';
@@ -608,13 +684,17 @@ export class CalendarEngine {
       else tpl = precision === 'month' ? f.month : f.date;
     }
     if (precision !== 'day' && !template) tpl = tpl.replace(/\{(d|D|d\?|w|wn|wk|wd)\}/g, '');
-    return this.render(tpl, n, d, item).replace(/\s+/g, ' ').replace(/\s+([,.)])/g, '$1').trim();
+    return this.render(tpl, n, d, item, show.plain ? null : this.eraShown(n, this.lastDayOf(n, precision), show.chosen)).replace(/\s+/g, ' ').replace(/\s+([,.)])/g, '$1').trim();
   }
 
-  private render(tpl: string, n: number, d: CalDate, item?: YearItem): string {
+  private besideYear(shown: { era: Era; day: number | null } | null): string {
+    if (!shown || !this.def.eraInDates) return '';
+    return this.def.eraInDates === 'name' ? `, ${shown.era.name}` : ` (${this.eraYearLabel(shown.era, shown.day) ?? shown.era.name})`;
+  }
+
+  private render(tpl: string, n: number, d: CalDate, item: YearItem | undefined, shown: { era: Era; day: number | null } | null): string {
     let wd: WeekdayInfo | null | undefined;
     const weekday = () => (wd === undefined ? (wd = this.weekday(n)) : wd);
-    const era = () => this.eraAt(n);
     return tpl.replace(/\{([a-zA-Z?]+)(?::([^}]+))?\}/g, (whole, tok: string, arg?: string) => {
       switch (tok) {
         case 'd':
@@ -632,15 +712,13 @@ export class CalendarEngine {
         case 'm':
           return String(this.monthNumber(d));
         case 'Y':
-          return this.yearLabel(n, d);
-        case 'y': {
-          const e = era();
-          return this.yearNumberText(e ? this.eraYear(e, d) : d.year, d.year);
-        }
+          return this.yearLabelOfYear(d.year) + this.besideYear(shown);
+        case 'y':
+          return (shown && this.eraYearText(shown.era, shown.day)) ?? this.yearLabelOfYear(d.year);
         case 'E':
-          return era()?.name ?? '';
+          return shown?.era.name ?? '';
         case 'e':
-          return era()?.abbr ?? '';
+          return shown?.era.abbr ?? '';
         case 'w':
           return weekday()?.name ?? '';
         case 'wn':
@@ -676,4 +754,20 @@ export function compile(def: CalendarDef): CalendarEngine {
     compiled.set(def, c);
   }
   return c;
+}
+
+const readers = new WeakMap<CalendarDef, CalendarEngine>();
+
+/**
+ * The calendar by which saved dates are read, exactly as version 1.0.1 read them: with the eras from before their first change.
+ * An `end` never counts here, because it would change the years of an era that counts down.
+ */
+export function readerOf(def: CalendarDef): CalendarEngine {
+  let r = readers.get(def);
+  if (!r) {
+    const eras = def.erasAtFirst ?? def.eras;
+    r = eras === def.eras && !eras.some((e) => e.end) ? compile(def) : new CalendarEngine({ ...def, eras: eras.map(({ end, ...e }) => e), erasAtFirst: undefined });
+    readers.set(def, r);
+  }
+  return r;
 }

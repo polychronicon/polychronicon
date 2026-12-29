@@ -185,10 +185,10 @@ describe('project format', () => {
     const o = new Date(0);
     o.setUTCFullYear(0, 0, 1);
     expect(n).toBe(Math.round((js.getTime() - o.getTime()) / 86400000));
-    expect(sys.format(p.calendars[0].id, n)).toBe('28 February 2000 AM');
-    // saving writes version 2 and drops the old key
+    expect(sys.format(p.calendars[0].id, n)).toBe('28 February 1999');
+    // saving writes the present version and drops the old key
     const saved = JSON.parse(serializeProject(p)['project.json']);
-    expect(saved.version).toBe(2);
+    expect(saved.version).toBe(3);
     expect(saved.calendar).toBeUndefined();
     expect(saved.calendars[0].structure.rules).toHaveLength(3);
   });

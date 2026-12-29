@@ -2,9 +2,9 @@
 // moment shown in every other calendar of the project.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Precision } from '../core/cal/engine';
+import type { CalendarEngine, Precision } from '../core/cal/engine';
 import { dateGroups, systemOf } from '../core/cal/system';
-import { resolveLocal, tagsForLocal } from '../core/dates';
+import { inNewForm, ownDate, resolveLocal, tagsForLocal, yearTag, yearToField } from '../core/dates';
 import { type Entry, isTimeTag, type Project, type Tag } from '../core/model';
 import { useWhenNew } from './useWhenNew';
 
@@ -20,10 +20,33 @@ const FIELDS = ['era', 'year', 'month', 'day', 'hour', 'minute', 'count'] as con
 type Draft = Record<(typeof FIELDS)[number], string>;
 
 const emptyDraft = (): Draft => ({ era: '', year: '', month: '', day: '', hour: '', minute: '', count: '' });
-function draftOf(tags: Tag[]): Draft {
+/** What is in the fields: the year as the writer sees it, and in `era` the name of the era that was chosen. */
+function draftOf(eng: CalendarEngine | undefined, tags: Tag[]): Draft {
   const d = emptyDraft();
   for (const t of tags) if ((FIELDS as readonly string[]).includes(t.type)) d[t.type as keyof Draft] = t.value;
-  return d;
+  if (!eng?.ok || eng.isCount) return d;
+  const own = ownDate(eng, tags);
+  return { ...d, year: yearToField(eng, tags), era: own ? (own.era ?? '') : tags.find((t) => t.type === 'year')?.era || d.era };
+}
+const sameDraft = (a: Draft, b: Draft) => FIELDS.every((k) => a[k].trim() === b[k].trim());
+
+/** What the fields say about the era of a date: the year inside it, the era that it has by itself, and what is wrong. */
+function aboutEra(eng: CalendarEngine, tags: Tag[]): { year: string | null; automatic: string | null; wrong: string | null } | null {
+  const r = resolveLocal(eng, tags);
+  if (!r.ok || !r.date) return null;
+  const { local, precision, chosen } = r.date;
+  const from = Math.floor(local);
+  const shown = eng.eraShown(from, eng.lastDayOf(local, precision), chosen?.id);
+  const automatic = eng.eraAt(from)?.name ?? null;
+  const year = shown && eng.eraYearLabel(shown.era, shown.day);
+  if (chosen && !chosen.id) return { year, automatic, wrong: `There is no era called ${chosen.name}.` };
+  if (chosen && shown && shown.day === null) {
+    const { first, last } = eng.rangeOf(chosen.id!)!;
+    const ended = last < from;
+    return { year, automatic, wrong: `${shown.era.name} ${ended ? 'ended' : 'begins'} in ${eng.yearLabelOfYear(eng.yearOf(ended ? last : first))}.` };
+  }
+  const gap = !chosen && eng.gaps().some((g) => g.first <= from && from <= g.last);
+  return { year, automatic, wrong: gap ? `There is no era in ${eng.yearLabelOfYear(eng.yearOf(from))}.` : null };
 }
 
 export function DateEditor({ project, entry, onSetTags, onDropped }: Props) {
@@ -65,20 +88,42 @@ export function DateEditor({ project, entry, onSetTags, onDropped }: Props) {
       for (const t of g.tags) {
         const tag: Tag = { type: t.type, value: t.value };
         if (g.calendar !== main) tag.calendar = g.calendar;
+        if (t.era) tag.era = t.era;
         time.push(tag);
       }
     const err = onSetTags(entry.id, [...time, ...others]);
-    setError(err);
-    refused.current = err;
+    refuse(err);
     return err;
   };
+  const refuse = (why: string | null) => {
+    setError(why);
+    refused.current = why;
+  };
 
-  const tagsFromDraft = (d: Draft): Tag[] =>
-    FIELDS.filter((k) => d[k].trim()).map((k) => ({ type: k, value: d[k].trim() }));
+  /** Always in the new form, see dates.ts. A string: why the year is refused. */
+  const tagsFromDraft = (cal: string, d: Draft): Tag[] | string => {
+    const eng = sys.engine(cal);
+    const tags: Tag[] = FIELDS.filter((k) => d[k].trim()).map((k) => ({ type: k, value: d[k].trim() }));
+    if (!eng?.ok || eng.isCount || !d.year.trim()) return tags;
+    const before = shown.find((g) => g.calendar === cal)!.tags;
+    const own = ownDate(eng, before);
+    // only the era is another one: the date stays where it is, also when it stands on a day that it does not name
+    if (own && sameDraft({ ...d, era: '' }, { ...draftOf(eng, before), era: '' })) return inNewForm(eng, before, own, d.era);
+    const year = yearTag(eng, d.year, d.era);
+    return 'error' in year ? year.error : tags.flatMap((t) => (t.type === 'era' ? [] : t.type === 'year' ? [year] : [t]));
+  };
 
   const apply = (cal: string, d: Draft) => {
+    const before = shown.find((g) => g.calendar === cal)!.tags;
+    if (sameDraft(d, draftOf(sys.engine(cal), before))) {
+      // nothing was changed, or it was changed back: a date is not written anew for that
+      setDrafts(({ [cal]: _, ...x }) => x);
+      return refuse(null);
+    }
     setDrafts((x) => ({ ...x, [cal]: d }));
-    writeTags(shown.map((g) => ({ calendar: g.calendar, tags: g.calendar === cal ? tagsFromDraft(d) : g.tags })));
+    const tags = tagsFromDraft(cal, d);
+    if (typeof tags === 'string') return refuse(tags);
+    writeTags(shown.map((g) => ({ calendar: g.calendar, tags: g.calendar === cal ? tags : g.tags })));
   };
 
   /** the moment of a group, for converting it into another calendar */
@@ -127,12 +172,21 @@ export function DateEditor({ project, entry, onSetTags, onDropped }: Props) {
       <label className="field-label">When</label>
       {shown.map((g, gi) => {
         const eng = sys.engine(g.calendar);
-        const d = drafts[g.calendar] ?? draftOf(g.tags);
+        const d = drafts[g.calendar] ?? draftOf(eng, g.tags);
+        const now = drafts[g.calendar] ? tagsFromDraft(g.calendar, d) : g.tags;
+        const about = eng?.ok && !eng.isCount && typeof now !== 'string' ? aboutEra(eng, now) : null;
         const set = (k: keyof Draft, v: string) => setDrafts((x) => ({ ...x, [g.calendar]: { ...d, [k]: v } }));
         const commit = (k: keyof Draft, v: string) => apply(g.calendar, { ...d, [k]: v });
-        const textField = (k: keyof Draft, label: string, testId: string, placeholder = '—') => (
+        const textField = (k: keyof Draft, label: string, testId: string, placeholder = '—', beside?: string | null) => (
           <label>
-            {label}
+            <span>
+              {label}
+              {beside && (
+                <span className="era-year" data-testid={gi === 0 ? 'date-era-year' : `date-era-year-${gi}`}>
+                  {beside}
+                </span>
+              )}
+            </span>
             <input
               value={d[k]}
               placeholder={placeholder}
@@ -177,19 +231,19 @@ export function DateEditor({ project, entry, onSetTags, onDropped }: Props) {
               <div className="date-grid">{textField('count', `Count (${(eng!.def.structure.units ?? []).map((u) => u.name).reverse().join('.')})`, 'date-count', '0.0.0.0.0')}</div>
             ) : (
               <div className="date-grid">
+                {textField('year', 'Year', 'date-year', '—', about?.year && `= ${about.year}`)}
                 <label>
                   Era
                   <select value={d.era} onChange={(e) => commit('era', e.target.value)} data-testid={gi === 0 ? 'date-era' : `date-era-${gi}`}>
-                    <option value="">—</option>
-                    {eng!.def.eras.map((er) => (
-                      <option key={er.id} value={er.name}>
-                        {er.name}
+                    <option value="">{about ? `By date (${about.automatic ?? 'no era'})` : 'By date'}</option>
+                    {[...new Set(eng!.def.eras.map((er) => er.name))].map((name) => (
+                      <option key={name} value={name}>
+                        {name}
                       </option>
                     ))}
-                    {!eng!.def.yearZero && eng!.def.beforeLabel && <option value={eng!.def.beforeLabel}>{eng!.def.beforeLabel}</option>}
+                    {d.era && !eng!.def.eras.some((er) => er.name === d.era) && <option value={d.era}>{d.era}</option>}
                   </select>
                 </label>
-                {textField('year', 'Year', 'date-year')}
                 <label>
                   Month
                   <select value={d.month} onChange={(e) => commit('month', e.target.value)} data-testid={gi === 0 ? 'date-month' : `date-month-${gi}`}>
@@ -206,6 +260,11 @@ export function DateEditor({ project, entry, onSetTags, onDropped }: Props) {
                 {showTime && textField('hour', `Hour (0–${eng!.def.time.hours - 1})`, 'date-hour')}
                 {showTime && textField('minute', 'Minute', 'date-minute')}
               </div>
+            )}
+            {about?.wrong && (
+              <p className="warn small" data-testid={gi === 0 ? 'date-era-wrong' : `date-era-wrong-${gi}`}>
+                {about.wrong}
+              </p>
             )}
           </div>
         );
@@ -249,7 +308,7 @@ export function DateEditor({ project, entry, onSetTags, onDropped }: Props) {
               {project.calendars
                 .filter((c) => c.id !== date.calendar)
                 .map((c) => {
-                  const s = sys.format(c.id, date.day, date.precision);
+                  const s = sys.format(c.id, date.day, date.precision, { chosen: date.others.find((o) => o.calendar === c.id)?.chosen?.id });
                   return (
                     <div key={c.id}>
                       <span className="muted">{c.name}</span>

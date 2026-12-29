@@ -2,7 +2,7 @@
 
 import { makeId } from '../id';
 import { blankDef, era, month, moon, rule, standardCalendar, week } from './templates';
-import type { CalendarDef, Structure } from './types';
+import type { CalendarDef, Era, Structure } from './types';
 import { DEFAULT_FORMATS } from './types';
 
 /** v0.1–v0.4 kept one calendar: months, weekdays, additive leap rules, eras by year, moons. */
@@ -33,6 +33,26 @@ const int = (v: unknown, d: number) => Math.floor(num(v, d));
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
 const arr = <T>(v: unknown, f: (x: any) => T): T[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object').map(f) : []);
 const parts = (p: any) => (p && typeof p === 'object' ? { year: int(p.year, 0), item: int(p.item, 0), day: int(p.day, 1) } : undefined);
+
+const startOf = (s: any) => ({ year: int(s.year, 0), ...(typeof s.item === 'number' ? { item: int(s.item, 0) } : {}), ...(typeof s.day === 'number' ? { day: int(s.day, 1) } : {}) });
+
+const cleanEra = (e: any): Era => ({
+  id: str(e.id) || makeId('a'),
+  name: str(e.name, 'Era'),
+  abbr: str(e.abbr),
+  start: e.start && typeof e.start === 'object' ? startOf(e.start) : null,
+  firstYear: int(e.firstYear, 1),
+  direction: e.direction === 'down' ? 'down' : 'up',
+  mode: e.mode === 'anniversary' ? 'anniversary' : 'calendar',
+  ...(e.end === 'never' ? { end: 'never' as const } : typeof e.end?.year === 'number' ? { end: startOf(e.end) } : {}),
+  ...(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(str(e.color)) ? { color: str(e.color) } : {}),
+});
+
+/** What version 1.0.1 knows of an era. Only that decides how a saved date is read. */
+export function eraAsAtFirst(e: Era): Era {
+  const { end, color, ...rest } = cleanEra(e);
+  return rest;
+}
 
 function cleanStructure(s: any): Structure {
   const mode = s?.mode === 'moon' || s?.mode === 'count' ? s.mode : 'year';
@@ -120,18 +140,13 @@ export function cleanCalendar(c: any): CalendarDef {
     beforeLabel: str(c?.beforeLabel),
     yearStyle: c?.yearStyle === 'roman' || c?.yearStyle === 'name' ? c.yearStyle : 'number',
     eraPosition: c?.eraPosition === 'before' ? 'before' : 'after',
-    eras: arr(c?.eras, (e) => ({
-      id: str(e.id) || makeId('a'),
-      name: str(e.name, 'Era'),
-      abbr: str(e.abbr),
-      start:
-        e.start && typeof e.start === 'object'
-          ? { year: int(e.start.year, 0), ...(typeof e.start.item === 'number' ? { item: int(e.start.item, 0) } : {}), ...(typeof e.start.day === 'number' ? { day: int(e.start.day, 1) } : {}) }
-          : null,
-      firstYear: int(e.firstYear, 1),
-      direction: e.direction === 'down' ? 'down' : 'up',
-      mode: e.mode === 'anniversary' ? 'anniversary' : 'calendar',
-    })),
+    eras: arr(c?.eras, cleanEra),
+    ...(int(c?.yearOne, 1) !== 1 ? { yearOne: int(c.yearOne, 1) } : {}),
+    ...(c?.eraStrip === false ? { eraStrip: false } : {}),
+    ...(c?.eraTint === true ? { eraTint: true } : {}),
+    ...(c?.eraInDates === 'year' || c?.eraInDates === 'name' ? { eraInDates: c.eraInDates } : {}),
+    ...(c?.eraGaps === false ? { eraGaps: false } : {}),
+    ...(Array.isArray(c?.erasAtFirst) ? { erasAtFirst: arr(c.erasAtFirst, eraAsAtFirst) } : {}),
     yearNames: arr(c?.yearNames, (n) => ({ year: int(n.year, 0), name: str(n.name) })),
     moons: arr(c?.moons, (m) => ({
       id: str(m.id) || makeId('o'),

@@ -13,6 +13,7 @@ const sorted = (_key: string, v: unknown) => (v && typeof v === 'object' && !Arr
 /**
  * What a file says, in one form. Left out is what only says how the window looks, because it changes nearly every time that the app is used:
  * `view.workspace` (the open view, tabs, panes and panels, and the place in each novel) and `view.pxPerDay` (how far the timeline is zoomed).
+ * The version of project.json and timeline.json is left out too: it says which app wrote the file, and not what is in it.
  * Null: it can't be read.
  */
 function contentOf(path: string, text: string): string | null {
@@ -20,6 +21,7 @@ function contentOf(path: string, text: string): string | null {
     const all = JSON.parse(text.replace(/^\uFEFF/, ''));
     if (!all || typeof all !== 'object') return null;
     if (typeof all.format === 'string') all.format = all.format.replace(OLD_NAME, 'polychronicon');
+    if (path === 'project.json' || path === 'timeline.json') delete all.version;
     if (path === 'project.json' && all.view && typeof all.view === 'object') {
       delete all.view.workspace;
       delete all.view.pxPerDay;

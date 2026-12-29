@@ -29,6 +29,9 @@ describe('a file says the same', () => {
     w.panes = [{ tabs: ['a', 'b'], active: 'b' }, ...w.panes.slice(1)];
     expect(saysTheSame('project.json', PROJECT, view(() => ({ workspace: w, pxPerDay: 7 })))).toBe(true);
   });
+  it('when an older version of the app wrote it', () => {
+    for (const [path, text] of [['project.json', PROJECT], ['timeline.json', TIMELINE]]) expect(saysTheSame(path, text, changed(text, (x) => (x.version = 2)))).toBe(true);
+  });
   it('but not when a setting of the project is different', () => {
     const others = {
       name: changed(PROJECT, (x) => (x.name = 'Another')),

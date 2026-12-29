@@ -1,8 +1,10 @@
 // Applying edited calendars and matches to a project, without losing or moving dates.
 
-import { tagsForLocal } from '../dates';
-import type { ManualPos, Project, Tag } from '../model';
+import { inNewForm, ownDate, resolveLocal, tagsForLocal } from '../dates';
+import type { Entry, ManualPos, Project, Tag } from '../model';
 import { isTimeTag } from '../model';
+import { type CalendarEngine, compile } from './engine';
+import { eraAsAtFirst } from './migrate';
 import { CalSystem, dateGroups, systemOf } from './system';
 import type { CalendarDef, CalendarMatch } from './types';
 
@@ -15,8 +17,62 @@ export interface CalendarChangeReport {
   backwards: number;
 }
 
+/**
+ * The calendars with the eras by which their saved dates are read, for those of which the eras changed. All that replaces the
+ * calendars of a project goes through this, or a changed era moves dates.
+ */
+export function keepErasAtFirst(old: CalendarDef[], next: CalendarDef[]): CalendarDef[] {
+  return next.map((c) => {
+    const was = old.find((x) => x.id === c.id);
+    if (!was || was === c) return c;
+    const eras = was.eras.map(eraAsAtFirst);
+    const changed = !!c.erasAtFirst || JSON.stringify(eras) !== JSON.stringify(c.eras.map(eraAsAtFirst));
+    const first = was.erasAtFirst ?? (changed ? eras : undefined);
+    if (JSON.stringify(first) === JSON.stringify(c.erasAtFirst)) return c;
+    const { erasAtFirst, ...rest } = c;
+    return first ? { ...rest, erasAtFirst: first } : rest;
+  });
+}
+
+/** A date after its calendar changed: with the new name of its era, and in the new form when the word for years before year 1 changed. */
+function followNames(tags: Tag[], old: CalendarEngine | undefined, now: CalendarEngine | undefined): Tag[] {
+  if (!old?.ok || !now?.ok || old.def === now.def) return tags;
+  const year = tags.find((t) => t.type === 'year');
+  const own = ownDate(old, tags);
+  const word = (c: CalendarEngine) => c.def.beforeLabel.trim().toLowerCase();
+  const eraTag = tags.find((t) => t.type === 'era')?.value.trim().toLowerCase();
+  if (eraTag && own && !own.era && eraTag === word(old) && word(old) !== word(now)) return inNewForm(now, tags, own);
+  if (eraTag || !year?.era) return tags;
+  const r = resolveLocal(old, tags);
+  const id = r.ok ? r.date?.chosen?.id : old.def.eras.find((e) => e.name === year.era)?.id;
+  const [was, is] = [old, now].map((c) => c.def.eras.find((e) => e.id === id)?.name);
+  return was && is && was !== is ? tags.map((t) => (t === year ? { ...t, era: is } : t)) : tags;
+}
+
+/** The entries of a project after these calendars came in the place of its own. */
+export function entriesAfter(p: Project, calendars: CalendarDef[]): Record<string, Entry> {
+  const [old, now] = [systemOf(p), new Map(calendars.map((c) => [c.id, compile(c)]))];
+  const entries = { ...p.entries };
+  for (const e of Object.values(p.entries)) {
+    if (!e.tags.some((t) => t.type === 'era' || t.era)) continue;
+    let tags = e.tags;
+    for (const g of dateGroups(e.tags, old.mainId)) {
+      const next = followNames(g.tags, old.engine(g.calendar), now.get(g.calendar));
+      if (next === g.tags) continue;
+      const at = tags.indexOf(g.tags[0]);
+      const rest = tags.filter((t) => !g.tags.includes(t));
+      tags = [...rest.slice(0, at), ...next, ...rest.slice(at)];
+    }
+    if (tags !== e.tags) entries[e.id] = { ...e, tags };
+  }
+  return entries;
+}
+
 export function applyCalendars(p: Project, calendars: CalendarDef[], matches: CalendarMatch[]): { project: Project; report: CalendarChangeReport } {
-  const oldSys = systemOf(p);
+  const asWas = p;
+  calendars = keepErasAtFirst(p.calendars, calendars);
+  p = { ...p, entries: entriesAfter(p, calendars) };
+  const oldSys = systemOf(asWas);
   const oldMain = p.calendars[0]?.id;
   const newMain = calendars[0]?.id;
   const keep = new Set(calendars.map((c) => c.id));
@@ -44,6 +100,7 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
       for (const t of g.tags) {
         const tag: Tag = { type: t.type, value: t.value };
         if (g.calendar !== newMain) tag.calendar = g.calendar;
+        if (t.era) tag.era = t.era;
         time.push(tag);
       }
     const tags = [...time, ...e.tags.filter((t) => !isTimeTag(t))];

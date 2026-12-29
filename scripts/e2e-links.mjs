@@ -314,7 +314,7 @@ await field('date-year').fill('400');
 await field('date-year').press('Enter');
 await field('date-error').waitFor();
 assert.equal(await count(), 0, 'the panel gives the reason itself while it is open');
-await field('date-year').fill('312');
+await field('date-year').fill('311');
 await card(other2).first().click();
 await panelOf(other2, '20');
 assert.equal(await count(), 0);

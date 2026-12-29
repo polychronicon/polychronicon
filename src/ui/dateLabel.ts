@@ -7,7 +7,7 @@ export function dateLabel(sys: CalSystem, viewId: string | undefined, d: Resolve
   const view = sys.pick(viewId);
   const own = sys.def(d.calendar)?.name ?? '';
   if (view === d.calendar) return { text: d.label, title: d.others.length ? `${d.label} (${own})` : d.label };
-  const shown = sys.format(view, d.day, d.precision);
+  const shown = sys.format(view, d.day, d.precision, { chosen: d.others.find((o) => o.calendar === view)?.chosen?.id });
   if (shown === '—') return { text: d.label, title: `${d.label} — ${own}; ${sys.def(view)?.name} was not in use then` };
   const text = d.precision === 'day' ? shown : `≈ ${shown}`;
   return { text, title: `${text} — written as ${d.label} (${own})` };

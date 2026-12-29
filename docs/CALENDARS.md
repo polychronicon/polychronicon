@@ -62,9 +62,19 @@ counted in one step, not year by year.
 
 - Year 0 or not (without it, the year before 1 is “1 BC” or whatever you call it).
 - Years shown as numbers, Roman numerals, or names; era abbreviation before or after.
-- **Eras** start at a year or on a date. A mid-year era either follows calendar years (its first year is
+- The years count on through all eras. **Year 1** is the first year of an era, or any other year you choose.
+  Choosing another one gives the years other numbers, and moves no date.
+- **Eras** are names for a part of the years, with a count of their own beside the year: “3412”, and
+  “412 AM” for the same year. Dates can show the year only, the year of the era behind it, or its name.
+- An era starts at a year or on a date. A mid-year era either follows calendar years (its first year is
   partial, and that calendar year belongs to both eras) or runs from anniversary to anniversary. An era
-  can **count down** towards the next one, like BC.
+  can **count down** to its end, like BC.
+- An era **ends** when the next one begins, at the end of a year, on a date, or not at all. So eras can
+  overlap, like a war within an age, and there can be years without one. A date has the era that started
+  last, unless you choose another one for that entry. If every year must have an era, turn off *There can
+  be years without an era*, and the checks name the ones that have none.
+- To set the count of an era, fill in one year of it and the same year of the calendar.
+- Adding, changing or removing an era never moves a date.
 - **Named years**: give single years a name.
 
 ## Moons, seasons, festivals, time
@@ -87,7 +97,7 @@ leap rules (edit them by switching *Rules in force* in the Year and Leap rules s
 ## Date formats
 
 Templates with placeholders: `{d}` day, `{D}` 5th, `{M}` month, `{Ms}` short month, `{m}` month number,
-`{Y}` year with era, `{y}` year number, `{E}`/`{e}` era name/abbreviation, `{w}` weekday, `{wd}` 3rd day
+`{Y}` year (with the era, if dates show it), `{y}` year of the era, `{E}`/`{e}` era name/abbreviation, `{w}` weekday, `{wd}` 3rd day
 of the week, `{wk}` second (week of the month), `{W}` what a week is called, `{G}` month group, `{S}`
 season, `{yn}` year name, `{c:Name}` a cycle, `{d?}` day only for multi-day festivals. Separate templates
 for a day, a month, a year and a day outside months.
@@ -96,9 +106,10 @@ for a day, a month, a year and a day outside months.
 
 - **Errors** block *Done*: a month with no days, rules that make a month shorter than 0 days, a rule that
   depends on itself, a cycle position outside its cycle, a reform before the one before it, an era
-  counting down with no era after it, a use range that ends before it starts, …
+  counting down without an end, a use range that ends before it starts, …
 - **Warnings**: seasons drifting against the sun’s year, lunar months that drift from their moon,
-  duplicate names, rules that do nothing yet.
+  duplicate names, rules that do nothing yet, an era that ends before it starts, years without an era
+  where every year must have one.
 - **Facts**: average year, shortest and longest year, how often the leap pattern repeats, how often
   dates fall on the same weekdays again, the next years each rule applies, the weekday of the next New
   Year, how often each cycle repeats.

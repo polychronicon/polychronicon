@@ -4,6 +4,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import type { CalendarEngine } from '../../core/cal/engine';
 import type { DateParts } from '../../core/cal/types';
+import { yearFromField, yearText } from '../../core/dates';
 
 export function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -70,6 +71,69 @@ export function NumInput({
 
 export function TextInput({ value, onChange, placeholder, testId, width }: { value: string; onChange: (v: string) => void; placeholder?: string; testId?: string; width?: number | string }) {
   return <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} data-testid={testId} className={width ? undefined : 'cf-text'} style={width ? { width } : undefined} />;
+}
+
+/** A year of the calendar. The writer sees and types it as everywhere else; `value` and `onChange` have the calendar's own year. */
+export function YearInput({
+  eng,
+  value,
+  onChange,
+  allowEmpty,
+  width = 80,
+  placeholder,
+  testId,
+}: {
+  eng: CalendarEngine;
+  value: number | undefined;
+  onChange: (v: number | undefined) => void;
+  allowEmpty?: boolean;
+  width?: number;
+  placeholder?: string;
+  testId?: string;
+}) {
+  const shown = value === undefined ? '' : yearText(eng, value, false);
+  const [text, setText] = useState(shown);
+  // also when only the value is another one: the year that becomes year 1 is shown as 1 again, and what was typed must not be applied once more
+  useEffect(() => setText(shown), [shown, value]);
+  const commit = () => {
+    if (text.trim() === shown) return setText(shown);
+    if (!text.trim()) return allowEmpty ? onChange(undefined) : setText(shown);
+    const own = yearFromField(eng, text);
+    if (typeof own !== 'number') return setText(shown);
+    setText(yearText(eng, own, false));
+    if (own !== value) onChange(own);
+  };
+  return (
+    <input
+      className="cf-num"
+      style={{ width }}
+      value={text}
+      placeholder={placeholder}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+      data-testid={testId}
+    />
+  );
+}
+
+/** Years of the calendar, separated by commas. */
+export function YearsInput({ eng, value, onChange }: { eng: CalendarEngine; value: number[]; onChange: (v: number[]) => void }) {
+  const shown = value.map((y) => yearText(eng, y, false)).join(', ');
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    if (text.trim() === shown) return setText(shown);
+    const read = (s: string) => {
+      const y = s.trim() ? yearFromField(eng, s) : null;
+      return typeof y === 'number' ? [y] : [];
+    };
+    // "3, 5 BC", and also "3 4 5"
+    const years = text.split(',').flatMap((s) => (read(s).length ? read(s) : s.split(/\s+/).flatMap(read)));
+    onChange(years);
+    setText(years.map((y) => yearText(eng, y, false)).join(', '));
+  };
+  return <input value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />;
 }
 
 /** A list typed as text: one entry per line (names) or separated by commas (numbers). */
@@ -163,7 +227,11 @@ export function DatePartsInput({ eng, value, onChange, testId }: { eng: Calendar
   const result = eng && value ? eng.toDay(value) : null;
   return (
     <div className="dp" data-testid={testId}>
-      <NumInput value={value?.year} onChange={(y) => onChange(y === undefined ? undefined : { ...v, year: y })} allowEmpty placeholder="year" width={74} />
+      {eng ? (
+        <YearInput eng={eng} value={value?.year} onChange={(y) => onChange(y === undefined ? undefined : { ...v, year: y })} allowEmpty placeholder="year" width={74} />
+      ) : (
+        <NumInput value={value?.year} onChange={(y) => onChange(y === undefined ? undefined : { ...v, year: y })} allowEmpty placeholder="year" width={74} />
+      )}
       <select value={v.item} onChange={(e) => onChange({ ...v, item: Number(e.target.value) })} disabled={!value}>
         {items.map((it, i) => (
           <option key={it.id} value={i}>

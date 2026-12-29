@@ -129,6 +129,10 @@ export interface Era {
   /** 'calendar': era years follow calendar years, so the first one can be partial.
    *  'anniversary': era years run from the start date to its anniversary. */
   mode: 'calendar' | 'anniversary';
+  /** The last day; a year or month alone means its last day. Without it, the era ends when the next one begins. */
+  end?: { year: number; item?: number; day?: number } | 'never';
+  /** of the strip and the tint */
+  color?: string;
 }
 
 export interface Moon {
@@ -236,6 +240,16 @@ export interface CalendarDef {
   yearStyle: 'number' | 'roman' | 'name';
   eraPosition: 'after' | 'before';
   eras: Era[];
+  /** the own year that the writer sees as year 1; missing = 1 */
+  yearOne?: number;
+  /** where eras show: along the line of years (on unless false), behind the cards, and beside the year in a date */
+  eraStrip?: boolean;
+  eraTint?: boolean;
+  eraInDates?: 'year' | 'name';
+  /** false: a year without an era is a mistake */
+  eraGaps?: boolean;
+  /** The eras from before their first change. Saved dates are read by these, so that no later change of an era moves a date. */
+  erasAtFirst?: Era[];
   yearNames: { year: number; name: string }[];
   moons: Moon[];
   /** length of the sun's year in days, for drift checks and solar seasons */

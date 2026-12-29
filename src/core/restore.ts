@@ -2,6 +2,9 @@
 // projects here: `then` is made of the texts in `.history`, see versionFiles.ts.
 
 import { putBack } from './aside';
+import { compile } from './cal/engine';
+import { entriesAfter, keepErasAtFirst } from './cal/projectOps';
+import type { CalendarDef, CalendarMatch, DateParts, Structure } from './cal/types';
 import { sameContent } from './conflicts';
 import { parseProject, serializeProject } from './format';
 import { docToMarkdown, markdownToDoc } from './markdown';
@@ -46,11 +49,51 @@ export const idOfPath = (path: string) => /--([^/]+)\.(?:md|json)$/.exec(path)?.
 const titled = (s: string) => s.trim() || 'Untitled';
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** what is in the settings of a project, apart from how it is shown */
+/** What is in the settings of a project, apart from how it is shown. The writer never sees the eras by which saved dates are read. */
 const settingsOf = (p: Project) => {
   const { name, calendars, matches, tagTypes, tagColors, typeDefaults, categories } = JSON.parse(forHistory(serializeProject({ ...p, entries: {}, novels: [], links: [], manual: {} }))['project.json']);
-  return { name, calendars, matches, tagTypes, tagColors, typeDefaults, categories };
+  return { name, calendars: (calendars as CalendarDef[]).map(({ erasAtFirst, ...c }) => c), matches, tagTypes, tagColors, typeDefaults, categories };
 };
+
+/** The settings of a project to read: every year in its calendars as the writer sees it in the calendar window. */
+function settingsToRead(p: Project) {
+  const all = settingsOf(p);
+  const side = (id: string, d?: DateParts) => {
+    const c = p.calendars.find((x) => x.id === id);
+    return d && c ? { ...d, year: compile(c).yearLabelOfYear(d.year, false) } : d;
+  };
+  const matches = (all.matches as CalendarMatch[]).map((m) => ({ ...m, ...(m.aDate ? { aDate: side(m.a, m.aDate) } : {}), ...(m.bDate ? { bDate: side(m.b, m.bDate) } : {}) }));
+  return { ...all, calendars: all.calendars.map(calendarToRead), matches };
+}
+
+function calendarToRead(c: CalendarDef) {
+  const cal = compile(c);
+  if (cal.isCount) return c;
+  const year = (y: number) => cal.yearLabelOfYear(y, false);
+  const of = <T extends { year: number } | undefined>(d: T) => d && { ...d, year: year(d.year) };
+  const some = <K extends string>(x: Partial<Record<K, number>>, keys: K[]) => Object.fromEntries(keys.filter((k) => x[k] !== undefined).map((k) => [k, year(x[k]!)]));
+  const structure = (s: Structure) => ({
+    ...s,
+    rules: s.rules.map((r) => ({
+      ...r,
+      ...some(r, ['from', 'until']),
+      offset: r.kind === 'cycle' ? year(r.offset + 1) : year(r.offset),
+      except: r.except.map((e) => ({ ...e, offset: year(e.offset) })),
+      years: r.years.map(year),
+    })),
+  });
+  return {
+    ...c,
+    structure: structure(c.structure),
+    reforms: c.reforms.map((f) => ({ ...f, after: of(f.after), from: of(f.from), structure: structure(f.structure) })),
+    eras: c.eras.map((e) => ({ ...e, start: e.start && of(e.start), ...(e.end ? { end: e.end === 'never' ? e.end : of(e.end) } : {}) })),
+    ...(c.yearOne === undefined ? {} : { yearOne: `year ${c.yearOne} of the first count` }),
+    yearNames: c.yearNames.map(of),
+    festivals: c.festivals.map((f) => ({ ...f, ...some(f, ['from', 'until']), offset: year(f.offset) })),
+    inUse: { ...(c.inUse.from ? { from: of(c.inUse.from) } : {}), ...(c.inUse.until ? { until: of(c.inUse.until) } : {}) },
+  };
+}
+
 /** also what is set aside because an entry is missing */
 const timelineOf = (p: Project) => ({
   links: putBack(p.links, p.aside?.links, (l) => l.id),
@@ -115,7 +158,7 @@ export function textOf(d: Difference, p: Project, other: Project): string | null
       ...places.sort().map((id) => `Place of its own: ${title(id)}${other.manual[id] ? ', somewhere else' : ''}`),
     ]);
   }
-  return paragraphs(Object.entries(settingsOf(p)).flatMap(([k, v]) => linesOf(v, { name: 'Name', calendars: 'Calendar', matches: 'Match', tagTypes: 'Tag types', tagColors: 'Colour of a tag type', typeDefaults: 'New entries', categories: 'Categories' }[k]!)));
+  return paragraphs(Object.entries(settingsToRead(p)).flatMap(([k, v]) => linesOf(v, { name: 'Name', calendars: 'Calendar', matches: 'Match', tagTypes: 'Tag types', tagColors: 'Colour of a tag type', typeDefaults: 'New entries', categories: 'Categories' }[k]!)));
 }
 
 
@@ -182,9 +225,9 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
     // a calendar that came later stays as long as a date is written in it, or that date would be read in another one
     const used = new Set(Object.values(p.entries).flatMap((e) => e.tags.map((t) => t.calendar)));
     const later = p.calendars.filter((c) => used.has(c.id) && !calendars.some((x) => x.id === c.id));
-    const all = [...calendars, ...later];
+    const all = keepErasAtFirst(p.calendars, [...calendars, ...later]);
     const more = p.matches.filter((m) => later.some((c) => c.id === m.a || c.id === m.b) && !matches.some((x) => x.id === m.id) && [m.a, m.b].every((id) => all.some((c) => c.id === id)));
-    p = withCalendars({ ...p, name, calendars: all, matches: [...matches, ...more], tagTypes, tagColors, typeDefaults, categories });
+    p = withCalendars({ ...p, entries: entriesAfter(p, all), name, calendars: all, matches: [...matches, ...more], tagTypes, tagColors, typeDefaults, categories });
   }
 
   const entries = { ...p.entries };

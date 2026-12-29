@@ -1,12 +1,12 @@
 // The sections of the calendar editor. Each edits a draft calendar definition through
 // `edit`, which hands the section a fresh copy to change.
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { type CalendarEngine, compile } from '../../core/cal/engine';
 import { festivalDays, month, rule } from '../../core/cal/templates';
 import type { CalendarDef, Cycle, Era, Festival, LeapRule, Season, Structure, YearItem } from '../../core/cal/types';
 import { makeId } from '../../core/id';
-import { DatePartsInput, Field, ListInput, move, NumInput, RowTools, Seg, TextInput, Toggle } from './fields';
+import { DatePartsInput, Field, ListInput, move, NumInput, RowTools, Seg, TextInput, Toggle, YearInput, YearsInput } from './fields';
 
 export interface SectionProps {
   def: CalendarDef;
@@ -51,8 +51,8 @@ const TOKENS: [string, string][] = [
   ['{M}', 'month'],
   ['{Ms}', 'short month'],
   ['{m}', 'month number'],
-  ['{Y}', 'year with era'],
-  ['{y}', 'year number'],
+  ['{Y}', 'year, with the era if dates show it'],
+  ['{y}', 'year of the era'],
   ['{E}', 'era name'],
   ['{e}', 'era abbreviation'],
   ['{w}', 'weekday'],
@@ -135,7 +135,6 @@ export function BasicsSection(p: SectionProps) {
               )}
             </div>
           </Field>
-          <p className="cf-hint">Years here count from the calendar’s year 0; the result is shown in your own format.</p>
         </div>
       )}
       <h4>The sun</h4>
@@ -259,7 +258,7 @@ export function YearSection(p: SectionProps) {
                   ))}
                 </select>
               </Field>
-              <Field label="Year 0 starts at new moon no." hint="Counted from the moon’s own starting point (Moons section).">
+              <Field label={`Year ${p.eng.yearLabelOfYear(0, false)} starts at new moon no.`} hint="Counted from the moon’s own starting point (Moons section).">
                 <NumInput value={s.lunationOffset ?? 0} onChange={(v) => editS((x) => (x.lunationOffset = v ?? 0))} />
               </Field>
             </div>
@@ -405,13 +404,13 @@ export function RulesSection(p: SectionProps) {
               <div className="cf-col">
                 <div className="cf-sentence">
                   Every <NumInput value={r.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.every = v ?? 1))} testId="cf-rule-every" /> years, counting from year{' '}
-                  <NumInput value={r.offset} width={60} onChange={(v) => editRule(i, (x) => (x.offset = v ?? 0))} />
+                  <YearInput eng={eng} value={r.offset} width={60} onChange={(v) => editRule(i, (x) => (x.offset = v ?? 0))} />
                 </div>
                 {r.except.map((e, k) => (
                   <div className="cf-sentence" key={k}>
                     {k % 2 === 0 ? 'except every' : 'but still every'}{' '}
                     <NumInput value={e.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.except[k].every = v ?? 1))} /> years, from year{' '}
-                    <NumInput value={e.offset} width={60} onChange={(v) => editRule(i, (x) => (x.except[k].offset = v ?? 0))} />
+                    <YearInput eng={eng} value={e.offset} width={60} onChange={(v) => editRule(i, (x) => (x.except[k].offset = v ?? 0))} />
                     <button className="ghost" onClick={() => editRule(i, (x) => x.except.splice(k))} type="button" title="Remove this and the ones after it">
                       ×
                     </button>
@@ -430,7 +429,7 @@ export function RulesSection(p: SectionProps) {
               <div className="cf-col">
                 <div className="cf-sentence">
                   A cycle of <NumInput value={r.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.every = v ?? 1))} /> years whose first year is year{' '}
-                  <NumInput value={r.offset + 1} width={60} onChange={(v) => editRule(i, (x) => (x.offset = (v ?? 1) - 1))} />
+                  <YearInput eng={eng} value={r.offset + 1} width={60} onChange={(v) => editRule(i, (x) => (x.offset = (v ?? 1) - 1))} />
                 </div>
                 <Field label="Applies in these years of the cycle" hint="e.g. 3, 6, 8, 11, 14, 17, 19">
                   <ListInput numbers value={r.positions} onChange={(v) => editRule(i, (x) => (x.positions = v))} testId="cf-rule-positions" />
@@ -439,12 +438,12 @@ export function RulesSection(p: SectionProps) {
             )}
             {r.kind === 'years' && (
               <Field label="Applies in these years" hint="One-off decrees, comets, whatever you like.">
-                <ListInput numbers value={r.years} onChange={(v) => editRule(i, (x) => (x.years = v))} />
+                <YearsInput eng={eng} value={r.years} onChange={(v) => editRule(i, (x) => (x.years = v))} />
               </Field>
             )}
             <div className="cf-sentence muted small">
-              Only from year <NumInput value={r.from} allowEmpty width={70} onChange={(v) => editRule(i, (x) => (x.from = v))} placeholder="any" /> until year{' '}
-              <NumInput value={r.until} allowEmpty width={70} onChange={(v) => editRule(i, (x) => (x.until = v))} placeholder="any" />
+              Only from year <YearInput eng={eng} value={r.from} allowEmpty width={70} onChange={(v) => editRule(i, (x) => (x.from = v))} placeholder="any" /> until year{' '}
+              <YearInput eng={eng} value={r.until} allowEmpty width={70} onChange={(v) => editRule(i, (x) => (x.until = v))} placeholder="any" />
             </div>
             {s.rules.length > 1 && (
               <div className="cf-sentence muted small">
@@ -531,7 +530,7 @@ export function WeeksSection(p: SectionProps) {
       </Field>
       {len > 0 && eng.ok && (
         <div className="cf-sentence">
-          The first day {eng.isCount ? 'of the count' : 'of year 1'} ({eng.format(sample)}) is a
+          The first day {eng.isCount ? 'of the count' : `of year ${eng.yearLabelOfYear(1, false)}`} ({eng.format(sample)}) is a
           <select
             value={eng.weekday(sample)?.index ?? 0}
             onChange={(e) =>
@@ -630,6 +629,103 @@ export function WeeksSection(p: SectionProps) {
 
 // ---- Years and eras --------------------------------------------------------------
 
+/** Which year is year 1. It changes the numbers that the writer sees, and never the day of a date. */
+function YearOne({ def, eng, edit }: SectionProps) {
+  const one = def.yearOne ?? 1;
+  const set = (own: number) => edit((d) => (d.yearOne = own === 1 ? undefined : own));
+  const eras = def.eras.filter((e) => e.start);
+  const [typing, setTyping] = useState(false);
+  const era = typing ? undefined : eras.find((e) => e.start!.year === one);
+  return (
+    <div className="cf-sentence">
+      Year 1 is
+      <select
+        value={era?.id ?? ''}
+        onChange={(ev) => {
+          const to = eras.find((e) => e.id === ev.target.value);
+          setTyping(!to);
+          if (to) set(to.start!.year);
+        }}
+        data-testid="cf-year-one"
+      >
+        <option value="">the year that is now numbered</option>
+        {eras.map((e) => (
+          <option key={e.id} value={e.id}>
+            the first year of {e.name}
+          </option>
+        ))}
+      </select>
+      {!era && <YearInput eng={eng} value={one} onChange={(v) => v !== undefined && set(v)} width={64} testId="cf-year-one-typed" />}
+    </div>
+  );
+}
+
+function EraEnd({ eng, era, onChange }: { eng: CalendarEngine; era: Era; onChange: (end: Era['end']) => void }) {
+  const { end } = era;
+  const range = eng.rangeOf(era.id);
+  const last = range && Number.isFinite(range.last) ? eng.yearOf(range.last) : undefined;
+  const next = range && eng.eraRanges.find((r) => r.first === range.last + 1);
+  const year = typeof end === 'object' ? end.year : (last ?? (era.start?.year ?? 0) + 1);
+  return (
+    <div className="cf-sentence">
+      Ends
+      <select
+        value={end === undefined ? 'next' : end === 'never' ? 'never' : end.item === undefined ? 'year' : 'date'}
+        onChange={(ev) => {
+          const v = ev.target.value;
+          onChange(v === 'next' ? undefined : v === 'never' ? 'never' : v === 'year' ? { year } : { year, item: 0, day: 1 });
+        }}
+        data-testid="cf-era-end"
+      >
+        <option value="next">when the next era begins</option>
+        <option value="year">at the end of year</option>
+        <option value="date">on a date</option>
+        <option value="never">not at all</option>
+      </select>
+      {typeof end === 'object' && end.item === undefined && <YearInput eng={eng} value={end.year} onChange={(v) => v !== undefined && onChange({ year: v })} testId="cf-era-end-year" />}
+      {typeof end === 'object' && end.item !== undefined && <DatePartsInput eng={eng} value={{ year: end.year, item: end.item, day: end.day ?? 1 }} onChange={(v) => v && onChange({ ...v })} />}
+      {end === undefined && range && (
+        <span className="muted small" data-testid="cf-era-end-now">
+          {last === undefined ? 'No era begins after it, so it does not end.' : `Ends in ${eng.yearLabelOfYear(last)}${next ? `, when ${next.era.name} begins` : ''}.`}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A year of the era and the same year in the calendar. The writer can fill in any pair; what is saved is the number of the first year (of the last one, when it counts down). */
+function EraPair({ eng, era, onChange }: { eng: CalendarEngine; era: Era; onChange: (firstYear: number) => void }) {
+  const known = era.direction === 'down' ? eng.downLastYear(era) : (era.start?.year ?? null);
+  const [typed, setTyped] = useState<number | null>(null);
+  const own = known === null ? null : (typed ?? known);
+  /** how much higher the era's number is in that year than in its first (or last) one */
+  const further = (y: number | null) => (y === null ? 0 : era.direction === 'down' ? known! - y : y - known!);
+  const n = era.firstYear + further(own);
+  return (
+    <>
+      Year <NumInput value={n} width={60} onChange={(v) => v !== undefined && onChange(v - further(own))} testId="cf-era-year" /> of this era is{' '}
+      {own === null ? (
+        'its last year'
+      ) : (
+        <>
+          year{' '}
+          <YearInput
+            eng={eng}
+            value={own}
+            width={74}
+            onChange={(v) => {
+              if (v === undefined) return;
+              setTyped(v);
+              onChange(n - further(v));
+            }}
+            testId="cf-era-overall"
+          />
+        </>
+      )}
+    </>
+  );
+}
+
 export function ErasSection(p: SectionProps) {
   const { def, eng, edit } = p;
   const editEra = (i: number, fn: (e: Era) => void) => edit((d) => fn(d.eras[i]));
@@ -637,9 +733,20 @@ export function ErasSection(p: SectionProps) {
   return (
     <div className="cf-section">
       <p className="muted small">
-        Eras renumber the years from their start. An era can start on a date in the middle of a year; its years then either follow calendar years (so its first year is partial) or run from that date to its
-        anniversary. An era can also count down towards the next one, like BC.
+        The years of a calendar count on without starting again. An era is a name for a part of them, with a count of its own beside the year. Eras can overlap, and adding or changing one never moves a date.
       </p>
+      <YearOne {...p} />
+      <div className="cf-row">
+        <Field label="Eras in dates">
+          <Seg
+            value={def.eraInDates ?? 'no'}
+            options={[['no', 'No'], ['year', 'Era year'], ['name', 'Name']]}
+            onChange={(v) => edit((d) => (d.eraInDates = v === 'no' ? undefined : v))}
+            testId="cf-era-in-dates"
+          />
+        </Field>
+        <Toggle checked={def.eraGaps !== false} onChange={(v) => edit((d) => (d.eraGaps = v ? undefined : false))} label="There can be years without an era" testId="cf-era-gaps" />
+      </div>
       {def.eras.map((e, i) => (
         <div className="cf-card" key={e.id} data-testid="cf-era">
           <div className="cf-row">
@@ -648,7 +755,7 @@ export function ErasSection(p: SectionProps) {
             <RowTools i={i} n={def.eras.length} onMove={(a, b) => edit((d) => (d.eras = move(d.eras, a, b)))} onRemove={() => edit((d) => d.eras.splice(i, 1))} />
           </div>
           <div className="cf-row">
-            <Seg value={e.direction} options={[['up', 'Counts up'], ['down', 'Counts down to the next era']]} onChange={(v) => editEra(i, (x) => ((x.direction = v), v === 'down' && (x.mode = 'calendar')))} />
+            <Seg value={e.direction} options={[['up', 'Counts up'], ['down', 'Counts down to its end']]} onChange={(v) => editEra(i, (x) => ((x.direction = v), v === 'down' && (x.mode = 'calendar')))} />
           </div>
           <div className="cf-sentence">
             Starts
@@ -667,14 +774,14 @@ export function ErasSection(p: SectionProps) {
               <option value="year">at the start of year</option>
               <option value="date">on a date</option>
             </select>
-            {e.start && e.start.item === undefined && <NumInput value={e.start.year} onChange={(v) => editEra(i, (x) => (x.start = { year: v ?? 0 }))} />}
+            {e.start && e.start.item === undefined && <YearInput eng={eng} value={e.start.year} onChange={(v) => editEra(i, (x) => (x.start = { year: v ?? 0 }))} testId="cf-era-start" />}
             {e.start && e.start.item !== undefined && (
               <DatePartsInput eng={eng} value={{ year: e.start.year, item: e.start.item, day: e.start.day ?? 1 }} onChange={(v) => v && editEra(i, (x) => (x.start = { ...v }))} />
             )}
           </div>
+          <EraEnd eng={eng} era={e} onChange={(end) => editEra(i, (x) => (x.end = end))} />
           <div className="cf-sentence">
-            {e.direction === 'down' ? 'Its last year is numbered' : 'Its first year is numbered'}
-            <NumInput value={e.firstYear} width={60} onChange={(v) => editEra(i, (x) => (x.firstYear = v ?? 1))} />
+            <EraPair eng={eng} era={e} onChange={(v) => editEra(i, (x) => (x.firstYear = v))} />
             {e.direction === 'up' && e.start?.item !== undefined && (
               <Seg value={e.mode} options={[['calendar', 'years follow the calendar'], ['anniversary', 'years run anniversary to anniversary']]} onChange={(v) => editEra(i, (x) => (x.mode = v))} />
             )}
@@ -688,7 +795,7 @@ export function ErasSection(p: SectionProps) {
       <p className="muted small">Give single years a name (shown with {'{yn}'}, or instead of the number when years are shown as names). For a repeating cycle of year names, add a cycle of years.</p>
       {def.yearNames.map((n, i) => (
         <div className="cf-sentence" key={i}>
-          Year <NumInput value={n.year} width={74} onChange={(v) => edit((d) => (d.yearNames[i].year = v ?? 0))} />
+          Year <YearInput eng={eng} value={n.year} width={74} onChange={(v) => edit((d) => (d.yearNames[i].year = v ?? 0))} />
           <TextInput value={n.name} onChange={(v) => edit((d) => (d.yearNames[i].name = v))} placeholder="Year of the …" />
           <span className="muted small">{eng.ok ? eng.yearLabelOfYear(n.year) : ''}</span>
           <button className="ghost" onClick={() => edit((d) => d.yearNames.splice(i, 1))} type="button">
@@ -906,8 +1013,8 @@ export function SeasonsSection(p: SectionProps) {
           </div>
           <div className="cf-sentence muted small">
             Every <NumInput value={f.every} min={1} width={48} onChange={(v) => editFest(i, (x) => (x.every = v ?? 1))} /> year(s), counting from year{' '}
-            <NumInput value={f.offset} width={60} onChange={(v) => editFest(i, (x) => (x.offset = v ?? 0))} />; from <NumInput value={f.from} allowEmpty width={64} placeholder="any" onChange={(v) => editFest(i, (x) => (x.from = v))} /> until{' '}
-            <NumInput value={f.until} allowEmpty width={64} placeholder="any" onChange={(v) => editFest(i, (x) => (x.until = v))} />
+            <YearInput eng={eng} value={f.offset} width={60} onChange={(v) => editFest(i, (x) => (x.offset = v ?? 0))} />; from <YearInput eng={eng} value={f.from} allowEmpty width={64} placeholder="any" onChange={(v) => editFest(i, (x) => (x.from = v))} /> until{' '}
+            <YearInput eng={eng} value={f.until} allowEmpty width={64} placeholder="any" onChange={(v) => editFest(i, (x) => (x.until = v))} />
           </div>
           {eng.ok && !eng.isCount && (
             <p className="muted small">

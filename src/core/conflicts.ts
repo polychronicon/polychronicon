@@ -62,7 +62,7 @@ const FIELDS: [string, (e: ExtraEntry) => { text: string; key?: string }[]][] = 
   ['Category', (e) => [{ text: e.category ?? 'none' }]],
   ['Timeline', (e) => [{ text: e.hidden ? 'hidden' : 'shown' }]],
   ['Image', (e) => [{ text: e.image?.split('/').pop() ?? 'none', key: e.image }]],
-  ['Tags', (e) => e.tags.map((t) => ({ text: `${t.type}: ${t.value}`, key: JSON.stringify([t.type, t.value, t.calendar, t.entry]) }))],
+  ['Tags', (e) => e.tags.map((t) => ({ text: `${t.type}: ${t.value}${t.era ? ` (${t.era})` : ''}`, key: JSON.stringify([t.type, t.value, t.calendar, t.entry, t.era]) }))],
   ['Other', (e) => Object.entries(e.extra ?? {}).map(([k, v]) => ({ text: `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}` }))],
 ];
 

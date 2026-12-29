@@ -296,6 +296,7 @@ export function duplicateDef(def: CalendarDef, name = `${def.name} (copy)`): Cal
   const copy: CalendarDef = JSON.parse(JSON.stringify(def));
   copy.id = makeId('c');
   copy.name = name;
+  delete copy.erasAtFirst; // no date is written in it yet
   const fixStructure = (s: Structure) => {
     for (const r of s.rules) r.id = re(r.id, 'r');
     for (const it of s.items) it.id = re(it.id, 'i');

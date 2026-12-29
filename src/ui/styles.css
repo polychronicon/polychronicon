@@ -212,6 +212,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .col { display: flex; flex-direction: column; gap: 6px; }
 .date-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .date-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.date-grid .era-year { margin-left: 6px; color: var(--text); }
 .date-grid input, .date-grid select { width: 100%; color: var(--text); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 0 5px; padding: 2px 4px 2px 9px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12.5px; }

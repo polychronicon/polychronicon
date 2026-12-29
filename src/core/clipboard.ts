@@ -3,6 +3,8 @@
 // The clipboard holds plain JSON so a copy can be pasted into another project, or even
 // survive a restart. Plain text from elsewhere pastes as a new entry.
 
+import { dateGroups, systemOf } from './cal/system';
+import { carryDate, type OwnDate, ownDate } from './dates';
 import { remapLinks } from './links';
 import { type Entry, isTimeTag, makeId, newEntry, type Project, readType, type Tag } from './model';
 import { isFormat } from './oldName';
@@ -17,6 +19,8 @@ export interface ClipEntry {
   image?: string;
   category?: string;
   tags: Tag[];
+  /** the dates in `tags` that can be read, by the id of their calendar: another project can read the same tags in another way */
+  own?: Record<string, OwnDate>;
   body: string;
   extra?: Record<string, unknown>;
   /** the entry's id where it was copied from, so links between copied entries follow the copies */
@@ -46,6 +50,7 @@ export function copyEntries(
   if (!list.length) return null;
   list.sort((a, b) => (pos.get(a)?.x ?? 0) - (pos.get(b)?.x ?? 0) || (pos.get(a)?.lane ?? 0) - (pos.get(b)?.lane ?? 0));
   const base = pos.get(list[0]) ?? { x: 0, lane: 0 };
+  const sys = systemOf(p);
   const keys = new Map(list.map((id, i) => [id, `k${i}`]));
   const entries: ClipEntry[] = list.map((id) => {
     const e = p.entries[id];
@@ -61,6 +66,12 @@ export function copyEntries(
       dx: q.x - base.x,
       dlane: q.lane - base.lane,
     };
+    const own = dateGroups(e.tags, sys.mainId).flatMap((g) => {
+      const eng = sys.engine(g.calendar);
+      const date = eng && ownDate(eng, g.tags);
+      return date ? [[g.calendar, date] as const] : [];
+    });
+    if (own.length) c.own = Object.fromEntries(own);
     if (e.image) c.image = e.image;
     if (e.category) c.category = e.category;
     if (e.extra) c.extra = structuredClone(e.extra);
@@ -131,7 +142,23 @@ function remapCalendar(p: Project, clip: Clip, t: Tag): Tag {
   const out: Tag = { type: t.type, value: t.value };
   if (id && id !== main) out.calendar = id;
   if (t.entry) out.entry = t.entry;
+  if (t.era) out.era = t.era;
   return out;
+}
+
+/** The tags of a copied entry for this project. Its dates keep their own year, whatever the eras are here. */
+function carryTags(p: Project, clip: Clip, c: ClipEntry): Tag[] {
+  const sys = systemOf(p);
+  const done = new Set<string>();
+  return c.tags.flatMap((t) => {
+    const own = isTimeTag(t) && t.calendar ? c.own?.[t.calendar] : undefined;
+    if (!Number.isInteger(own?.year)) return [remapCalendar(p, clip, t)];
+    if (done.has(t.calendar!)) return [];
+    done.add(t.calendar!);
+    const tags = c.tags.filter((x) => isTimeTag(x) && x.calendar === t.calendar).map((x) => remapCalendar(p, clip, x));
+    const eng = sys.engine(tags[0].calendar);
+    return eng ? carryDate(tags, own!, eng) : tags;
+  });
 }
 
 export function pasteClip(p: Project, clip: Clip, opts: PasteOptions = {}): PasteResult {
@@ -145,7 +172,7 @@ export function pasteClip(p: Project, clip: Clip, opts: PasteOptions = {}): Past
     // a thousandth of a second apart, so that they keep their order
     const now = new Date(time + i).toISOString();
     const e = newEntry(c.title, c.type);
-    e.tags = c.tags.map((t) => remapCalendar(p, clip, t));
+    e.tags = carryTags(p, clip, c);
     e.body = c.body;
     e.created = now;
     e.updated = now;

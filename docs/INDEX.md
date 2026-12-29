@@ -41,7 +41,7 @@ Do not ask these again, and do not undo them.
 *   **Novel view, refused:** separate editors on one page, an order locked to the timeline, a novel that
     follows the timeline by itself, a list without chapters. D "Alternatives Considered" (A to F; the author was not
     asked about E and F)
-*   **Novel view, chosen:** one file per novel; the project format stays 2; an emptied scene stays in the novel; new
+*   **Novel view, chosen:** one file per novel; the project format stays 2 (it did; it is 3 since the count of years, see "Timeline and calendars"); an emptied scene stays in the novel; new
     scenes and splits can be made in the view; a rescue copy only when a save empties a scene; any type by hand, but
     only type Scene when following; Ctrl+Z on the page is the editor's undo; a card of a scene in the open novel is
     read-only; a scene with a missing file keeps its place; the border is a line or a title, not ⁂. D "Smaller
@@ -122,7 +122,7 @@ counts.
 *   What only says how the screen looks is no unsaved change: the open view, novel, scene, tabs, panes and panels, and
     the place in a novel. Pass `quiet: true` for those, and for nothing else. Such a change does not touch the badge.
     H "Changed after step 6", `docs/handover/2026-12-26-sixteen-changes.md`
-*   **A project saved under the old name stays as it is until the first change that is not `quiet`** (`asFound` in
+*   **A project saved under the old name, or by an older version, stays as it is until the first change that is not `quiet`** (`asFound` in
     `useProject.ts`). Until then nothing is written, not at closing or with Ctrl+S either. What happens by itself at opening
     must be `quiet`, or opening rewrites the project. `docs/handover/2026-12-26-rename.md`
 *   **What a file holds and the app can't show is in `project.aside`:** connections and places by hand of an entry whose file is
@@ -312,6 +312,17 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
     for each place of the axis, down to 900 by 600 with the entry list open.
 *   Write calendars with `cleanCalendar`, which keeps the order of the fields. Otherwise every save changes the file.
+*   **The project format is 3, once for all thirteen points after 1.0.1** (`FORMAT_VERSION` in `model.ts`). Do not raise it again before the next release. A point that
+    needs a new field adds it, reads files without it as before, and writes it only when it differs from what a file without it means. Version 1.0.1 does not open a project of
+    format 3; one from 1.0.1 gets the 3 with its first change (`savedByOlderVersion`). The number is no difference between two files (`contentOf` in `synced.ts`).
+*   **The years of a calendar count on; an era is a name for a part of them.** Three numbers: the *own year* is in the code and the files, the *overall year* is what the writer sees
+    and types (`overallOf`, `ownOf`, from `yearOne`), the *era year* stands beside it. **Never show an own year, and never read one from a field:** use `yearLabelOfYear`,
+    `yearText` and `yearFromField`, and `YearInput` in the calendar window. `docs/handover/2026-12-29-years-and-eras.md`, also for the next three points
+*   **Saved dates are read by the eras of before their first change** (`erasAtFirst`, `readerOf`), so that no change of eras moves a date. What replaces the calendars of a project
+    goes through `keepErasAtFirst` and `entriesAfter` (`projectOps.ts`), or dates move. `src/core/cal/dates-1.0.1.json` holds 7,390 dates as 1.0.1 read them: never make it anew.
+*   A date is written as one `year` tag, with the chosen era in its field `era`. The app still reads an `era` tag with a year inside it, and leaves it until the writer changes that date.
+*   **The line of years, the strip, the tint and the lists do not know the new eras yet** (part B of `docs/designs/years-and-eras.md`): round marks are round in own years,
+    and an entry between two eras stands under "Before the first era".
 *   Cycles: year offset+1 is position 1. All options: `docs/CALENDARS.md`
 *   The code of the calendars, `src/core/cal/`: `rules.ts` counts how often a rule applies, `structure.ts` builds years, months and
     leap days, and `engine.ts` (`compile`, with a cache) puts weeks, cycles, eras, moons, seasons, festivals and the time of day on
@@ -404,7 +415,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (580 since the lines between close cards) | `--dir src` is missing |
+| Far more unit tests than expected (607 since the years that count on) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |
