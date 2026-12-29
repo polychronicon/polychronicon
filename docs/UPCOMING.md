@@ -5,7 +5,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 
 | | Change | Kind | Status |
 |---|---|---|---|
-| 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | To do |
+| 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Design approved |
 | 2 | Years are counted continuously; eras are no longer the main way of counting | Change | In design |
 | 3 | An era can have an end | New | In design |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | To do |
@@ -17,12 +17,19 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | To do |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | To do |
 | 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | In design |
-| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | To do |
+| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Design approved |
+
+## For all points
+
+*   Decided on 29 December 2026: 1.0.1 does not open a project that the new version has saved. It says that the project is from a newer version, so nothing is lost without a word. The
+    number of the format goes up once for all points together, and a project gets it with its first real change, not by being opened.
 
 ## The points
 
 1.  **Auto-arrange off by default.** A new entry on the timeline stays where it was made.
     *   Decided: off at all times, so also in projects that exist. Their cards stay where they stand at that moment. When the writer turns it on, the project remembers that.
+    *   Decided on 29 December 2026: when it is turned on, cards that are off their date go to their date, except pinned ones. Turned off again, all cards go back to where the writer had them.
+    *   Decided: a card off its date that gets another date stays where it is, and stays marked until it is brought back to its date.
 2.  **A continuous year count.** The main timeline shows years that count on without starting again. An era that is added does not take over the counting.
     *   Decided: the writer chooses where eras show: on the timeline, beside the year in a date, or both.
 3.  **The end of an era.** An era has an optional end date, or shows that it ends when the next one begins.
@@ -36,6 +43,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
     repair what does not follow them.
 8.  **Lines between close cards.** When two connected cards stand almost above or below each other, their line partly disappears behind the cards. It has to be visible as a whole, and
     look clean.
+    *   Decided on 29 December 2026: when the second card stands further left, the line joins the sides that face each other, and the arrow points left.
 9.  **A view with room for the lines.** An option that zooms in by itself until no two cards are so close that the line between them needs extra bends. That can be very far in.
     *   Decided: it zooms once, when it is chosen. It does not stay on, and nothing shifts when cards are added or moved.
 10. **Dragging stays level.** Holding the middle mouse button and dragging moves the timeline sideways only, as long as all cards fit in its height. Now it also moves up and down, and then
@@ -62,6 +70,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
         *   A card with a date that is dragged sideways stays where it is dropped, marked as not at its date.
 13. **Free placement.** An option of the timeline in which the writer arranges the cards at will. The years stay on the cards, and do not decide where they stand.
     *   Outside this option a card can be dragged off its date too, and is then marked (12). In free placement that is no mistake.
+    *   Decided on 29 December 2026: zooming with the wheel stretches only the line of years, and the cards stand still.
     *   Decided: the line of years stays in view, also in free placement. The writer can hide it.
     *   Proposed: the places of free placement are kept apart, so that switching back and forth loses nothing.
 
@@ -72,7 +81,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 *   8 after 7, because the place of the cards decides which lines are difficult.
 *   5 after 2 and 6, because it uses the same axis. 9 after 5 and 8: it is one more way to choose a scale, and needs to know when a line bends too much.
 *   12 before 11, because 11 needs its warnings. 11 after 8 too, because both are about the lines.
-*   13 after 7, together with 1: all three decide who chooses the place of a card.
+*   13 after 7 and 8, together with 1: they decide who chooses the place of a card, and 13 needs lines that can run to the left.
 *   4 and 10 are small and stand alone.
 
 ## Earlier decisions that this changes
