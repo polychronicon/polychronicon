@@ -1,22 +1,22 @@
 # Upcoming changes
 
-What changes after 1.0.1, asked for by the author on 28 December 2026. Nothing here is built yet. How each point works now has not been looked up in
-the code yet: that is the first step of each. A point that is done moves to `docs/ROADMAP.md`, under its version.
+What changes after 1.0.1, asked for by the author on 28 December 2026. How a point works now is looked up in the code first, as the first step of each.
+What is done stays here until it is released, and then moves to `docs/ROADMAP.md`, under its version.
 
 | | Change | Kind | Status |
 |---|---|---|---|
 | 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | To do |
-| 2 | Years are counted continuously; eras are no longer the main way of counting | Change | To do |
-| 3 | An era can have an end | New | To do |
+| 2 | Years are counted continuously; eras are no longer the main way of counting | Change | In design |
+| 3 | An era can have an end | New | In design |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | To do |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | To do |
-| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | To find out |
-| 7 | Auto-arrange places cards without a clear logic | Review and repair | To find out |
+| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Quick zooming done, the rest to find out |
+| 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | To do |
 | 9 | A view that zooms in until no line has to bend more than normal | New | To do |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | To do |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | To do |
-| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | To do |
+| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | In design |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | To do |
 
 ## The points
@@ -51,7 +51,17 @@ the code yet: that is the first step of each. A point that is done moves to `doc
     *   First step: a list of everything that is refused or changed back now, with for each whether it can be shown instead.
     *   Still refused: only what the app cannot draw or save, like connections in a circle. The message then says why.
     *   What was written has to come back the same after saving and opening, also when it is no valid date.
+    *   Decided on 29 December 2026:
+        *   A date that is half readable, like 31 February 1204, stays as typed, with a mark, and its card stands at the part that can be read: February 1204.
+        *   A small sign on the card or the line shows a mistake, with the reason in the details panel. A count in the toolbar opens a list of all mistakes.
+        *   The writer can say of a mistake that it is meant. Its sign then goes quiet, and the mistake stays in the full list for good, where it can be brought back.
+        *   A calendar with a fault can be saved, with its faults marked. When it can't count at all, its dates have no place until it is repaired, and the editor says beforehand
+            for how many entries.
+        *   A project opens without an entry or a novel whose file is damaged. The file stays untouched, and a message names it.
+        *   Redoing a split when the date of the second half no longer fits: the window that asks stays, as decided before.
+        *   A card with a date that is dragged sideways stays where it is dropped, marked as not at its date.
 13. **Free placement.** An option of the timeline in which the writer arranges the cards at will. The years stay on the cards, and do not decide where they stand.
+    *   Outside this option a card can be dragged off its date too, and is then marked (12). In free placement that is no mistake.
     *   Decided: the line of years stays in view, also in free placement. The writer can hide it.
     *   Proposed: the places of free placement are kept apart, so that switching back and forth loses nothing.
 
