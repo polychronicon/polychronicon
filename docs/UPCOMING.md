@@ -14,7 +14,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | To do |
 | 9 | A view that zooms in until no line has to bend more than normal | New | To do |
-| 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | To do |
+| 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | To do |
 | 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | In design |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Design approved |
