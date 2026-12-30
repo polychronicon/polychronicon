@@ -332,6 +332,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **How a line between two cards runs** is `lineBetween` (`src/core/lines.ts`): from side to side when the cards stand beside each other, from bottom to top when
     above each other, round a card that is in the way. `needsMoreBends` says when a line is not the normal S. The arrow head there is 12 long: a change of the marker in `Timeline.tsx`
     belongs there too. Choices not seen by the author yet: `docs/handover/2026-12-29-lines.md`
+*   **The point of a connection lies on no card:** `freePoints` (`lines.ts`) moves it along its line after all lines are drawn; the route stays. The sign of a dashed line too.
+    Choices not seen by the author yet: `docs/handover/2026-12-30-free-points.md`
 *   The middle button moves sideways only; up and down only to reach cards that do not fit or are out of sight (`middlePanY` in
     `Timeline.tsx`). The left button drags freely. `docs/handover/2026-12-29-level-dragging.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
