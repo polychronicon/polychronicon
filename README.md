@@ -70,6 +70,9 @@ To work on the app, begin with `CLAUDE.md` and `docs/INDEX.md`: the rules, and a
 - Turn **Auto-arrange** on to let the app place the cards.
 - With auto-arrange on, moving a card excludes it from auto-arrange (📌). Untick **Follow
   auto-arrange** in the side panel, or use the right-click menu, to exclude or return any card.
+- Turn **Free placement** on to put cards anywhere, whatever their dates: also over each other or on the time
+  axis. These places are kept apart from the others, so switching changes neither. Scrolling then stretches only
+  the time axis, and **Hide line** takes the axis away.
 - **Right-click** the canvas, a card or a connection for its options: new entry here, paste here,
   add next/branch/parallel, copy, cut, duplicate, paste after, add to a novel, type, exclude from
   auto-arrange, insert an entry on a connection, delete.
@@ -347,7 +350,7 @@ tags, images and the timeline are not in the file.
 My World/
   project.json      name, calendars and how they match, tag types and colours,
                     which entry types start on the timeline, view settings
-  timeline.json     connections (with their notes) and hand placements
+  timeline.json     connections (with their notes), hand placements, and free ones once you used those
   entries/*.md      one Markdown file per entry, details in a small YAML header
   novels/*.json     one file per novel: its name, chapters and the order of its scenes (not their text)
   assets/           background images

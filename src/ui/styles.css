@@ -166,6 +166,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .card.has-image .card-shade { background: linear-gradient(180deg, #0009 0%, #0003 40%, #000b 100%); }
 .card:hover { border-color: #ffffff2e; }
 .card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px #e0a45855, 0 6px 18px #0008; }
+.timeline.free .card.selected { z-index: 1; } /* cards can lie over each other */
+.timeline.free .card.dragging { z-index: 2; }
 .card.dragging { opacity: 0.85; box-shadow: 0 12px 30px #000a; cursor: grabbing; }
 .card.drop-ok { border-color: var(--ok); box-shadow: 0 0 0 2px #5cc49a66; }
 .card.drop-bad { border-color: var(--danger); box-shadow: 0 0 0 2px #e06c5c66; }
@@ -250,6 +252,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .axis-break .break-label { fill: var(--accent-2); font-size: 10.5px; text-anchor: middle; opacity: 0.85; }
 .small-seg button { padding: 4px 10px; font-size: 12.5px; }
 .toolbar button, .switch { white-space: nowrap; }
+.switch.off { opacity: 0.45; cursor: default; }
 .link-dot-wrap { transform-origin: 0 0; }
 
 /* quieter connection furniture */

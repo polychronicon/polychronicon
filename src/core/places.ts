@@ -4,12 +4,12 @@
 // place, and keeps the others where they are when dates come, go or change.
 
 import { buildGraph } from './graph';
-import { type LayoutInput, type LayoutResult, layoutTimeline, mirrorLane, placeAt, placeX, zoomToFit } from './layout';
-import { isTimeTag, type ManualPos, type Project } from './model';
+import { CARD_H, CARD_W, type LayoutInput, type LayoutResult, layoutTimeline, mirrorLane, type NodePos, placeAt, placeX, ROW_H, STEP_PX, yToLane, zoomToFit } from './layout';
+import { type FreePos, isTimeTag, type ManualPos, type Project } from './model';
 import { dayOfFn } from './ops';
 import { timelineView } from './visibility';
 
-/** The layout of a project. Hidden entries are left out; the cards around them stay in order through bridges. */
+/** The layout of a project without free placement. Hidden entries are left out; the cards around them stay in order through bridges. */
 export function layoutOf(p: Project, opts: Partial<LayoutInput> = {}): LayoutResult {
   const v = timelineView(p);
   return layoutTimeline({
@@ -24,21 +24,34 @@ export function layoutOf(p: Project, opts: Partial<LayoutInput> = {}): LayoutRes
   });
 }
 
+/** The layout as the writer sees it: in free placement every card is at its free place. One without stands where it does otherwise. */
+export function shownLayout(p: Project, opts: Partial<LayoutInput> = {}): LayoutResult {
+  const layout = layoutOf(p, opts);
+  if (!p.view.free) return layout;
+  const pos = new Map<string, NodePos>();
+  for (const [id, q] of layout.pos) {
+    const { x, y } = p.free?.[id] ?? q;
+    pos.set(id, { x, y, own: x, lane: yToLane(y, opts.axisHalf), dated: q.dated, held: true, pinned: false }); // no `dateX` and no `wrong`: nothing is off its date here
+  }
+  return { ...layout, pos, free: true };
+}
+
+const dateOf = (p: Project, id: string) => {
+  const e = p.entries[id];
+  return e && !e.hidden ? JSON.stringify(e.tags.filter(isTimeTag)) : '[]';
+};
+
 /** Has a card on the timeline another date, or is there one more or less? Not only the first or the last date counts: cards stand between them. */
 function datesDiffer(a: Project, b: Project): boolean {
   if (a.calendars !== b.calendars || a.matches !== b.matches) return true;
   if (a.entries === b.entries) return false;
-  const dateOf = (p: Project, id: string) => {
-    const e = p.entries[id];
-    return e && !e.hidden ? JSON.stringify(e.tags.filter(isTimeTag)) : '[]';
-  };
   for (const id in a.entries) if (a.entries[id] !== b.entries[id] && dateOf(a, id) !== dateOf(b, id)) return true;
   for (const id in b.entries) if (!a.entries[id] && dateOf(b, id) !== '[]') return true;
   return false;
 }
 
 /** Is timeline.json still to come? Then no card gets a place by itself: that would write another file where it belongs, without the connections. */
-const waits = (p: Project) => !!p.aside?.noTimeline && !p.links.length && !Object.keys(p.manual).length;
+const waits = (p: Project) => !!p.aside?.noTimeline && !p.links.length && !Object.keys(p.manual).length && !Object.keys(p.free ?? {}).length;
 
 /** `manual`, with a place for every card without one that shows in `p`: where it stands there. */
 function whereTheyStand(p: Project, manual: Project['manual']): Project['manual'] {
@@ -48,11 +61,18 @@ function whereTheyStand(p: Project, manual: Project['manual']): Project['manual'
   return all;
 }
 
-/** The project after a change, `was` before it, with a place for every card. The same object when there is nothing to do. */
-export function keepPlaces(was: Project, now: Project): Project {
-  const auto = now.view.autoLayout;
-  if (was.entries === now.entries && was.links === now.links && was.manual === now.manual && was.calendars === now.calendars && was.matches === now.matches && was.view.autoLayout === auto) return now;
+/**
+ * The project after a change, `was` before it, with a place for every card, also in free placement once that was used. The same object
+ * when there is nothing to do. `axisHalf`: the room beside the line on the screen, for the height at which cards stand there.
+ */
+export function keepPlaces(was: Project, now: Project, axisHalf?: number): Project {
   if (waits(now)) return now;
+  return keepFree(was, keepManual(was, now), axisHalf);
+}
+
+function keepManual(was: Project, now: Project): Project {
+  const auto = now.view.autoLayout;
+  if (!waits(was) && was.entries === now.entries && was.links === now.links && was.manual === now.manual && was.calendars === now.calendars && was.matches === now.matches && was.view.autoLayout === auto) return now;
   if (waits(was) && !auto) now = { ...now, manual: Object.fromEntries(Object.entries(whereTheyStand(was, now.manual)).filter(([id]) => now.entries[id])) };
   const dates = datesDiffer(was, now);
   const lacks = () => !auto && timelineView(now).visible.some((id) => !now.manual[id]);
@@ -75,6 +95,75 @@ export function keepPlaces(was: Project, now: Project): Project {
     changed = true;
   }
   return changed ? { ...p, manual } : now;
+}
+
+/** The free places after a change: one for each card without one, and where the line is when dates change. */
+function keepFree(was: Project, now: Project, axisHalf?: number): Project {
+  if (!now.free && !now.view.free) return now;
+  if (was.entries === now.entries && was.free === now.free && was.view.free === now.view.free && was.calendars === now.calendars && was.matches === now.matches) return now;
+  const { visible } = timelineView(now);
+  const free: Record<string, FreePos> = Object.fromEntries(Object.entries(now.free ?? {}).filter(([id]) => now.entries[id]));
+  let todo = visible.filter((id) => !free[id]);
+  const dates = datesDiffer(was, now);
+  const same = now.free && Object.keys(free).length === Object.keys(now.free).length;
+  if (same && !todo.length && !dates) return now;
+
+  if (todo.length) {
+    const stood = shownLayout(was, { axisHalf }).pos;
+    const { pos } = layoutOf(now, { axisHalf });
+    const spot = ({ x, y }: FreePos) => ({ x: Math.round(x), y: Math.round(y) });
+    // the first time each card starts where it stands
+    for (const id of todo) if (stood.has(id)) free[id] = spot(stood.get(id)!);
+    todo = todo.filter((id) => !free[id]);
+    // A new card starts at the same spot as in the other way. When the card that it is connected with stands elsewhere here, it goes beside that.
+    const beside = (id: string) =>
+      now.links.flatMap((l) => (l.target === id ? [l.source] : [])).find((n) => free[n]) ?? now.links.flatMap((l) => (l.source === id ? [l.target] : [])).find((n) => free[n]);
+    while (todo.length) {
+      const id = todo.find((x) => beside(x)) ?? todo[0];
+      todo = todo.filter((x) => x !== id);
+      const n = beside(id);
+      const q = pos.get(id)!;
+      const [there, here] = n ? [pos.get(n), free[n]] : [];
+      const at = spot(q);
+      if (here && !(there && Math.abs(there.x - here.x) <= 1 && Math.abs(there.y - here.y) <= 1)) {
+        const near = (d: number, most: number) => Math.max(-most, Math.min(most, d));
+        const after = now.links.some((l) => l.source === n && l.target === id);
+        at.x = Math.round(here.x + (there ? near(q.x - there.x, STEP_PX) : after ? STEP_PX : -STEP_PX));
+        at.y = Math.round(here.y + (there ? near(q.y - there.y, ROW_H) : 0));
+      }
+      const covers = () => Object.values(free).some((f) => Math.abs(f.x - at.x) < CARD_W && Math.abs(f.y - at.y) < CARD_H);
+      if (here) for (let i = 0; i < 50 && covers(); i++) at.y += ROW_H;
+      free[id] = at;
+    }
+  }
+
+  const view = { ...now.view };
+  if (dates) {
+    // The line starts at the first date. When that changes, the years on it stay where they were, seen from the first card whose date is
+    // the same. The first date of all is written at its card.
+    const [a, b] = [layoutOf({ ...was, view: { ...was.view, pxPerDay: now.view.pxPerDay } }).scale, layoutOf(now).scale];
+    const [dayWas, day] = [dayOfFn(was), dayOfFn(now)];
+    const dated = visible.filter((id) => day(id) !== null).sort((m, n) => day(m)! - day(n)!);
+    const both = dated.filter((id) => dateOf(was, id) !== '[]' && dayWas(id) !== null);
+    const fixed = both.find((id) => dateOf(was, id) === dateOf(now, id)) ?? both[0];
+    if (fixed) view.lineAt = (view.lineAt ?? 0) + a.dayToX(dayWas(fixed)!) - b.dayToX(day(fixed)!);
+    else if (dated.length && a.lastDay === null) view.lineAt = free[dated[0]].x;
+    if (Math.abs(view.lineAt ?? 0) < 1e-6) delete view.lineAt;
+  }
+  return { ...now, free, view };
+}
+
+/** Free placement on or off. `keepPlaces` gives the cards their places the first time. */
+export function placeFreely(p: Project, on: boolean): Project {
+  const { free: _, ...view } = p.view;
+  return { ...p, view: on ? { ...view, free: true } : view };
+}
+
+/** Free places as auto-arrange would have the cards. The places of the other way stay. */
+export function arrangeFree(p: Project, axisHalf?: number): Project {
+  const { lineAt: _, ...view } = p.view;
+  const { pos } = layoutOf({ ...p, manual: {} }, { autoLayout: true, axisHalf });
+  return { ...p, view, free: { ...p.free, ...Object.fromEntries([...pos].map(([id, q]) => [id, { x: Math.round(q.x), y: Math.round(q.y) }])) } };
 }
 
 /** The places after a change of dates: each card stays where it is among the others. */

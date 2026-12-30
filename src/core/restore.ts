@@ -10,6 +10,7 @@ import { parseProject, serializeProject } from './format';
 import { docToMarkdown, markdownToDoc } from './markdown';
 import type { Entry, Link, Novel, NovelItem, Project } from './model';
 import { checkConnect } from './ops';
+import { placeFreely } from './places';
 import { type Files, forHistory, storedName, sumOf } from './versionFiles';
 
 /** `gone`: it was there then, and is not now. `new`: the other way round. */
@@ -99,6 +100,8 @@ const timelineOf = (p: Project) => ({
   links: putBack(p.links, p.aside?.links, (l) => l.id),
   manual: putBack(Object.entries(p.manual), p.aside?.manual, ([id]) => id),
   auto: p.view.autoLayout,
+  free: p.free && putBack(Object.entries(p.free), p.aside?.free, ([id]) => id),
+  freely: !!p.view.free,
 });
 
 /** `missing`: paths of files that are not known of `then`, so nothing is said about them */
@@ -152,10 +155,13 @@ export function textOf(d: Difference, p: Project, other: Project): string | null
     const there = new Set(other.links.map((l) => l.id)); // those that both have come first and in one order, so that they stand beside each other
     const links = [...p.links].sort((a, b) => +there.has(b.id) - +there.has(a.id) || a.id.localeCompare(b.id));
     const places = Object.keys(p.manual).filter((id) => !same(p.manual[id], other.manual[id]));
+    const free = Object.keys(p.free ?? {}).filter((id) => !same(p.free![id], other.free?.[id]));
     return paragraphs([
+      ...(p.free || other.free || p.view.free || other.view.free ? [`Free placement: ${p.view.free ? 'yes' : 'no'}`] : []),
       `Cards arrange themselves: ${p.view.autoLayout ? 'yes' : 'no'}`,
       ...links.map((l) => `${title(l.source)} → ${title(l.target)}${l.note.trim() ? ` · ${l.note.replace(/\s+/g, ' ').trim()}` : ''}`),
       ...places.sort().map((id) => `Place of its own: ${title(id)}${other.manual[id] ? ', somewhere else' : ''}`),
+      ...free.sort().map((id) => `Free place: ${title(id)}${other.free?.[id] ? ', somewhere else' : ''}`),
     ]);
   }
   return paragraphs(Object.entries(settingsToRead(p)).flatMap(([k, v]) => linesOf(v, { name: 'Name', calendars: 'Calendar', matches: 'Match', tagTypes: 'Tag types', tagColors: 'Colour of a tag type', typeDefaults: 'New entries', categories: 'Categories' }[k]!)));
@@ -255,8 +261,15 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
     const pairs = new Set(p.links.map(pair)); // these are possible, because they are there
     const added = withLinks({ ...p, links: then.links.filter((l) => pairs.has(pair(l))) }, [...then.links, ...kept]);
     refused += added.refused;
-    const manual = Object.fromEntries([...Object.entries(then.manual), ...Object.entries(p.manual).filter(([id]) => isNew(id))].filter(([id]) => p.entries[id]));
-    p = { ...added.project, manual, view: { ...p.view, autoLayout: then.view.autoLayout } };
+    const placesOf = <T>(before: Record<string, T>, present: Record<string, T> = {}) =>
+      Object.fromEntries([...Object.entries(before), ...Object.entries(present).filter(([id]) => isNew(id))].filter(([id]) => p.entries[id]));
+    const { free: _, ...rest } = added.project;
+    p = {
+      ...rest,
+      manual: placesOf(then.manual, p.manual),
+      ...(then.free ? { free: placesOf(then.free, p.free) } : {}),
+      view: { ...placeFreely(p, !!then.view.free).view, autoLayout: then.view.autoLayout },
+    };
   } else if (back.size) {
     // when it was deleted, the entries before and after it were connected with each other: that connection goes away again
     const past = (id: string, seen = new Set<string>()): Set<string> => {
@@ -267,7 +280,9 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
     const bridges = new Set(p.links.filter((l) => !l.note && !pairs.has(pair(l)) && [...past(l.source)].some((id) => pairs.has(`${id} ${l.target}`))));
     const added = withLinks({ ...p, links: p.links.filter((l) => !bridges.has(l)) }, then.links.filter((l) => back.has(l.source) || back.has(l.target)));
     refused += added.refused;
-    p = { ...added.project, manual: { ...Object.fromEntries([...back].filter((id) => then.manual[id]).map((id) => [id, then.manual[id]])), ...added.project.manual } };
+    const again = <T>(before: Record<string, T> = {}) => Object.fromEntries([...back].filter((id) => before[id]).map((id) => [id, before[id]]));
+    const { free } = added.project;
+    p = { ...added.project, manual: { ...again(then.manual), ...added.project.manual }, ...(free ? { free: { ...again(then.free), ...free } } : {}) };
   }
 
   p = {

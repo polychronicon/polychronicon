@@ -1,5 +1,5 @@
 // End-to-end check: where cards stand. Cards placed by hand and off their date, the sign and the way back, lines to the left, turning
-// auto-arrange on and off, projects from 1.0.1, the first date of a project, and the strip of the eras.
+// auto-arrange on and off, projects from 1.0.1, the first date of a project, the strip of the eras, the wheel, and free placement.
 // Run with: xvfb-run -a node scripts/e2e-places.mjs
 import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
@@ -257,8 +257,9 @@ await settle(500);
 const amiss = []; // everything is tried, so that a failure names all of it
 const ELVES = 'The Decline of the Elves';
 const boxAt = (t) => card(t).boundingBox();
-for (const scale of ['compact', 'true'])
+for (const scale of ['compact', 'true', 'free placement'])
   for (const wheel of ['time', 'view']) {
+    if (scale === 'free placement') await at('free-toggle').check();
     const same = (what, a, b, within = 1.5) => Math.abs(a - b) <= within || amiss.push(`${what} (${scale}, ${wheel}): ${Math.round(a)} instead of ${Math.round(b)}`);
     const turn = async () => {
       if (wheel === 'view') await win.keyboard.down('Control');
@@ -268,7 +269,7 @@ for (const scale of ['compact', 'true'])
     };
     const start = async () => {
       await win.keyboard.press('Escape');
-      await at(`scale-${scale}`).click();
+      await at(`scale-${scale === 'true' ? 'true' : 'compact'}`).click();
       await fit();
       await bring(MAN);
     };
@@ -360,6 +361,213 @@ for (const scale of ['compact', 'true'])
 assert.deepEqual(amiss, [], 'the wheel during a drag');
 step('the wheel during a drag: the view, the box, one or more cards and a new connection stay at the pointer');
 await app.close();
+
+// 10. Free placement
+{
+  assert.ok(!('free' in (await json(dir, 'timeline.json'))), 'a project that never used it has no free places');
+  const freeDir = path.join(base, 'Free');
+  await launch(freeDir);
+  await at('new-sample').click();
+  await win.waitForSelector('.card');
+  await settle(500);
+  await fit();
+  const screen = () => win.$$eval('.card', (els) => Object.fromEntries(els.map((e) => [e.dataset.entryId, ['x', 'y', 'width'].map((k) => Math.round(e.getBoundingClientRect()[k]))])));
+  const near = (a, b, what, within = 1) => {
+    assert.deepEqual(Object.keys(a).sort(), Object.keys(b).sort(), what);
+    for (const k in a) a[k].forEach((v, i) => assert.ok(Math.abs(v - b[k][i]) <= within, `${what}: ${k} ${a[k]} instead of ${b[k]}`));
+  };
+  const signs = () => win.locator('.card [data-testid=sign]').count();
+  await drag(MAN, 130, 0); // off its date, so that it is marked while free placement is off
+  const hand = await standing();
+  const handOnScreen = await screen();
+  assert.equal(await signs(), 1);
+  await save();
+  const placed = (await json(freeDir, 'timeline.json')).manual;
+  assert.equal(await at('line-toggle').count(), 0, 'the button is only there in free placement');
+  await at('free-toggle').check();
+  await settle();
+  near(await screen(), handOnScreen, 'every card starts where it stands');
+  assert.equal(await signs(), 0, 'nothing is marked');
+  assert.equal(await at('auto-toggle').isDisabled(), true);
+  await card(MAN).click();
+  assert.equal(await at('follow-auto').isDisabled(), true);
+  assert.equal(await at('wrong-place').count(), 0);
+  await card(MAN).click({ button: 'right' });
+  await at('cm-delete').waitFor();
+  assert.equal(await at('cm-exclude').count() + (await at('cm-back').count()), 0, 'the menu has nothing that is without effect');
+  await win.keyboard.press('Escape');
+  step('free placement: every card starts where it stands, nothing is marked, and auto-arrange is grey');
+
+  const elves = await idOf(ELVES);
+  const drop = async (t, x, y) => {
+    const before = await standing();
+    const id = await idOf(t);
+    const c = await boxAt(t);
+    await drag(t, x - c.x, y - c.y);
+    const now = await boxAt(t);
+    assert.ok(Math.abs(now.x - x) <= 1.5 && Math.abs(now.y - y) <= 1.5, `${t} is where it was dropped`);
+    assert.deepEqual(without(await standing(), id), without(before, id), 'no other card moved');
+    assert.equal(await signs(), 0);
+  };
+  let e = await boxAt(ELVES);
+  await drop(MAN, e.x + 20, e.y + 15); // over another card
+  const lineY = (await win.locator('.axis-line').first().boundingBox()).y;
+  await drop(MAN, e.x + 20, lineY - 30); // on the line
+  const world = await boxAt('The Creation of the World');
+  await drop(ELVES, world.x + 5, world.y + 190);
+  await win.keyboard.press('Control+z');
+  await settle();
+  assert.deepEqual((await standing())[elves], hand[elves], 'undo');
+  await win.keyboard.press('Control+y');
+  await settle();
+  step('a card can be dropped over another, on the line of years, and anywhere else; undo and redo');
+
+  // The wheel: the line is stretched around the pointer, and the cards stand still. Ctrl: the whole view.
+  const years = () => win.$$eval('.axis text', (els) => els.map((t) => ({ text: t.textContent, x: t.getBoundingClientRect().x + t.getBoundingClientRect().width / 2 })));
+  const cards0 = await screen();
+  const area = await at('timeline').boundingBox();
+  const inView = (await years()).filter((y) => /\d/.test(y.text) && y.x > area.x + 250 && y.x < area.x + area.width - 250);
+  const mark = inView[Math.floor(inView.length / 2)];
+  assert.ok(mark, 'a year is written on the line');
+  const others = async () => (await years()).filter((y) => y.text !== mark.text && /\d/.test(y.text)).map((y) => `${y.text} ${Math.round(y.x)}`).join();
+  const first0 = await others();
+  await win.mouse.move(mark.x, area.y + 30);
+  await win.mouse.wheel(0, -60);
+  await settle();
+  assert.deepEqual(await screen(), cards0, 'the wheel moves no card');
+  assert.notEqual(await others(), first0, 'but the line is stretched');
+  const markNow = (await years()).filter((y) => y.text === mark.text).sort((p, q) => Math.abs(p.x - mark.x) - Math.abs(q.x - mark.x))[0];
+  assert.ok(markNow && Math.abs(markNow.x - mark.x) <= 2, `the year under the pointer stays there: ${mark.x} ${markNow?.x}`);
+  await win.keyboard.down('Control');
+  await win.mouse.wheel(0, -20);
+  await win.keyboard.up('Control');
+  await settle();
+  const larger = await screen();
+  assert.ok(larger[elves][2] > cards0[elves][2] + 5, 'Ctrl and the wheel zoom the whole view');
+  await win.keyboard.down('Control');
+  await win.mouse.wheel(0, 20);
+  await win.keyboard.up('Control');
+  await settle();
+  near(await screen(), cards0, 'and back', 2);
+  // the scale, and where the line is, move no card either
+  for (const id of ['scale-true', 'scale-compact', 'align-top', 'align-bottom']) {
+    const then = await screen();
+    await at(id).click();
+    await settle();
+    assert.deepEqual(await screen(), then, `${id} moves no card`);
+  }
+  const axisAt = async () => (await win.locator('.axis-line').first().boundingBox()).y - area.y;
+  assert.ok((await axisAt()) > area.height - 120, 'the line is at the bottom');
+  await at('align-middle').click();
+  await win.mouse.move(area.x + 30, area.y + 30);
+  await win.mouse.down();
+  await win.mouse.move(area.x + 30, area.y + area.height + 900, { steps: 5 });
+  await win.mouse.up();
+  await settle();
+  assert.ok((await axisAt()) > 0 && (await axisAt()) < area.height, 'the line stays in view, however far the cards are moved');
+  await fit();
+  step('the wheel stretches only the line, around the pointer; Ctrl zooms all; the scale and the place of the line move no card; the line stays in view');
+
+  // Without the line
+  assert.equal(await win.locator('.axis').count(), 1);
+  await at('line-toggle').click();
+  assert.equal(await win.locator('.axis').count() + (await win.locator('.zoom-badge').count()), 0, 'the line is gone, with all that belongs to it');
+  assert.equal(await at('scale-true').isDisabled(), true);
+  const small = await screen();
+  await win.mouse.move(area.x + 300, area.y + 200);
+  await win.mouse.wheel(0, -100);
+  await settle();
+  assert.ok((await screen())[elves][2] > small[elves][2], 'the wheel zooms the view, because there is no line to stretch');
+  await fit();
+  await win.screenshot({ path: `${shots}/03-free-without-line.png` });
+
+  // New cards, a card dropped from a connection, and copies
+  const count = () => win.locator('.card').count();
+  const n = await count();
+  await card(ELVES).click();
+  await win.keyboard.press('n');
+  await settle();
+  assert.equal(await count(), n + 1);
+  await win.keyboard.press('Escape');
+  await fit();
+  // made at a place: by a double click, and by a connection that is dropped there
+  const madeAt = async (what, x, y, across = 0.5) => {
+    const made = await win.locator('.card.selected').boundingBox();
+    assert.ok(Math.abs(made.x + made.width * across - x) < 3 && Math.abs(made.y + made.height / 2 - y) < 3, `${what}: ${Math.round(made.x + made.width * across - x)}, ${Math.round(made.y + made.height / 2 - y)} from the pointer`);
+    await win.getByRole('button', { name: 'Undo' }).click();
+    await settle();
+  };
+  await win.mouse.dblclick(area.x + 333, area.y + 77);
+  await settle();
+  await madeAt('a double click', area.x + 333, area.y + 77);
+  await at('settings-btn').click();
+  await at('set-drop-create').check();
+  await at('settings-btn').click();
+  const dot = await card(ELVES).locator('.handle.out').boundingBox();
+  await win.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(area.x + 777, area.y + 66, { steps: 6 });
+  await win.mouse.up();
+  await at('drop-prompt-title').fill('Dropped');
+  await win.keyboard.press('Enter');
+  await settle();
+  await madeAt('a dropped connection', area.x + 777, area.y + 66, 0); // it ends at the left side of the card
+  assert.equal(await count(), n + 1);
+  await card(ELVES).click();
+  await win.keyboard.press('Control+c');
+  await settle();
+  await win.mouse.move(area.x + 420, area.y + 90);
+  await win.keyboard.press('Control+v');
+  await settle();
+  assert.equal(await count(), n + 2);
+  const pasted = await win.locator('.card.selected').boundingBox();
+  assert.ok(Math.abs(pasted.x + pasted.width / 2 - area.x - 420) < 3 && Math.abs(pasted.y + pasted.height / 2 - area.y - 90) < 3, 'a copy lands at the pointer');
+  await win.keyboard.press('Control+d');
+  await settle();
+  assert.equal(await count(), n + 3);
+  await at('line-toggle').click();
+  await save();
+  const kept = await json(freeDir, 'timeline.json');
+  const all = await standing();
+  assert.deepEqual(Object.fromEntries(Object.entries(kept.free).map(([k, q]) => [k, [q.x, q.y]])), all, 'the file has the free places');
+  assert.deepEqual(Object.keys(kept.manual).sort(), Object.keys(all).sort(), 'and each card has a place by hand as well');
+  assert.equal((await json(freeDir, 'project.json')).view.free, true);
+  await app.close();
+  await launch(freeDir);
+  await at('open-project').click();
+  await win.waitForSelector('.card');
+  await settle(900);
+  assert.equal(await at('free-toggle').isChecked(), true);
+  assert.deepEqual(await standing(), all, 'the same after opening again');
+  assert.doesNotMatch(await at('save-state').innerText(), /unsaved/i, 'opening changes nothing');
+  await win.screenshot({ path: `${shots}/02-free.png` });
+  await bring(MAN);
+  const middle = await boxAt(MAN);
+  await at('free-toggle').uncheck();
+  await settle();
+  near({ m: Object.values(await boxAt(MAN)).slice(0, 2) }, { m: Object.values(middle).slice(0, 2) }, 'the card in the middle of the view stays there');
+  // not in pixels: the wheel changed the zoom, and a card between two dates stands at a moment
+  const asPlaced = async (what) => {
+    await save();
+    const { manual } = await json(freeDir, 'timeline.json');
+    for (const k in placed) assert.deepEqual(manual[k], placed[k], what);
+    const rows = await standing();
+    for (const k in hand) assert.equal(rows[k][1], hand[k][1], what);
+    assert.equal(await signs(), 1, what);
+  };
+  await asPlaced('by hand all is as it was');
+  await at('free-toggle').check();
+  await settle();
+  assert.deepEqual(await standing(), all, 'and in free placement too');
+  await win.getByRole('button', { name: 'Re-arrange' }).click();
+  await settle();
+  assert.notDeepEqual(await standing(), all);
+  await at('free-toggle').uncheck();
+  await settle();
+  await asPlaced('“Re-arrange” in free placement leaves the places by hand alone');
+  step('hiding the line, new cards and copies; both sets of places are kept apart, also after opening again');
+  await app.close();
+}
 
 assert.deepEqual(errors, [], 'no renderer errors');
 console.log('E2E PLACES PASSED');

@@ -78,8 +78,8 @@ const MAX_PX = 300;
  */
 type Drag = { cx: number; cy: number; startX: number; startY: number; moved: boolean } & (
   | { kind: 'pan'; clearOnClick: boolean; middle?: boolean }
-  /** `from`: the moment at which the box begins */
-  | { kind: 'box'; from: Pick<ManualPos, 'tDay' | 'dx'>; y0: number; additive: boolean; base: string[] }
+  /** `from`: the moment at which the box begins, or in free placement the spot */
+  | { kind: 'box'; from: Pick<ManualPos, 'tDay' | 'dx'> | number; y0: number; additive: boolean; base: string[] }
   /** `grab`: where the pointer holds the card `anchor`, from its corner */
   | { kind: 'cards'; anchor: string; ids: string[]; grab: { x: number; y: number }; collapseTo: string | null }
   | { kind: 'connect'; source: string; hover: string | null; valid: boolean; reason?: string }
@@ -99,6 +99,9 @@ export function Timeline(props: Props) {
   const [prompt, setPrompt] = useState<{ source: string; wx: number; wy: number } | null>(null);
   const suppressMenuUntil = useRef(0);
   const align = project.view.axisAlign;
+  /** in free placement the cards do not belong to the line of years */
+  const free = !!layout.free;
+  const hideLine = free && !!project.view.hideLine;
   const sel = useMemo(() => new Set(selectedIds(selection)), [selection]);
 
   useLayoutEffect(() => {
@@ -136,10 +139,10 @@ export function Timeline(props: Props) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [drag]);
 
-  // Wheel: time zoom (or visual zoom when nothing is dated / with Ctrl), Shift = pan sideways.
+  // Wheel: time zoom (or visual zoom when nothing is dated, when the line is hidden, or with Ctrl), Shift = pan sideways.
   // Several wheel steps can arrive before the next drawing: each one starts from the newest view and zoom, never from the drawn ones.
-  const wheelState = useRef({ hasDates: layout.hasDates });
-  wheelState.current = { hasDates: layout.hasDates };
+  const wheelState = useRef({ hasDates: false });
+  wheelState.current = { hasDates: layout.hasDates && !hideLine };
   useEffect(() => {
     const el = host.current!;
     const onWheel = (e: WheelEvent) => {
@@ -207,7 +210,7 @@ export function Timeline(props: Props) {
     if (selectMode) {
       const w = toWorld(e.clientX, e.clientY);
       const additive = isAdditive(e);
-      setDrag({ kind: 'box', ...begin(e), from: placeAt(layout.scale, w.x), y0: w.y, additive, base: additive ? selectedIds(selection) : [] });
+      setDrag({ kind: 'box', ...begin(e), from: free ? w.x : placeAt(layout.scale, w.x), y0: w.y, additive, base: additive ? selectedIds(selection) : [] });
     } else {
       setDrag({ kind: 'pan', ...begin(e), clearOnClick: !isAdditive(e) });
     }
@@ -251,8 +254,8 @@ export function Timeline(props: Props) {
     if (!layout.pos.size) return now;
     const ys = [...layout.pos.values()].map((p) => p.y * scale);
     // the view with the highest card at the top edge, and with the lowest at the bottom one; a pinned axis ends its side
-    const highest = align === 'top' ? AXIS_EDGE : PAN_EDGE - Math.min(...ys);
-    const lowest = align === 'bottom' ? size.h - AXIS_EDGE : size.h - PAN_EDGE - Math.max(...ys) - CARD_H * scale;
+    const highest = align === 'top' && !free ? AXIS_EDGE : PAN_EDGE - Math.min(...ys);
+    const lowest = align === 'bottom' && !free ? size.h - AXIS_EDGE : size.h - PAN_EDGE - Math.max(...ys) - CARD_H * scale;
     // all cards fit: the only way is to the nearest place that shows them all
     const [from, to] = lowest >= highest ? Array(2).fill(Math.min(lowest, Math.max(highest, now))) : [lowest, highest];
     // from further out than that, the way leads back only
@@ -286,7 +289,7 @@ export function Timeline(props: Props) {
       const held = layout.pos.get(d.anchor);
       const start = toWorld(d.startX, d.startY);
       const grab = d.moved || !held ? d.grab : { x: start.x - held.x, y: start.y - held.y };
-      if (moved && !d.moved && project.view.autoLayout)
+      if (moved && !d.moved && project.view.autoLayout && !free)
         props.onHint('pin', 'Cards you move stop following auto-arrange. Right-click → “Follow auto-arrange” puts them back.');
       setDrag({ ...d, ...at, grab, moved });
     } else if (d.kind === 'connect') {
@@ -368,7 +371,7 @@ export function Timeline(props: Props) {
 
   const boxOf = (d: Drag & { kind: 'box' }) => {
     const { x, y } = toWorld(d.cx, d.cy);
-    const x0 = placeX(layout.scale, d.from);
+    const x0 = typeof d.from === 'number' ? d.from : placeX(layout.scale, d.from);
     return { x0: Math.min(x0, x), x1: Math.max(x0, x), y0: Math.min(d.y0, y), y1: Math.max(d.y0, y) };
   };
 
@@ -439,8 +442,10 @@ export function Timeline(props: Props) {
   const calId = sys.pick(project.view.calendar);
   const cal = sys.engine(calId)!;
   const vs = viewport.scale;
-  const worldFrom = -viewport.x / vs;
-  const worldTo = (size.w - viewport.x) / vs;
+  // In free placement the line can be moved sideways from the cards. All of the axis is drawn from here.
+  const lineX = viewport.x + (free ? (project.view.lineAt ?? 0) : 0) * vs;
+  const worldFrom = -lineX / vs;
+  const worldTo = (size.w - lineX) / vs;
   // Undated cards before the first or after the last dated card are not at any date, so the
   // axis stops counting time where they begin (world x), instead of running on under them.
   const datedRange = useMemo(() => {
@@ -506,17 +511,18 @@ export function Timeline(props: Props) {
     return { ticks: out, breaks: brk };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, datedRange, cal, sys, calId, vs, Math.round(worldFrom), Math.round(worldTo)]);
-  const dayToScreen = (d: number) => viewport.x + ts.dayToX(d) * vs;
+  const dayToScreen = (d: number) => lineX + ts.dayToX(d) * vs;
   // Top/bottom alignment pins the axis to the edge of the canvas; cards scroll beneath it.
-  const sticky = align !== 'middle';
-  const axisY = align === 'top' ? AXIS_EDGE : align === 'bottom' ? size.h - AXIS_EDGE : viewport.y;
+  // In free placement it lies below the cards, and never leaves the view.
+  const sticky = align !== 'middle' && !free;
+  const axisY = align === 'top' ? AXIS_EDGE : align === 'bottom' ? size.h - AXIS_EDGE : free ? Math.max(AXIS_EDGE, Math.min(size.h - AXIS_EDGE, viewport.y)) : viewport.y;
   const labelBelow = align === 'bottom';
-  const centerDay = ts.xToDay((size.w / 2 - viewport.x) / vs);
+  const centerDay = ts.xToDay((size.w / 2 - lineX) / vs);
   const scaleInfo = chooseTickScale(cal, ts.localPx(centerDay) * vs);
 
   // Thin out labels that would overlap (each other, or the "undated" markers).
-  const countedFrom = viewport.x + datedRange.from * vs;
-  const countedTo = viewport.x + datedRange.to * vs;
+  const countedFrom = lineX + datedRange.from * vs;
+  const countedTo = lineX + datedRange.to * vs;
   const clear = ticks.filter((t) => {
     const sx = dayToScreen(t.day);
     const half = (t.label.length * 6.5) / 2;
@@ -538,8 +544,8 @@ export function Timeline(props: Props) {
     );
   });
   const breakEls = breaks.map((b, i) => {
-    const x0 = viewport.x + b.x0 * vs;
-    const x1 = viewport.x + b.x1 * vs;
+    const x0 = lineX + b.x0 * vs;
+    const x1 = lineX + b.x1 * vs;
     // The words stand in the middle of what is in view: the stretch can be far wider than the window.
     const [from, to] = [Math.max(x0, 0), Math.min(x1, size.w)];
     const mid = to - from >= b.label.length * 6 ? (from + to) / 2 : (x0 + x1) / 2;
@@ -564,7 +570,7 @@ export function Timeline(props: Props) {
     x1: Math.min(size.w, countedTo),
     toX: (local: number) => dayToScreen(sys.abs(calId, local)),
   };
-  const tinted = layout.hasDates && !!cal.def.eraTint;
+  const tinted = layout.hasDates && !!cal.def.eraTint && !hideLine;
 
   const cursorClass = drag?.kind === 'pan' && drag.moved ? 'grabbing' : drag?.kind === 'connect' ? 'connecting' : drag?.kind === 'box' ? 'boxing' : '';
   const box = drag?.kind === 'box' && drag.moved ? boxOf(drag) : null;
@@ -574,7 +580,7 @@ export function Timeline(props: Props) {
   return (
     <div
       ref={host}
-      className={`timeline ${cursorClass} align-${align}`}
+      className={`timeline ${cursorClass} align-${align} ${free ? 'free' : ''}`}
       // a field in the details panel hands over its value when it loses the focus: now, while the panel still shows its entry
       onPointerDownCapture={(e) => !e.currentTarget.contains(document.activeElement) && (document.activeElement as HTMLElement | null)?.blur()}
       onPointerDown={onPointerDownBg}
@@ -598,9 +604,9 @@ export function Timeline(props: Props) {
           <EraTint {...eras} y={0} height={size.h} />
         </svg>
       )}
-      <svg className={`axis ${sticky ? 'sticky' : ''}`} width={size.w} height={size.h}>
-        {align === 'top' && <rect x={0} y={0} width={size.w} height={axisY + strip} className="axis-cover" />}
-        {align === 'bottom' && <rect x={0} y={axisY - strip} width={size.w} height={size.h - axisY + strip} className="axis-cover" />}
+      {!hideLine && <svg className={`axis ${sticky ? 'sticky' : ''}`} width={size.w} height={size.h}>
+        {sticky && align === 'top' && <rect x={0} y={0} width={size.w} height={axisY + strip} className="axis-cover" />}
+        {sticky && align === 'bottom' && <rect x={0} y={axisY - strip} width={size.w} height={size.h - axisY + strip} className="axis-cover" />}
         <rect x={0} y={axisY - 22} width={size.w} height={44} className="axis-band" />
         {/* the cover hides the tint too */}
         {tinted && sticky && <EraTint {...eras} y={align === 'top' ? 0 : axisY - strip} height={align === 'top' ? axisY + strip : size.h - axisY + strip} />}
@@ -608,11 +614,11 @@ export function Timeline(props: Props) {
         {(() => {
           // the counted stretch is solid; beyond it, over undated cards, the line is dashed
           if (!layout.hasDates) return <line x1={0} x2={size.w} y1={axisY} y2={axisY} className="axis-line" />;
-          const a = Math.max(0, Math.min(size.w, viewport.x + datedRange.from * vs));
-          const b = Math.max(0, Math.min(size.w, viewport.x + datedRange.to * vs));
+          const a = Math.max(0, Math.min(size.w, lineX + datedRange.from * vs));
+          const b = Math.max(0, Math.min(size.w, lineX + datedRange.to * vs));
           const ly = labelBelow ? axisY + 22 : axisY - 13;
-          const la = Math.min(a, viewport.x + datedRange.leftLabel * vs);
-          const lb = Math.max(b, viewport.x + datedRange.rightLabel * vs);
+          const la = Math.min(a, lineX + datedRange.leftLabel * vs);
+          const lb = Math.max(b, lineX + datedRange.rightLabel * vs);
           return (
             <>
               {a > 0 && <line x1={0} x2={a} y1={axisY} y2={axisY} className="axis-line undated" />}
@@ -642,7 +648,7 @@ export function Timeline(props: Props) {
             </div>
           </foreignObject>
         )}
-      </svg>
+      </svg>}
 
       <div className="world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}>
         <svg className="edges" width={1} height={1}>
@@ -771,9 +777,9 @@ export function Timeline(props: Props) {
         />
       )}
 
-      <div className="zoom-badge" title={kbd("Scroll to zoom time · Ctrl+scroll to zoom the view · Shift+scroll to move sideways")}>
+      {!hideLine && <div className="zoom-badge" title={kbd("Scroll to zoom time · Ctrl+scroll to zoom the view · Shift+scroll to move sideways")}>
         {layout.hasDates ? `${scaleInfo.description}${ts.mode === 'compact' ? ' · compact' : ''}` : 'Order only'}
-      </div>
+      </div>}
     </div>
   );
 }

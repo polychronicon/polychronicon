@@ -23,7 +23,7 @@ import { defaultWorkspace, ENTRY_TYPES, readType, type WorkspaceState } from './
 import { isFormat, isOldFormat } from './oldName';
 import { takeOverPlaces } from './places';
 import { isBlank } from './synced';
-import { type Aside, type Entry, FORMAT_ID, FORMAT_VERSION, type Link, makeId, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
+import { type Aside, type Entry, FORMAT_ID, FORMAT_VERSION, type Link, makeId, type FreePos, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
 
 export const PROJECT_FILE = 'project.json';
 export const TIMELINE_FILE = 'timeline.json';
@@ -245,7 +245,7 @@ function parseNovels(files: Record<string, string>): Novel[] {
 }
 
 const linkId = (l: Link) => l.id;
-const placeId = ([id]: [string, ManualPos]) => id;
+const placeId = ([id]: [string, unknown]) => id;
 
 export function serializeProject(p: Project): Record<string, string> {
   const files: Record<string, string> = {};
@@ -253,6 +253,7 @@ export function serializeProject(p: Project): Record<string, string> {
   const workspace = withPlaces(p.view.workspace, p.novels);
   const links = putBack(p.links, aside?.links, linkId);
   const manual = Object.fromEntries(putBack(Object.entries(p.manual), aside?.manual, placeId));
+  const free = p.free && Object.fromEntries(putBack(Object.entries(p.free), aside?.free, placeId));
   files[PROJECT_FILE] =
     JSON.stringify(
       {
@@ -271,6 +272,9 @@ export function serializeProject(p: Project): Record<string, string> {
           ...(p.view.autoLayout ? { arrange: true } : {}),
           scaleMode: p.view.scaleMode,
           axisAlign: p.view.axisAlign,
+          ...(p.view.free ? { free: true } : {}),
+          ...(p.view.hideLine ? { hideLine: true } : {}),
+          ...(p.view.lineAt ? { lineAt: p.view.lineAt } : {}),
           workspace: aside?.tabs?.shown === workspace.panes ? { ...workspace, panes: aside.tabs.inFile } : workspace,
           calendar: p.view.calendar,
           ...(p.view.prevCalendar ? { prevCalendar: p.view.prevCalendar } : {}),
@@ -280,7 +284,7 @@ export function serializeProject(p: Project): Record<string, string> {
       2,
     ) + '\n';
   files[TIMELINE_FILE] =
-    JSON.stringify({ format: FORMAT_ID, version: FORMAT_VERSION, links, manual }, null, 2) + '\n';
+    JSON.stringify({ format: FORMAT_ID, version: FORMAT_VERSION, links, manual, ...(free ? { free } : {}) }, null, 2) + '\n';
   for (const e of Object.values(p.entries)) files[entryPath(e)] = serializeEntry(e);
   for (const n of p.novels) files[novelPath(n)] = serializeNovel(n);
   return files;
@@ -335,11 +339,19 @@ export function parseProject(files: Record<string, string>): Project {
       { tDay: m.tDay, ...(typeof m.dx === 'number' ? { dx: m.dx } : {}), lane: m.lane, ...(m.pinned === true ? { pinned: true } : {}), ...(m.offDate === true ? { offDate: true } : {}) },
     ]);
   const manual = putAside(allPlaces, ([id]) => !!entries[id], placeId);
+  const freePlaces = tl.free && typeof tl.free === 'object' ? Object.entries(tl.free as Record<string, any>) : null;
+  const free =
+    freePlaces &&
+    putAside(
+      freePlaces.filter(([, q]) => Number.isFinite(q?.x) && Number.isFinite(q?.y)).map(([id, q]): [string, FreePos] => [id, { x: q.x, y: q.y }]),
+      ([id]) => !!entries[id],
+      placeId,
+    );
 
   const novels = parseNovels(files);
   const workspace = parseWorkspace(proj.view?.workspace, (id) => !!entries[id], novels);
   const inFile = parseWorkspace(proj.view?.workspace, () => true, novels).panes;
-  const aside: Aside = { links: links.aside, manual: manual.aside };
+  const aside: Aside = { links: links.aside, manual: manual.aside, ...(free?.aside.length ? { free: free.aside } : {}) };
   if (files[TIMELINE_FILE] === undefined) aside.noTimeline = true;
   if (inFile.some((x, i) => x.tabs.length !== workspace.panes[i].tabs.length)) aside.tabs = { shown: workspace.panes, inFile };
 
@@ -389,11 +401,15 @@ export function parseProject(files: Record<string, string>): Project {
     entries,
     links: links.shown,
     manual: Object.fromEntries(manual.shown),
-    ...(aside.links.length || aside.manual.length || aside.tabs || aside.noTimeline ? { aside } : {}),
+    ...(free ? { free: Object.fromEntries(free.shown) } : {}),
+    ...(aside.links.length || aside.manual.length || aside.free || aside.tabs || aside.noTimeline ? { aside } : {}),
     novels,
     view: {
       pxPerDay: typeof proj.view?.pxPerDay === 'number' && proj.view.pxPerDay > 0 ? proj.view.pxPerDay : 0.5,
       autoLayout: proj.view?.arrange === true,
+      ...(proj.view?.free === true ? { free: true as const } : {}),
+      ...(proj.view?.hideLine === true ? { hideLine: true as const } : {}),
+      ...(Number.isFinite(proj.view?.lineAt) && proj.view.lineAt ? { lineAt: proj.view.lineAt } : {}),
       scaleMode: proj.view?.scaleMode === 'true' ? 'true' : 'compact',
       axisAlign: proj.view?.axisAlign === 'top' || proj.view?.axisAlign === 'bottom' ? proj.view.axisAlign : 'middle',
       workspace,

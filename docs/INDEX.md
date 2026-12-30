@@ -101,7 +101,8 @@ Do not ask these again, and do not undo them.
     a list; a mistake can be "meant"; only what can't be drawn or saved is refused. `docs/designs/show-mistakes.md` has every refusal and silent correction of the app in tables ("Everything that is refused or changed
     back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). It is built after "Years and eras" and "Free placement".
 *   **30 December 2026, who chooses the place of a card** (points 1 and 13): by hand is the standard, auto-arrange is off in every project until the writer turns it on, and a card can stand off its date with a sign and
-    "Back to its date". Free placement comes as a second part. All answers of the author: `docs/designs/free-placement.md`. Eight small choices, not seen by the author yet: `docs/handover/2026-12-30-free-placement.md`
+    "Back to its date". In free placement a card can stand anywhere, its places are kept apart, and the wheel stretches only the line of years. All answers of the author: `docs/designs/free-placement.md`. Not seen by
+    the author yet: eight small choices of the first part and twelve of free placement, in `docs/handover/2026-12-30-free-placement.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.
@@ -310,6 +311,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `timelineView` takes care of. Rules, reasons, and five choices not seen by the author yet: `docs/handover/2026-12-29-auto-arrange.md`
 *   **The places of cards** come from `src/core/places.ts`: `keepPlaces` runs on every change through the `store` of `App.tsx`, and `layoutOf` is the one way to a layout. Never read `tDay` of a place alone: use `placeX` and
     `placeAt`. The place of a dated card counts only with `offDate`. Whether a card stands on the wrong side is told by `own`, never by `x`. `docs/handover/2026-12-30-free-placement.md`
+*   **In free placement what is on the screen is `shownLayout`, not `layoutOf`:** cards stand at `project.free`, in pixels, and the line of years is moved from them by `view.lineAt`. So a place on the screen is no date there,
+    and `scale` belongs to the line only. Every command that puts a card somewhere writes to the set that shows. The same file, "Free placement"
 *   **How a line between two cards runs** is `lineBetween` (`src/core/lines.ts`): from side to side when the cards stand beside each other, from bottom to top when
     above each other, round a card that is in the way. `needsMoreBends` says when a line is not the normal S. The arrow head there is 12 long: a change of the marker in `Timeline.tsx`
     belongs there too. Choices not seen by the author yet: `docs/handover/2026-12-29-lines.md`
@@ -435,7 +438,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (666 since the places by hand) | `--dir src` is missing |
+| Far more unit tests than expected (692 since free placement) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |

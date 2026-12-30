@@ -175,6 +175,8 @@ export interface LayoutResult {
   originDay: number;
   hasDates: boolean;
   scale: TimeScale;
+  /** the cards stand at the places of free placement (`shownLayout`) */
+  free?: true;
 }
 
 export function laneToY(lane: number, axisHalf = AXIS_HALF): number {
@@ -201,6 +203,7 @@ export function originOf(ids: string[], dayOf: (id: string) => number | null): n
  * the view has to move along (in canvas units), so that a dated card near `middle` stays where it is on the screen.
  */
 export function keepInPlace(was: LayoutResult, now: LayoutResult, middle: number): number {
+  if (was.free || now.free) return 0; // those places are no dates
   const a = was.scale;
   const b = now.scale;
   if (a.mode !== b.mode || a.pxPerDay !== b.pxPerDay) return 0; // zooming and switching the scale move the view themselves

@@ -370,6 +370,12 @@ await lookAtMenu('menu of an empty place', async () => win.mouse.click(...(await
 await win.getByRole('button', { name: 'Undo' }).click();
 await at('auto-toggle').uncheck();
 await look('without auto-arrange');
+await at('free-toggle').check();
+await look('free placement');
+await at('line-toggle').click();
+await look('free placement, with the line hidden');
+await at('line-toggle').click();
+await at('free-toggle').uncheck();
 await at('auto-toggle').check();
 await at('swap-calendar').click();
 await look('dates in the other calendar');

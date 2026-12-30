@@ -1,6 +1,6 @@
 # Places by hand, and cards off their date (30 December 2026)
 
-Part A of `docs/designs/free-placement.md`: point 1 of `docs/UPCOMING.md`, and the first half of point 13. Free placement itself is part B, and is not built.
+`docs/designs/free-placement.md`, points 1 and 13 of `docs/UPCOMING.md`. Built in two parts: by hand and auto-arrange first, then free placement (the last heading here).
 
 ## Where it is
 
@@ -41,3 +41,32 @@ differ, in 447 projects: the old code had pushed those right of an undated card,
 Turning the wheel while the view was dragged made the timeline jump at the next move of the mouse, and a dragged card, the selection box and a new connection were drawn beside the pointer. A drag remembered places on the timeline
 from where it began, and the wheel changes what those mean. Now `Drag` (`Timeline.tsx`) holds only where the pointer is in the window and what it holds; the rest is worked out from the view and the layout of that moment. The
 view is moved from `panFrom`, which the wheel makes begin anew. The box begins at a moment, so that what was in it stays in it. The last step of `e2e-places` tries every kind of drag with both kinds of wheel, in both scales.
+
+## Free placement
+
+*   **`shownLayout(p)`** (`places.ts`) is the layout as the writer sees it. In free placement it puts the cards of `layoutOf` at `project.free`, without `dateX`, `wrong` or 📌, so signs, the catch at a date and "Back to its date" stop by
+    themselves. `layoutOf` still gives the places by hand or of auto-arrange, whatever is on.
+*   **`keepFree`**, a part of `keepPlaces`, gives every card a free place as soon as `free` or `view.free` is there, and the first time takes over where the cards stand. `keepManual` goes on while free placement is on, so both sets are complete.
+    It needs the room beside the line (`axisHalf`), which depends on the eras and the zoom of the view; without it the cards jump when free placement is turned on.
+*   **`view.lineAt`** is how far the line is moved from where it is otherwise. The wheel and the scale change it, so that the date under the pointer stays (`holdDay` in `App.tsx`). A change of dates moves it too: seen from a dated card that kept its
+    date, never from the first date, because another main calendar gives every date another number.
+*   `timeline.json` that is still missing: `waits` counts free places too. The first card that is dropped gives all cards their place in both sets, or the connections that come later would push the others.
+*   `aside.free` holds the free places of entries whose file is missing. The history compares and restores `free`, and whether free placement was on.
+*   A test that compares places by hand before and after free placement compares `manual`, not pixels: the wheel changed the zoom, and a card between two dates stands at a moment.
+
+**Small choices**
+
+1.  With the line hidden the wheel zooms the whole view.
+2.  "Re-arrange" is there in free placement, and changes only the free places.
+3.  "Axis top", "Middle" and "Bottom" are one setting for both ways. In free placement they move only the line, but by hand the cards then stand on the other side too.
+4.  A new card beside one that stands elsewhere here goes beside that one, not to the same spot as by hand.
+5.  A connection that is dropped to the left of where its first card stands by hand gives the new card a place beside that card there, or it would be marked.
+6.  "Fit" brings the line back to the cards. Opening a project does not: the line stays where it was.
+7.  When free placement is turned on or off, the card nearest to the middle of the view stays where it is on the screen.
+8.  Restoring an earlier version from before free placement takes the free places away, as everything else that was not there then. Undo brings them back.
+9.  A selected card lies over the others, so that one of a pile can be seen by a click.
+10. The menu has no "Exclude from auto-arrange" in free placement.
+11. Hiding the line is saved in the project, and is no step for undo, like the scale and the place of the line.
+12. The checkbox made the toolbar 135 pixels wider. A maximised window of 1920 pixels, where the buttons could stand on one row, now has two. How wide it has to be depends on the name of the project.
+
+Checks: `freePlaces.test.ts`, and step 10 of `e2e-places`. 30 protections in the core and 12 in the window were broken one at a time, and each was caught.

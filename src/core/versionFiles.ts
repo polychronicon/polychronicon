@@ -68,6 +68,7 @@ export function forHistory(files: Files): Files {
     const all = JSON.parse(files['project.json']);
     delete all.view?.workspace;
     delete all.view?.pxPerDay;
+    delete all.view?.lineAt;
     return { ...files, 'project.json': JSON.stringify(all, null, 2) + '\n' };
   } catch {
     return files;

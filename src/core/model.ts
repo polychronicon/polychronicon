@@ -151,6 +151,12 @@ export interface ViewSettings {
   scaleMode: 'compact' | 'true';
   /** where the time axis sits: entries only below it (top), around it (middle) or above it (bottom) */
   axisAlign: 'top' | 'middle' | 'bottom';
+  /** free placement: cards stand at their places in `Project.free`, and auto-arrange has no effect */
+  free?: true;
+  /** in free placement: the line of years is hidden */
+  hideLine?: true;
+  /** in free placement: how far the line of years is moved sideways from where it is otherwise, in px. Like the zoom, it only says how the window looks. */
+  lineAt?: number;
   workspace: WorkspaceState;
   /** the calendar dates are shown in (the viewing calendar) */
   calendar: string;
@@ -174,15 +180,23 @@ export interface Project {
   entries: Record<string, Entry>;
   links: Link[];
   manual: Record<string, ManualPos>;
+  /** The places in free placement: the top left corner of each card, in px. Missing until the writer first turns that on. */
+  free?: Record<string, FreePos>;
   /** what the files hold and the app can't show; missing when there is nothing. See aside.ts. */
   aside?: Aside;
   novels: Novel[];
   view: ViewSettings;
 }
 
+export interface FreePos {
+  x: number;
+  y: number;
+}
+
 export interface Aside {
   links: Put<Link>[];
   manual: Put<[id: string, ManualPos]>[];
+  free?: Put<[id: string, FreePos]>[];
   /** the open tabs as the file has them, with those of missing entries; counts as long as `shown` is what is open */
   tabs?: { shown: WorkspaceState['panes']; inFile: WorkspaceState['panes'] };
   /** timeline.json was not there. It can still come, so nothing is written in its place until the writer connects or places a card. */

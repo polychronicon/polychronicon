@@ -261,9 +261,10 @@ function EntryPanel(props: Props & { entry: Entry }) {
             type="checkbox"
             checked={!props.isPinned(entry.id)}
             onChange={(e) => props.onSetPinned([entry.id], !e.target.checked)}
+            disabled={!!project.view.free}
             data-testid="follow-auto"
           />
-          <span>Follow auto-arrange{project.view.autoLayout ? '' : ' (when it’s on)'}</span>
+          <span>Follow auto-arrange{project.view.free ? ' (not in free placement)' : project.view.autoLayout ? '' : ' (when it’s on)'}</span>
         </label>
         <label className="inline-field">
           <span className="muted small">Category</span>

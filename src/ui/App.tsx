@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import logo from '../../build/logo-with-name.svg';
 import { type Clip, copyEntries, insertOnLink, parseClip, pasteClip, serializeClip, setTypes } from '../core/clipboard';
 import { addCategory, deleteCategory, type Group, moveCategory, renameCategory, setCategory } from '../core/categories';
-import { AXIS_HALF, CARD_H, CARD_W, clampLane, keepInPlace, placeAt, STEP_PX, yToLane, zoomToFit } from '../core/layout';
+import { AXIS_HALF, CARD_H, CARD_W, clampLane, keepInPlace, type LayoutResult, placeAt, ROW_H, STEP_PX, yToLane, zoomToFit } from '../core/layout';
 import { type Entry, ENTRY_TYPES, type EntryType, makeId, type ManualPos, type PaneLayout, type Place, type Project, newProject, VISIBLE_PANES, type WorkspaceState } from '../core/model';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Editor } from '@tiptap/react';
@@ -15,7 +15,7 @@ import { insertScenes } from '../core/novel';
 import { addScenes, newScene } from '../core/novelDoc';
 import { follow, timelineOrder } from '../core/order';
 import * as ops from '../core/ops';
-import { arrangeByHand, backToPlace, keepPlaces, layoutOf } from '../core/places';
+import { arrangeByHand, arrangeFree, backToPlace, keepPlaces, layoutOf, placeFreely, shownLayout } from '../core/places';
 import { sampleProject } from '../core/sample';
 import { api } from '../platform/api';
 import { Conflicts } from './Conflicts';
@@ -182,8 +182,9 @@ function Workspace({
 }) {
   // Whatever changes the project here, every card keeps its place, and a new one gets one.
   const { update: change0, restore: restore0 } = outer;
-  const update = useCallback<Store['update']>((fn, opts) => change0((p) => keepPlaces(p, fn(p)), opts), [change0]);
-  const restore = useCallback<Store['restore']>((make) => restore0((p) => keepPlaces(p, make(p))), [restore0]);
+  const room = useRef(AXIS_HALF); // beside the line of years, as on the screen
+  const update = useCallback<Store['update']>((fn, opts) => change0((p) => keepPlaces(p, fn(p), room.current), opts), [change0]);
+  const restore = useCallback<Store['restore']>((make) => restore0((p) => keepPlaces(p, make(p), room.current)), [restore0]);
   const store = { ...outer, update, restore };
   const root = store.root!;
   const [selection, setSelection] = useState<Selection>(null);
@@ -204,24 +205,29 @@ function Workspace({
   const onTimeline = !writing && !inNovel;
   const novelPage = useRef<NovelPage | null>(null);
   const align = project.view.axisAlign;
+  const freely = !!project.view.free;
   const alignRef = useRef(align);
-  alignRef.current = align;
+  alignRef.current = freely ? 'middle' : align;
 
-  // Top/bottom alignment: content may scroll under the pinned axis but not away from it.
+  // Top/bottom alignment: content may scroll under the pinned axis but not away from it. In free placement the cards do not belong to the axis.
   const clampV = useCallback((v: Viewport): Viewport => {
     const a = alignRef.current;
     if (a === 'top') return { ...v, y: Math.min(v.y, AXIS_EDGE) };
     if (a === 'bottom') return { ...v, y: Math.max(v.y, canvas.current.h - AXIS_EDGE) };
     return v;
   }, []);
+  const newest = useRef(viewport); // also when it is not drawn yet
   const setViewport = useCallback(
-    (v: Viewport | ((v: Viewport) => Viewport)) => setViewportRaw((prev) => clampV(typeof v === 'function' ? v(prev) : v)),
+    (v: Viewport | ((v: Viewport) => Viewport)) => {
+      newest.current = clampV(typeof v === 'function' ? v(newest.current) : v);
+      setViewportRaw(newest.current);
+    },
     [clampV],
   );
 
   const layoutFor = useCallback(
     (p: Project, pxPerDay = p.view.pxPerDay, autoLayout = p.view.autoLayout, axisHalf = AXIS_HALF) =>
-      layoutOf(p, { axisHalf, pxPerDay, autoLayout }),
+      shownLayout(p, { axisHalf, pxPerDay, autoLayout }),
     [],
   );
   // Keep the band around the time axis, with the strip of the eras, readable at any view zoom.
@@ -230,6 +236,7 @@ function Workspace({
     return Math.max(AXIS_HALF, axisRoom(sys.engine(sys.pick(p.view.calendar))!) / scale);
   }, []);
   const axisHalf = axisHalfAt(project, viewport.scale);
+  room.current = axisHalf;
   const layout = useMemo(() => layoutFor(project, project.view.pxPerDay, project.view.autoLayout, axisHalf), [project, layoutFor, axisHalf]);
   // a date that comes, goes or changes must not take the view away from where the writer is looking
   const drawn = useRef(layout);
@@ -242,6 +249,7 @@ function Workspace({
       return by ? { ...v, x: v.x + by * v.scale } : v;
     });
   }, [layout, setViewport]);
+  const noLine = freely && !!project.view.hideLine;
   const ids = selectedIds(selection);
   /**
    * Ctrl or Shift+click on row `i` of an entry list. Ctrl adds an entry or takes it out. Shift takes everything from the
@@ -447,7 +455,14 @@ function Workspace({
     },
     [layout, axisHalf, align],
   );
-  const posMap = useCallback(() => new Map([...layout.pos].map(([id, p]) => [id, { x: p.x, lane: p.lane }])), [layout]);
+  const posMap = useCallback(() => new Map([...layout.pos].map(([id, p]) => [id, { x: p.x, lane: p.lane, ...(layout.free ? { y: p.y } : {}) }])), [layout]);
+
+  const freeSpot = (x: number, y: number) => ({ x: Math.round(x), y: Math.round(y) });
+  /** the zoom of the line of years, and where it is in free placement */
+  const withLine = (p: Project, pxPerDay: number, lineAt?: number): Project => {
+    const { lineAt: _, ...view } = p.view;
+    return { ...p, view: { ...view, pxPerDay, ...(lineAt ? { lineAt } : {}) } };
+  };
 
   // ---- fit view
   const fit = useCallback(
@@ -459,11 +474,14 @@ function Workspace({
       let px = p.view.pxPerDay;
       const dayOf = ops.dayOfFn(p);
       const days = timelineView(p).visible.map(dayOf).filter((d): d is number => d !== null);
-      if (p.view.scaleMode === 'true') px = zoomToFit(days, W) ?? px;
+      const free = !!p.view.free;
+      // In free placement the writer can have put the cards by the line, so opening leaves that as it was.
+      if (p.view.scaleMode === 'true' && !(free && opening)) px = zoomToFit(days, W) ?? px;
       const half = axisHalfAt(p, 1);
       const l = layoutFor(p, px, p.view.autoLayout, half);
       const xs = [...l.pos.values()];
-      const a = p.view.axisAlign;
+      const a = free ? 'middle' : p.view.axisAlign;
+      let lineAt = p.view.lineAt;
       const yFor = (minY: number, maxY: number, scale: number) =>
         a === 'top' ? AXIS_EDGE : a === 'bottom' ? H - AXIS_EDGE : H / 2 - ((minY + maxY) / 2) * scale;
       if (!xs.length) {
@@ -471,13 +489,15 @@ function Workspace({
       } else {
         const minX = Math.min(...xs.map((q) => q.x));
         const maxX = Math.max(...xs.map((q) => q.x + CARD_W));
-        const minY = Math.min(...xs.map((q) => q.y), -half);
-        const maxY = Math.max(...xs.map((q) => q.y + CARD_H), half);
+        const minY = Math.min(...xs.map((q) => q.y), free ? Infinity : -half);
+        const maxY = Math.max(...xs.map((q) => q.y + CARD_H), free ? -Infinity : half);
+        // the line begins where it does otherwise, or at the first card when that is out of sight
+        if (free && !opening) lineAt = minX <= 0 && maxX >= 0 ? undefined : minX;
         const scale = Math.min(1, Math.max(0.7, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
         const wide = (maxX - minX) * scale > W - 80;
         setViewport({ x: wide ? 40 - minX * scale : 40 + (W - 80 - (maxX - minX) * scale) / 2 - minX * scale, y: yFor(minY, maxY, scale), scale });
       }
-      if (px !== p.view.pxPerDay) store.update((q) => ({ ...q, view: { ...q.view, pxPerDay: px } }), { noUndo: true, quiet: opening });
+      if (px !== p.view.pxPerDay || lineAt !== p.view.lineAt) store.update((q) => withLine(q, px, lineAt), { noUndo: true, quiet: opening });
     },
     [layoutFor, axisHalfAt, store, setViewport],
   );
@@ -495,7 +515,9 @@ function Workspace({
     apply(
       (p) => {
         const r = ops.addEntry(p);
-        return r.ok ? { ...r, project: { ...r.project, manual: { ...r.project.manual, [r.id!]: toSpot(x, y) } } } : r;
+        if (!r.ok) return r;
+        const manual = { ...r.project.manual, [r.id!]: toSpot(x, y) };
+        return { ...r, project: { ...r.project, manual, ...(freely ? { free: { ...r.project.free, [r.id!]: freeSpot(x, y) } } : {}) } };
       },
       { select: true },
     );
@@ -515,7 +537,10 @@ function Workspace({
         if (!r.ok) return r;
         let p = r.project;
         p = { ...p, entries: { ...p.entries, [r.id!]: { ...p.entries[r.id!], type } } };
-        if (!p.view.autoLayout) p = { ...p, manual: { ...p.manual, [r.id!]: toSpot(x, y) } };
+        if (freely) p = { ...p, free: { ...p.free, [r.id!]: freeSpot(x, y) } };
+        // The card before it can stand further right when free placement is off. Then the new one gets the place beside that, or it would be marked there.
+        const wrong = freely && layoutOf(now).pos.get(source)!.x >= x;
+        if (!p.view.autoLayout && !wrong) p = { ...p, manual: { ...p.manual, [r.id!]: toSpot(x, y) } };
         return { ...r, project: p };
       },
       { select: true, focus: false },
@@ -587,6 +612,7 @@ function Workspace({
 
   const moveMany = (moves: Move[]) =>
     store.update((p) => {
+      if (freely) return { ...p, free: { ...p.free, ...Object.fromEntries(moves.map((m) => [m.id, freeSpot(m.x, m.y)])) } };
       const manual = { ...p.manual };
       for (const m of moves) {
         manual[m.id] = toSpot(m.x, m.y, p.view.autoLayout || !!p.manual[m.id]?.pinned);
@@ -617,7 +643,7 @@ function Workspace({
       return null;
     }
   };
-  const paste = async (opts: { after?: string; at?: { x: number; lane: number } }, given?: Clip | null) => {
+  const paste = async (opts: { after?: string; at?: { x: number; lane: number; y?: number } }, given?: Clip | null) => {
     const clip = given ?? (await readClip());
     if (!clip) {
       toast('There is nothing to paste.');
@@ -635,7 +661,7 @@ function Workspace({
           }
         }
     }
-    const r = change((p) => pasteClip(p, clip, { ...opts, placeAt: (x) => placeAt(layout.scale, x), imageMap }));
+    const r = change((p) => pasteClip(p, clip, { ...opts, placeAt: freely && opts.after ? undefined : (x) => placeAt(layout.scale, x), imageMap }));
     if (!r) return toast(`The paste was not finished, because “${project.name}” was closed while its pictures were copied.`, 'error');
     if (!r.ok) return toast(r.reason, 'error');
     setSelection(selectEntries(r.ids));
@@ -652,15 +678,21 @@ function Workspace({
     const clip = now && copyEntries(now, list, posMap(), root);
     if (!clip) return;
     const x = Math.min(...list.map((id) => layout.pos.get(id)?.x ?? 0));
-    void paste({ at: { x, lane: freeRow() } }, clip);
+    void paste({ at: { x, lane: freeRow(), ...(freely ? { y: below(list, clip) } : {}) } }, clip);
   };
-  const pasteAtWorld = (w: { x: number; y: number } | null) => {
+  /** in free placement: the height of the leftmost card of a copy, so that all of it is below these cards */
+  const below = (list: string[], clip: Clip) => {
+    const ys = list.map((id) => (layout.pos.get(id)?.y ?? 0) + ROW_H);
+    return Math.max(...(ys.length ? ys : [0])) - Math.min(...clip.entries.map((c) => c.dy ?? c.dlane * ROW_H));
+  };
+  const pasteAtWorld = async (w: { x: number; y: number } | null) => {
+    const clip = await readClip();
     const at = w ? { x: w.x - CARD_W / 2, lane: clampLane(yToLane(w.y - CARD_H / 2, axisHalf), align) } : { x: 0, lane: freeRow() };
-    void paste({ at });
+    void paste({ at: freely && clip ? { ...at, y: w ? w.y - CARD_H / 2 : below([...layout.pos.keys()], clip) } : at }, clip);
   };
   const pasteAfter = (id: string) => {
     const p = layout.pos.get(id);
-    void paste({ after: id, at: !project.view.autoLayout && p ? { x: p.x + STEP_PX, lane: p.lane } : undefined });
+    void paste({ after: id, at: p && freely ? { x: p.x + STEP_PX, lane: p.lane, y: p.y } : !project.view.autoLayout && p ? { x: p.x + STEP_PX, lane: p.lane } : undefined });
   };
 
   // ---- view options
@@ -673,17 +705,55 @@ function Workspace({
   };
   const rearrange = () =>
     store.update((p) => {
+      if (freely) return arrangeFree(p, axisHalf);
       const auto = layoutFor(p, p.view.pxPerDay, true, axisHalf);
       const manual = { ...p.manual }; // a hidden card keeps its place
       for (const [id, q] of auto.pos) manual[id] = { ...toSpot(q.own, q.y, !!p.manual[id]?.pinned), ...(q.wrong?.kind === 'date' ? { offDate: true } : {}) };
       return { ...p, manual };
     });
+  /** Free placement on or off. The card nearest to the middle of the view stays where it is on the screen. */
+  const setFreely = (on: boolean) => {
+    const p = store.latest();
+    if (!p) return;
+    const next = keepPlaces(p, placeFreely(p, on), axisHalf);
+    alignRef.current = on ? 'middle' : align;
+    setViewport((v) => {
+      const mid = { x: (canvas.current.w / 2 - v.x) / v.scale - CARD_W / 2, y: (canvas.current.h / 2 - v.y) / v.scale - CARD_H / 2 };
+      const to = layoutFor(next, next.view.pxPerDay, next.view.autoLayout, axisHalf).pos;
+      const far = ({ x, y }: { x: number; y: number }) => Math.hypot(x - mid.x, y - mid.y);
+      const [near] = [...layout.pos].sort(([, a], [, b]) => far(a) - far(b));
+      const q = near && to.get(near[0]);
+      return q ? { ...v, x: v.x + (near[1].x - q.x) * v.scale, y: v.y + (near[1].y - q.y) * v.scale } : v;
+    });
+    store.update((q) => placeFreely(q, on));
+  };
+  const toggleLine = () =>
+    store.update(
+      (p) => {
+        const { hideLine, ...view } = p.view;
+        return { ...p, view: hideLine ? view : { ...view, hideLine: true } };
+      },
+      { noUndo: true },
+    );
   const releaseAllPins = () =>
     store.update((p) => {
       const manual: Project['manual'] = {};
       for (const [id, m] of Object.entries(p.manual)) if (!m.pinned) manual[id] = m;
       return { ...p, manual };
     });
+  /**
+   * The line of years gets another scale, and the date at `cx` on the screen stays there. Otherwise the view moves along for that. In
+   * free placement the cards stand still, so the line itself moves: this gives where it is then.
+   */
+  const holdDay = useCallback(
+    (p: Project, from: LayoutResult['scale'], to: LayoutResult['scale'], cx: number) => {
+      const lineWith = (x: number) => x - to.dayToX(from.xToDay(x - (p.view.lineAt ?? 0)));
+      if (p.view.free) return lineWith((cx - newest.current.x) / newest.current.scale);
+      setViewport((v) => ({ ...v, x: cx - to.dayToX(from.xToDay((cx - v.x) / v.scale)) * v.scale }));
+      return p.view.lineAt === undefined ? undefined : lineWith(0); // so that it is still by the cards when free placement comes back
+    },
+    [setViewport],
+  );
   const setScaleMode = (mode: Project['view']['scaleMode']) => {
     const p = store.latest();
     if (!p) return;
@@ -691,8 +761,8 @@ function Workspace({
     const from = layoutFor(p).scale;
     const to = layoutFor({ ...p, view: { ...p.view, scaleMode: mode } }).scale;
     const cx = canvas.current.w / 2;
-    setViewport((v) => ({ ...v, x: cx - to.dayToX(from.xToDay((cx - v.x) / v.scale)) * v.scale }));
-    store.update((q) => ({ ...q, view: { ...q.view, scaleMode: mode } }), { noUndo: true });
+    const lineAt = holdDay(p, from, to, cx);
+    store.update((q) => ({ ...q, view: { ...withLine(q, q.view.pxPerDay, lineAt).view, scaleMode: mode } }), { noUndo: true });
   };
   /** show every date in another calendar; the previous one is remembered for swapping back */
   const setViewCalendar = (id: string) =>
@@ -720,9 +790,9 @@ function Workspace({
     if (notes.length) toast(`Calendars saved. ${notes.join('; ')}.`, report.lostDates.length || report.backwards ? 'error' : 'info');
   };
   const setAlign = (a: Project['view']['axisAlign']) => {
-    alignRef.current = a;
+    if (!freely) alignRef.current = a;
     const H = canvas.current.h;
-    setViewport((v) => ({ ...v, y: a === 'top' ? AXIS_EDGE : a === 'bottom' ? H - AXIS_EDGE : H / 2 }));
+    if (!freely) setViewport((v) => ({ ...v, y: a === 'top' ? AXIS_EDGE : a === 'bottom' ? H - AXIS_EDGE : H / 2 }));
     store.update((p) => ({ ...p, view: { ...p.view, axisAlign: a } }), { noUndo: true });
   };
   const onZoomTime = useCallback(
@@ -733,10 +803,10 @@ function Workspace({
       // the scales the cards are placed with, before and after: hidden entries and the room for undated ones count
       const from = layoutFor(p).scale;
       const to = layoutFor(p, px).scale;
-      setViewport((v) => ({ ...v, x: screenX - to.dayToX(from.xToDay((screenX - v.x) / v.scale)) * v.scale }));
-      store.update((q) => ({ ...q, view: { ...q.view, pxPerDay: px } }), { noUndo: true });
+      const lineAt = holdDay(p, from, to, screenX);
+      store.update((q) => withLine(q, px, lineAt), { noUndo: true });
     },
-    [store, setViewport, layoutFor],
+    [store, holdDay, layoutFor],
   );
 
   /** the window with the versions of the project, or of one entry */
@@ -794,11 +864,12 @@ function Workspace({
       onSelect: () => apply((p) => setTypes(p, list, t.id)),
     })),
   });
-  const pinItem = (list: string[]): MenuItem => {
+  const pinItem = (list: string[]): MenuItem[] => {
+    if (freely) return []; // it has no effect here
     const allPinned = list.every(isPinned);
-    return allPinned
+    return [allPinned
       ? { label: 'Follow auto-arrange', onSelect: () => setPinned(list, false), testId: 'cm-follow' }
-      : { label: 'Exclude from auto-arrange', onSelect: () => setPinned(list, true), testId: 'cm-exclude' };
+      : { label: 'Exclude from auto-arrange', onSelect: () => setPinned(list, true), testId: 'cm-exclude' }];
   };
 
   // ---- categories
@@ -841,7 +912,7 @@ function Workspace({
         ...novelItems(list),
         typeRow(list),
         ...backItem(list),
-        pinItem(list),
+        ...pinItem(list),
         hideItem(list),
         { separator: true },
         ...categoryItems(list),
@@ -879,7 +950,7 @@ function Workspace({
       ...novelItems([id]),
       typeRow([id]),
       ...backItem([id]),
-      pinItem([id]),
+      ...pinItem([id]),
       hideItem([id]),
       { separator: true },
       ...categoryItems([id]),
@@ -963,7 +1034,7 @@ function Workspace({
         { label: 'Select all', hint: 'Ctrl+A', onSelect: () => setSelection(selectEntries(timelineView(project).visible)) },
         { label: 'Fit view', hint: 'F', onSelect: () => fit() },
       ];
-      if (project.view.autoLayout && Object.values(project.manual).some((m) => m.pinned))
+      if (project.view.autoLayout && !freely && Object.values(project.manual).some((m) => m.pinned))
         items.push({ label: 'Return all cards to auto-arrange', onSelect: releaseAllPins });
     }
     setMenu({ x: client.x, y: client.y, items });
@@ -1143,20 +1214,29 @@ function Workspace({
               <button onClick={store.redo} disabled={!store.canRedo} title={kbd("Redo (Ctrl+Shift+Z)")}>Redo</button>
             </div>
             <div className="tb-group">
-              <label className="switch" title="Arrange cards automatically (cards you exclude keep their spot)">
-                <input type="checkbox" checked={project.view.autoLayout} onChange={(e) => setAuto(e.target.checked)} data-testid="auto-toggle" />
+              <label className={`switch ${freely ? 'off' : ''}`} title={freely ? 'Auto-arrange has no effect while free placement is on' : 'Arrange cards automatically (cards you exclude keep their spot)'}>
+                <input type="checkbox" disabled={freely} checked={project.view.autoLayout} onChange={(e) => setAuto(e.target.checked)} data-testid="auto-toggle" />
                 <span>Auto-arrange</span>
               </label>
-              {!project.view.autoLayout && <button onClick={rearrange} title="Put every card back where auto-arrange would">Re-arrange</button>}
+              <label className="switch" title="Put cards anywhere, whatever their dates. These places are kept apart from the others.">
+                <input type="checkbox" checked={freely} onChange={(e) => setFreely(e.target.checked)} data-testid="free-toggle" />
+                <span>Free placement</span>
+              </label>
+              {freely && (
+                <button onClick={toggleLine} title="The line of years, with its eras. It says nothing about where the cards stand." data-testid="line-toggle">
+                  {project.view.hideLine ? 'Show line' : 'Hide line'}
+                </button>
+              )}
+              {(freely || !project.view.autoLayout) && <button onClick={rearrange} title="Put every card back where auto-arrange would">Re-arrange</button>}
             </div>
             <div className="tb-group">
               <div className="segmented small-seg" title="Compact squeezes long empty stretches of time; True keeps time strictly to scale">
-                <button className={project.view.scaleMode === 'compact' ? 'on' : ''} onClick={() => setScaleMode('compact')} data-testid="scale-compact">Compact</button>
-                <button className={project.view.scaleMode === 'true' ? 'on' : ''} onClick={() => setScaleMode('true')} data-testid="scale-true">True scale</button>
+                <button className={project.view.scaleMode === 'compact' ? 'on' : ''} disabled={noLine} onClick={() => setScaleMode('compact')} data-testid="scale-compact">Compact</button>
+                <button className={project.view.scaleMode === 'true' ? 'on' : ''} disabled={noLine} onClick={() => setScaleMode('true')} data-testid="scale-true">True scale</button>
               </div>
               <div className="segmented small-seg" title="Where the time axis sits">
                 {(['top', 'middle', 'bottom'] as const).map((a) => (
-                  <button key={a} className={align === a ? 'on' : ''} onClick={() => setAlign(a)} data-testid={`align-${a}`}>
+                  <button key={a} className={align === a ? 'on' : ''} disabled={noLine} onClick={() => setAlign(a)} data-testid={`align-${a}`}>
                     {a === 'top' ? 'Axis top' : a === 'middle' ? 'Middle' : 'Bottom'}
                   </button>
                 ))}

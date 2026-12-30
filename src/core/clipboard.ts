@@ -5,6 +5,7 @@
 
 import { dateGroups, systemOf } from './cal/system';
 import { carryDate, type OwnDate, ownDate } from './dates';
+import { ROW_H } from './layout';
 import { remapLinks } from './links';
 import { type Entry, isTimeTag, makeId, type ManualPos, newEntry, type Project, readType, type Tag } from './model';
 import { isFormat } from './oldName';
@@ -28,6 +29,8 @@ export interface ClipEntry {
   /** position relative to the leftmost copied entry (canvas px and lanes) */
   dx: number;
   dlane: number;
+  /** in free placement: how far it is below the leftmost one, in px */
+  dy?: number;
   /** it stands off its date, and so does a copy */
   offDate?: true;
 }
@@ -45,13 +48,14 @@ export interface Clip {
 export function copyEntries(
   p: Project,
   ids: string[],
-  pos: Map<string, { x: number; lane: number }>,
+  /** `y` only in free placement */
+  pos: Map<string, { x: number; lane: number; y?: number }>,
   sourceRoot: string,
 ): Clip | null {
   const list = ids.filter((id) => p.entries[id]);
   if (!list.length) return null;
   list.sort((a, b) => (pos.get(a)?.x ?? 0) - (pos.get(b)?.x ?? 0) || (pos.get(a)?.lane ?? 0) - (pos.get(b)?.lane ?? 0));
-  const base = pos.get(list[0]) ?? { x: 0, lane: 0 };
+  const base: { x: number; lane: number; y?: number } = pos.get(list[0]) ?? { x: 0, lane: 0 };
   const sys = systemOf(p);
   const keys = new Map(list.map((id, i) => [id, `k${i}`]));
   const entries: ClipEntry[] = list.map((id) => {
@@ -68,6 +72,10 @@ export function copyEntries(
       dx: q.x - base.x,
       dlane: q.lane - base.lane,
     };
+    if (q.y !== undefined && base.y !== undefined) {
+      c.dy = q.y - base.y;
+      c.dlane = Math.round(c.dy / ROW_H);
+    }
     const own = dateGroups(e.tags, sys.mainId).flatMap((g) => {
       const eng = sys.engine(g.calendar);
       const date = eng && ownDate(eng, g.tags);
@@ -123,9 +131,9 @@ export function textToClip(text: string): Clip | null {
 export interface PasteOptions {
   /** connect this entry to the first entries of the pasted group */
   after?: string;
-  /** where to put the group: canvas x of its leftmost entry and its lane */
-  at?: { x: number; lane: number };
-  /** the place at a canvas x */
+  /** where to put the group: canvas x of its leftmost entry and its lane; and `y` in free placement */
+  at?: { x: number; lane: number; y?: number };
+  /** the place at a canvas x. Without it only the free place is known, and `keepPlaces` finds the other. */
   placeAt?: (x: number) => Pick<ManualPos, 'tDay' | 'dx'>;
   /** image paths to swap (when pasting into another project) */
   imageMap?: Record<string, string | null>;
@@ -170,6 +178,7 @@ export function pasteClip(p: Project, clip: Clip, opts: PasteOptions = {}): Past
   const idOf = new Map<string, string>();
   const entries = { ...p.entries };
   const manual = { ...p.manual };
+  const free = { ...p.free };
   const categories = [...p.categories];
   const time = Date.now();
   for (const [i, c] of clip.entries.entries()) {
@@ -191,6 +200,7 @@ export function pasteClip(p: Project, clip: Clip, opts: PasteOptions = {}): Past
     entries[e.id] = e;
     idOf.set(c.key, e.id);
     if (opts.at && opts.placeAt) manual[e.id] = { ...opts.placeAt(opts.at.x + c.dx), lane: opts.at.lane + c.dlane, ...(c.offDate ? { offDate: true } : {}) };
+    if (opts.at?.y !== undefined) free[e.id] = { x: Math.round(opts.at.x + c.dx), y: Math.round(opts.at.y + (c.dy ?? c.dlane * ROW_H)) };
   }
   // Links in the text and tags that point at another copied entry now point at its copy.
   const newOf = new Map<string, string>();
@@ -201,7 +211,7 @@ export function pasteClip(p: Project, clip: Clip, opts: PasteOptions = {}): Past
       e.body = remapLinks(e.body, newOf);
       e.tags = e.tags.map((t) => (t.entry && newOf.has(t.entry) ? { ...t, entry: newOf.get(t.entry) } : t));
     }
-  let next: Project = { ...p, entries, manual, categories };
+  let next: Project = { ...p, entries, manual, categories, ...(p.free || opts.at?.y !== undefined ? { free } : {}) };
   const skipped: string[] = [];
   for (const l of clip.links) {
     const s = idOf.get(l.from);
