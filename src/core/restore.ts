@@ -267,7 +267,7 @@ export function asReadIn<T extends Entry>(p: Project, e: T, main: string | null)
  * "some" when the text also has a date that names another calendar.
  */
 export function datesReadAs(p: Project, e: Entry, main: string | null, older: CalendarDef[] = []): string | undefined {
-  const then = [...p.calendars, ...older].find((c) => c.id === main);
+  const then = [...older, ...p.calendars].find((c) => c.id === main); // by the name that it had then
   const dates = e.tags.filter((t) => isTimeTag(t) && t.value.trim());
   if (!then || then.id === p.calendars[0].id || !dates.some((t) => !t.calendar)) return undefined;
   return `${dates.some((t) => t.calendar && t.calendar !== then.id) ? 'some ' : ''}dates in ${then.name}`;
@@ -275,12 +275,23 @@ export function datesReadAs(p: Project, e: Entry, main: string | null, older: Ca
 
 const sceneOf = (x: NovelItem) => ('scene' in x ? x.scene : null);
 
-/** The calendars of `then` in which dates of these entries are written and that are not in `p`, at the end of its list. */
+/**
+ * The calendars of `then` in which dates of these entries are written and that are not in `p`, at the end of its list. One with the name of
+ * another calendar gets "(restored)" behind it, or they could not be told apart.
+ */
 function withNeeded(p: Project, then: Project, ids: string[]): Project {
   const main = then.calendars[0].id;
   const needed = new Set(ids.flatMap((id) => dateGroups(then.entries[id].tags.filter((t) => t.value.trim()), main).map((g) => g.calendar)));
   const back = then.calendars.filter((c) => needed.has(c.id) && !p.calendars.some((x) => x.id === c.id));
-  return back.length ? { ...p, calendars: [...p.calendars, ...back] } : p;
+  const calendars = [...p.calendars];
+  const key = (name: string) => name.trim().toLowerCase();
+  const taken = (name: string) => calendars.some((c) => key(c.name) === key(name));
+  for (const c of back) {
+    let name = c.name;
+    for (let n = 1; taken(name); n++) name = `${c.name.trim()} (restored${n > 1 ? ` ${n}` : ''})`;
+    calendars.push(name === c.name ? c : { ...c, name });
+  }
+  return back.length ? { ...p, calendars } : p;
 }
 
 /**

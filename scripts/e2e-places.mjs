@@ -78,6 +78,11 @@ step('auto-arrange is off in a new project, and no card has a sign');
 // 2. A dated card off its date
 const MAN = 'The Coming of Man';
 await fit();
+// "Fit" left the cards as close together as they go: zoom back in, at the first date, for room to drag one
+const first0 = await card('The Creation of the World').boundingBox();
+await win.mouse.move(first0.x + 1, first0.y - 40);
+await win.mouse.wheel(0, -1436);
+await settle();
 const man = await idOf(MAN);
 const start = await standing();
 await drag(MAN, 10, 0);

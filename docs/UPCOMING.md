@@ -10,7 +10,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 3 | An era can have an end | New | Done |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | Done |
-| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, two more changes decided |
+| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | Done |
 | 9 | A view that zooms in until no line has to bend more than normal | New | Done |
@@ -85,8 +85,8 @@ All on 30 December 2026. What is still to be built:
 
 | Point | Change | Status |
 |---|---|---|
-| 6 | "Fit" in the compact view zooms out too, as far as the view can shrink | To do |
-| 6 | Zooming out in the compact view stops when everything is at its smallest | To do |
+| 6 | "Fit" in the compact view zooms out too, as far as the view can shrink | Done |
+| 6 | Zooming out in the compact view stops when everything is at its smallest | Done |
 | 1 | Cards without a date and without a connection stand side by side before the first date, the oldest first | To do |
 | 12 | A date that gets a calendar with a fault, or one that is not matched, keeps its words and is not converted | Done |
 | 12 | In a calendar that only counts days, words that have no place in the date stay visible, and two years in one date get a sign | To do |
