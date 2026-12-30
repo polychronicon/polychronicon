@@ -12,7 +12,7 @@
 // everything the app knows is written down so a project reopens exactly as it was.
 // Unknown header keys are kept and written back untouched.
 
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 import { putAside, putBack } from './aside';
 import { cleanCalendar, migrateV1Calendar } from './cal/migrate';
 import { standardCalendar } from './cal/templates';
@@ -81,18 +81,24 @@ const FRONT = /^---\r?\n(?:([\s\S]*?)\r?\n)?---(?:\r?\n|$)/;
 /** Some editors put a byte order mark at the start of a file. It is no part of the text. */
 const withoutMark = (text: string) => text.replace(/^\uFEFF/, '');
 
-/**
- * Does something else than tags in the list of tags make a file damaged? That waits for an answer of the author, so such words are dropped,
- * as ever. This is the only place to change.
- */
-const TAGS_COUNT: boolean = false;
 const isTag = (t: unknown) => !!t && typeof t === 'object' && ['type', 'value'].every((k) => ['string', 'number'].includes(typeof (t as Record<string, unknown>)[k]));
 
 /** a field that the app knows, with something in it that it can't be */
 const wrongField = (head: Record<string, unknown>) =>
-  KNOWN_KEYS.find((k) => (k === 'tags' ? TAGS_COUNT && !!head.tags && !(Array.isArray(head.tags) && head.tags.every(isTag)) : !!head[k] && typeof head[k] === 'object')) ??
+  KNOWN_KEYS.find((k) => (k === 'tags' ? !!head.tags && !(Array.isArray(head.tags) && head.tags.every(isTag)) : !!head[k] && typeof head[k] === 'object')) ??
   // the end of the header is gone, and a line further down was taken for it
   ['created', 'updated'].find((k) => typeof head[k] === 'string' && /^\d{4}-\d\d-\d\dT\S+\s+\S/.test(head[k] as string));
+
+/** Where the list of tags holds something that is no tag, with that line. */
+function noTag(text: string, header: string, tags: unknown): string {
+  const list = parseDocument(header).get('tags', true)!;
+  const i = Array.isArray(tags) ? tags.findIndex((t) => !isTag(t)) : -1;
+  const node = (isSeq(list) && i >= 0 ? list.items[i] : list) as { range: [number, number, number] };
+  // the header starts in line 2 of the file
+  const line = header.slice(0, node.range[0]).split('\n').length + 1;
+  const words = text.split(/\r?\n/)[line - 1].trim();
+  return `Its list of tags holds something that is no tag, in line ${line}: “${words.length > 60 ? `${words.slice(0, 60)}…` : words}”. A tag has a type and a value.`;
+}
 
 /** the date in a header, as only the app writes it, and somewhere after it the line that ends the header */
 const APP_HEADER = /^(?:created|updated): \d{4}-\d\d-\d\dT\d\d:.*$[\s\S]*^---\r?$/m;
@@ -119,6 +125,7 @@ function splitHeader(text: string, id: string): { head: Record<string, unknown>;
   }
   if (!head || typeof head !== 'object' || Array.isArray(head)) return { head: {}, body: text }; // only fields make a header
   const wrong = wrongField(head as Record<string, unknown>);
+  if (wrong === 'tags') throw new FormatError(noTag(text, m[1], (head as Record<string, unknown>).tags));
   if (wrong) throw new FormatError(`The field “${wrong}” in its header holds something that can’t be there.`);
   return { head: head as Record<string, unknown>, body: text.slice(m[0].length) };
 }

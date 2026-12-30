@@ -182,10 +182,51 @@ describe('what counts as damaged', () => {
 
   it('a category that is a number is a word', () => expect(entry(files[B].replace('type: scene', 'type: scene\ncategory: 1984')).entries.b.category).toBe('1984'));
 
-  // Open for the author (E9 in the design). `TAGS_COUNT` in format.ts changes it.
-  it('words instead of tags are dropped, as ever', () => {
-    const p = entry(files[B].replace(/tags:\n(?: .*\n)+/, 'tags: some words\n'));
-    expect([p.damaged, p.entries.b.tags]).toEqual([undefined, []]);
+  const withTags = (tags: string) => files[B].replace(/tags:\n(?: .*\n)+/, () => tags);
+
+  it.each([
+    ['words instead of a list', 'tags: some words\n', 'tags: some words'],
+    ['a word in the list', 'tags:\n  - type: year\n    value: "200"\n  - urgent\n', '- urgent'],
+    ['a word in a list on one line', 'tags: [urgent]\n', 'tags: [urgent]'],
+    ['fields instead of a list', 'tags:\n  year: 200\n', 'year: 200'],
+    ['a tag without a value', 'tags:\n  - type: tag\n', '- type: tag'],
+    ['a tag with an empty value', 'tags:\n  - type: tag\n    value:\n', '- type: tag'],
+    ['a tag without a type', 'tags:\n  - value: hero\n', '- value: hero'],
+    ['a value that is yes or no', 'tags:\n  - type: tag\n    value: true\n', '- type: tag'],
+    ['an empty item', 'tags:\n  - ~\n', '- ~'],
+    ['a list in the list', 'tags:\n  - - a\n', '- - a'],
+  ])('a list of tags with something else: %s', (_name, tags, line) => {
+    const text = withTags(tags);
+    const at = text.split('\n').indexOf(text.split('\n').find((x) => x.trim() === line)!) + 1;
+    const p = entry(text);
+    expect([p.entries.b, p.damaged?.[0].reason]).toEqual([undefined, `Its list of tags holds something that is no tag, in line ${at}: “${line}”. A tag has a type and a value.`]);
+    expect(entry(text.replace(/\n/g, '\r\n')).damaged?.[0].reason).toBe(p.damaged![0].reason);
+  });
+
+  it.each([
+    ['no list of tags', '', []],
+    ['nothing after it', 'tags:\n', []],
+    ['an empty list', 'tags: []\n', []],
+    ['a value that is a number', 'tags:\n  - type: year\n    value: 200\n', [{ type: 'year', value: '200' }]],
+    ['a value that looks like a date', 'tags:\n  - type: tag\n    value: 2026-01-05\n', [{ type: 'tag', value: '2026-01-05' }]],
+    ['an empty text as value', 'tags:\n  - type: tag\n    value: ""\n', [{ type: 'tag', value: '' }]],
+  ])('tags that open: %s', (_name, tags, read) => {
+    const p = entry(withTags(tags));
+    expect([p.damaged, p.entries.b.tags]).toEqual([undefined, read]);
+  });
+
+  it('no file that the app saved is damaged, whatever its tags say', () => {
+    const words = ['', ' ', 'true', 'False', 'null', '~', 'yes', '7', '-3', '1e5', '0x1F', '.nan', '2026-01-05', '2026-01-05T10:00:00Z', '- a', 'a: b', '[x]', '{}', '# no', '"', "'", 'two\nlines', 'é “x”', '*a', '&a', '!t', '|', '>', '<<', '---'];
+    for (let seed = 1; seed <= 1000; seed++) {
+      const rnd = numbers(seed);
+      const word = () => words[rnd(words.length)];
+      const p = randomTimeline(rnd);
+      for (const e of Object.values(p.entries)) e.tags = [...e.tags, ...Array.from({ length: rnd(4) }, () => ({ type: rnd(2) ? 'tag' : word(), value: word() }))];
+      const saved = serializeProject(p);
+      const again = parseProject(saved);
+      expect([seed, again.damaged, Object.keys(again.entries).length]).toEqual([seed, undefined, Object.keys(p.entries).length]);
+      expect(Object.values(again.entries).map((e) => e.tags)).toEqual(Object.keys(again.entries).map((id) => p.entries[id].tags));
+    }
   });
 
   it('project.json and timeline.json keep the project closed, with the name and the reason', () => {

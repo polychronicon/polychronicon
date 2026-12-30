@@ -99,9 +99,11 @@ Do not ask these again, and do not undo them.
     end. They change some of the decisions above. `docs/UPCOMING.md` says which are built.
 *   **29 December 2026, mistakes are shown and not refused** (point 12; built in three parts: A, the signs, the list and "meant", B, the fields of dates and the calendar editor, and C, damaged files): what was typed or placed stays, with a sign, a reason and
     a list; a mistake can be "meant"; only what can't be drawn or saved is refused. `docs/designs/show-mistakes.md` has every refusal and silent correction of the app in tables ("Everything that is refused or changed
-    back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). What is built, choices not seen by
+    back now"), what is still refused, and "Damaged files". The four small points under "Open Questions" are decided (`docs/UPCOMING.md`, "Decided when the points were built"). What is built, choices not seen by
     the author yet, and the places that wait: `docs/handover/2026-12-30-show-mistakes.md`, for part B `docs/handover/2026-12-30-mistakes-in-fields.md`, and for part C
     `docs/handover/2026-12-30-damaged-files.md`
+*   **30 December 2026, a list of tags with something else in it, and versions made while a file was damaged:** such an entry file counts as damaged (built). Those versions
+    stay restorable entry by entry only, as built. `docs/handover/2026-12-30-tag-list.md`
 *   **30 December 2026, who chooses the place of a card** (points 1 and 13): by hand is the standard, auto-arrange is off in every project until the writer turns it on, and a card can stand off its date with a sign and
     "Back to its date". In free placement a card can stand anywhere, its places are kept apart, and the wheel stretches only the line of years. All answers of the author: `docs/designs/free-placement.md`. Not seen by
     the author yet: eight small choices of the first part and twelve of free placement, in `docs/handover/2026-12-30-free-placement.md`

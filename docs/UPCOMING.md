@@ -16,7 +16,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 9 | A view that zooms in until no line has to bend more than normal | New | Done |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done, one more change decided |
-| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, four more changes decided |
+| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, three more changes decided |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done, one more change decided |
 
 ## For all points
@@ -90,7 +90,7 @@ All on 30 December 2026. What is still to be built:
 | 1 | Cards without a date and without a connection stand side by side before the first date, the oldest first | To do |
 | 12 | A date that gets a calendar with a fault, or one that is not matched, keeps its words and is not converted | To do |
 | 12 | In a calendar that only counts days, words that have no place in the date stay visible, and two years in one date get a sign | To do |
-| 12 | An entry file with something else than tags in its list of tags counts as damaged, so nothing in it is lost | To do |
+| 12 | An entry file with something else than tags in its list of tags counts as damaged, so nothing in it is lost | Done |
 | 12 | Closing the app or the project asks first when the calendar editor has changes that are not confirmed with "Done" | To do |
 | 13 | The choices of placement and scale move from the toolbar into one "View" menu | To do |
 | 11 | The triangle of a line that lies under another card moves along the line to the nearest free spot | To do |
