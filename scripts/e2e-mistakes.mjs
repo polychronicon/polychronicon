@@ -459,5 +459,51 @@ for (const name of ['Free placement', 'Auto-arrange']) {
 step('the wheel can turn while the point is held, and it works in free placement and with auto-arrange');
 
 await app.close();
+
+// the point of a line that passes behind a card moves beside it, and so does the sign of a dashed line
+const behind = path.join(base, 'Behind');
+await fs.mkdir(path.join(behind, 'entries'), { recursive: true });
+for (const [id, title, year, extra] of [['from', 'From', 3600, ''], ['hid', 'Hidden', 3300, 'timeline: hidden\n'], ['to', 'To', 3900, ''], ['over', 'Over', 3200, ''], ['a', 'A', 3300, ''], ['b', 'B', 3400, ''], ['c', 'C', 3700, ''], ['d', 'D', 3800, ''], ['loose', 'Loose', null, '']])
+  await fs.writeFile(path.join(behind, 'entries', `${id}--${id}.md`), entry(id, title, year).replace('type: scene\n', `type: scene\n${extra}`));
+await fs.writeFile(path.join(behind, 'project.json'), JSON.stringify({ ...sample, name: 'Behind', calendars: [calendar], matches: [], view: { ...sample.view, calendar: calendar.id, prevCalendar: undefined } }, null, 2) + '\n');
+const link = (id, source, target) => ({ id, source, target, note: '' });
+await fs.writeFile(path.join(behind, 'timeline.json'), JSON.stringify({ format: 'polychronicon-project', version: 3, links: [link('k1', 'over', 'from'), link('k2', 'from', 'hid'), link('k3', 'hid', 'to')], manual: {} }, null, 2) + '\n');
+// the cards a to d only hold the others apart, so that the lines are longer than a card
+await launch(behind);
+await at('open-project').click();
+await win.waitForSelector('.card');
+await settle(500);
+const middle = async (l) => {
+  const b = await l.boundingBox();
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+/** how far a place on the screen is from a card, in the pixels of the timeline */
+const from = async (p, id) => {
+  const b = await card(id).boundingBox();
+  return Math.hypot(Math.max(b.x - p.x, 0, p.x - b.x - b.width), Math.max(b.y - p.y, 0, p.y - b.y - b.height)) / (b.width / 200);
+};
+for (const [name, point, line] of [
+  ['the point', win.locator('[data-link-dot="k1"] button'), win.locator('[data-link-id="k1"].edge-hit')],
+  ['the sign of a dashed line', at('bridge-sign'), at('bridge')],
+]) {
+  await fit();
+  const [p, d] = [await middle(point), await line.getAttribute('d')];
+  const c = await card('loose').boundingBox();
+  await win.mouse.move(c.x + 20, c.y + 12);
+  await win.mouse.down();
+  await win.mouse.move(p.x - c.width / 2 + 20, p.y - c.height / 2 + 12, { steps: 12 });
+  await settle(150);
+  await shot(`behind-${name.split(' ')[1]}`);
+  assert.equal(await line.getAttribute('d'), d, `${name}: the line stays`);
+  assert.ok((await from(await middle(point), 'loose')) >= 6, `${name} is not on the card`);
+  await win.mouse.up();
+  await settle();
+  await win.keyboard.press('Control+z');
+  await settle();
+  assert.deepEqual(await middle(point), p, `${name} goes back`);
+}
+step('the point of a connection, and the sign of a dashed line, move beside a card that covers them');
+
+await app.close();
 assert.deepEqual(errors, [], 'no renderer errors');
 console.log('E2E MISTAKES PASSED');

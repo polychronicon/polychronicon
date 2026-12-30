@@ -1,7 +1,7 @@
 # Show mistakes, do not refuse them
 
 *   **Author:** The author of Polychronicon
-*   **Status:** Approved, except for the four points under "Open Questions". All three parts are built (see "Order of building")
+*   **Status:** Approved. The four points under "Open Questions" are decided (30 December 2026). All three parts are built (see "Order of building")
 *   **Date:** 2026-12-29
 
 --------------------------------------------------------------------------------
@@ -242,7 +242,7 @@ One window that asks also stays. When a split is redone and the date of the seco
 | E6 | A connection without its ends, or a place without numbers | Dropped, without a word | Stays so: it holds nothing to show. Only a file changed by hand can have it | `parseProject` |
 | E7 | The same scene twice in one novel file | The second one is dropped, without a word | Stays so: a page can't hold one text twice. Only a file changed by hand can have it | `parseNovel` |
 | E8 | An entry file that starts with `---`, a line of text and `---` | **The text between the lines is dropped, without a word,** and the save that follows the opening writes the file without it (tried) | It is part of the text: only fields make a header | `parseEntry` |
-| E9 | A header in which `tags` holds words instead of a list, or a list with something else than tags in it | **The words are dropped in the same way** (tried with words) | Waits for the author ("Open Questions"). Built so far: as before, the words are dropped. `TAGS_COUNT` in `format.ts` makes it count as a damaged file, as E1 | `parseEntry` |
+| E9 | A header in which `tags` holds words instead of a list, or a list with something else than tags in it | **The words are dropped in the same way** (tried with words) | The entry counts as damaged, as E1, and the message names the line (decided on 30 December 2026, built) | `parseEntry` |
 | E10 | A type of entry that the app does not know | It becomes a scene, without a word | Stays so: new types would come with a higher format number | `readType` in `core/model.ts` |
 
 Looked at, and left as they are because they have another reason: the page of a novel keeps scenes apart; pictures of an unknown kind; exports to a file that is open elsewhere; a new project in a folder that has one; two versions of
@@ -273,12 +273,12 @@ These follow from the decisions, and are new to the author:
 
 ## Open Questions
 
-The review found ways in which words could get lost. Repairing four of them changes something that the writer sees. They are worked in above, and wait for the author:
+The review found ways in which words could get lost. Repairing four of them changes something that the writer sees. They are worked in above. All four are decided (30 December 2026):
 
 1.  A date is not converted to a calendar that has a fault or is matched to no other one. Its words stay (C7).
 2.  Words of a date that a count of days has no fields for stay in view below the count, and two years in one date get a sign.
-3.  An entry whose list of tags holds something else than tags counts as damaged (E9). Not built: such an entry opens as before, without those words.
-4.  A version that was made while a file was damaged can't be restored as a whole. This is built, because the other way loses the entry.
+3.  An entry whose list of tags holds something else than tags counts as damaged (E9). Decided and built.
+4.  A version that was made while a file was damaged can't be restored as a whole. This is built, because the other way loses the entry. Decided: stays so.
 
 ## Critical User Journeys (CUJs)
 
@@ -442,7 +442,7 @@ that was placed by hand was moved, and it took as long as before. Of 6,290 conne
     the note goes.
 *   `findVersions` leaves damaged files out, so a good second version of the same entry opens.
 *   The place in a damaged novel, and that it was the last one shown, are set aside in `Project.aside`, like open tabs. Without that, opening the project would write `project.json`.
-*   A header counts only when it holds fields. Otherwise the whole file is text (E8). A known field of the wrong kind makes a file damaged, and so would an item in `tags` without a readable type and value (E9, see "Open Questions"). An empty `tags:` is fine.
+*   A header counts only when it holds fields. Otherwise the whole file is text (E8). A known field of the wrong kind makes a file damaged, and so would an item in `tags` without a readable type and value (E9). No list, an empty `tags:` and an empty list are fine.
 *   What else counts as damaged: zero bytes, a file that is no text in UTF-8, a header of which the first or the last line is gone, and two versions one below the other in a header or a novel, as Git leaves them.
 
 ### Projects from 1.0.1, and going back to it

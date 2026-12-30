@@ -10,13 +10,13 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 3 | An era can have an end | New | Done |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | Done |
-| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, two more changes decided |
+| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | Done |
 | 9 | A view that zooms in until no line has to bend more than normal | New | Done |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
-| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done, one more change decided |
-| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, four more changes decided |
+| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done |
+| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, two more changes decided |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done, one more change decided |
 
 ## For all points
@@ -85,16 +85,16 @@ All on 30 December 2026. What is still to be built:
 
 | Point | Change | Status |
 |---|---|---|
-| 6 | "Fit" in the compact view zooms out too, as far as the view can shrink | To do |
-| 6 | Zooming out in the compact view stops when everything is at its smallest | To do |
+| 6 | "Fit" in the compact view zooms out too, as far as the view can shrink | Done |
+| 6 | Zooming out in the compact view stops when everything is at its smallest | Done |
 | 1 | Cards without a date and without a connection stand side by side before the first date, the oldest first | To do |
-| 12 | A date that gets a calendar with a fault, or one that is not matched, keeps its words and is not converted | To do |
+| 12 | A date that gets a calendar with a fault, or one that is not matched, keeps its words and is not converted | Done |
 | 12 | In a calendar that only counts days, words that have no place in the date stay visible, and two years in one date get a sign | To do |
-| 12 | An entry file with something else than tags in its list of tags counts as damaged, so nothing in it is lost | To do |
+| 12 | An entry file with something else than tags in its list of tags counts as damaged, so nothing in it is lost | Done |
 | 12 | Closing the app or the project asks first when the calendar editor has changes that are not confirmed with "Done" | To do |
 | 13 | The choices of placement and scale move from the toolbar into one "View" menu | To do |
-| 11 | The triangle of a line that lies under another card moves along the line to the nearest free spot | To do |
-| | An entry restored from an old version brings back the calendar that its date belongs to, when that is not in the project any more | To do |
+| 11 | The triangle of a line that lies under another card moves along the line to the nearest free spot | Done |
+| | An entry restored from an old version brings back the calendar that its date belongs to, when that is not in the project any more | Done |
 
 What stays as it was built:
 
@@ -105,6 +105,39 @@ What stays as it was built:
     field in the calendar editor gets its old number back. An empty or cut-off file, or one that is not UTF-8, counts as damaged, with a message at each opening.
 *   Point 13: the wheel zooms the whole view when the line of years is hidden. The place of the line is one setting for both kinds of placement. Restoring the timeline of a version from before
     free placement takes the free places away, and undo brings them back.
+
+## Choices, and the other ways
+
+Every choice that was made while the points were built, with what the other way would mean. Any of them can still be turned round. The ones that a chat made by itself in its own piece are in
+the handover of that piece, under "Choices" or "Small choices".
+
+| Point | Chosen | The other way |
+|---|---|---|
+| 1 | Cards without a date and a connection stand side by side before the first date | One under the other at the first date, as in 1.0.1: they hide each other and the dates. Side by side from the first date on: they look as if they had dates |
+| 1 | Cards that 1.0.1 arranged by itself take the new rows once | Keep exactly the rows of 1.0.1: nothing moves at the first opening, and the untidy rows stay |
+| 1 | A changed date takes a connected card without a date along, without a sign | The card stays, with a sign: nothing moves, and there are more signs to clear away |
+| 2 | Round marks before year 1 are 100 BC and 200 BC when there is no year 0 | 101 BC and 201 BC: exactly a hundred years apart, but odd to read |
+| 2 | Moving or removing an era of 1.0.1 can change the colour of others that have none of their own | Give every era its colour for good at the first change: colours stay, and the project is changed in more places than the writer touched |
+| 6 | "Fit" in the compact view zooms out too | It only centres, as before: the zoom stays, and long stretches stay wider than the window |
+| 6 | Zooming out stops when everything is at its smallest | It goes on without anything moving: then as many steps back do nothing |
+| 6 | A new card without a date can push one with a date a little aside in a crowded view | No card ever moves: then cards can cover each other |
+| 11 | The point of a line under another card moves along the line | It stays in the middle: always at the same place, but sometimes not seen |
+| 12 | A date that gets a calendar without a match keeps its words | It is converted as if both calendars began on one day: always a date, but one that means nothing |
+| 12 | Words that a count of days has no place for are shown; two years get a sign | They stay hidden in the file: a quieter panel, and nobody knows that they are there |
+| 12 | Something else than tags in a list of tags makes the file count as damaged | The entry opens and those words are lost with the next save |
+| 12 | That holds too for a tag without a type, and for `true` or `false` as a value without quotes | Read them as an ordinary tag and as the word: more files open, and the app guesses what was meant |
+| 12 | `tags: false`, `tags: 0`, and a field inside a tag that the app does not know, count as damaged too | They open, and the word or the field is lost with the next save |
+| 12 | A version made while a file was damaged is restored only entry by entry | As a whole: quicker, but the entry whose file was damaged then goes to the trash |
+| 12 | The sign for a mistake in a date comes when the date is left, or with Enter | At once: signs come and go while a date is typed |
+| 12 | An emptied number field in the calendar editor gets its old number back | It stays empty, with a reason: then a calendar can hold a field without a number |
+| 12 | An empty or cut-off entry file gives a message at each opening | No message: the entry is missing without a word |
+| 12 | A file that is not UTF-8 counts as damaged | It opens with a � in it, and the next save makes that permanent |
+| 12 | Closing asks first when the calendar editor has unsaved changes | It closes, and they are gone |
+| 13 | The wheel zooms the whole view when the line of years is hidden | It does nothing then |
+| 13 | The place of the line (top, middle, bottom) is one setting for both kinds of placement | One for each: more to set, and the line jumps when the placement changes |
+| 13 | Restoring the timeline of a version from before free placement takes the free places away | They stay, and free placement goes off: the timeline is then a mix of two versions |
+| 13 | The choices of placement and scale are in one "View" menu | They stay in the toolbar, which needs two rows even at 1920 pixels |
+| | A restored entry brings its calendar back when that is gone | Its date gets a sign and no place, or is read in the main calendar of now and moves |
 
 ## Order of work
 

@@ -340,7 +340,7 @@
       <tr><td><kbd>P</kbd> <b>+ Parallel</b></td><td>A new card at the same time as this one, between the same neighbours.</td></tr>
     </table>
     <p>To connect two cards that are already there, drag from the small circle on the right edge of the first card to the second card. To cancel while dragging, right-click. In <a href="#settings">Settings</a> you can choose that a line dropped on an empty spot makes a new entry there.</p>
-    <p>A line goes from the side of one card to the side of the next. When two connected cards stand above each other, it goes from the bottom of one to the top of the other, and round beside them when another card is in the way. Two cards in one row with hardly any room between them are joined underneath.</p>
+    <p>A line goes from the side of one card to the side of the next. When two connected cards stand above each other, it goes from the bottom of one to the top of the other, and round beside them when another card is in the way. Two cards in one row with hardly any room between them are joined underneath. A card that covers the middle of a line does not cover its dot: the dot moves along the line to a free place beside the card.</p>
     <h3>Notes on a connection</h3>
     <figure class="small"><img src="images/connection-note.png" alt="A small window at a connection: Men only arrive once the world has been shaped" width="850" height="193"></figure>
     <p>Click the dot in the middle of a line to write why one thing leads to another. The dot becomes an orange <b><i>i</i></b>. Point at it to read the note. The same window has <b>Remove connection</b>. Right-click the dot for <b>Insert entry here</b>.</p>
@@ -662,7 +662,7 @@
         <ul>
           <li>With two or more calendars, a menu appears at the top of the window. It chooses the calendar in which all dates are shown.</li>
           <li><b>⇄</b> or <kbd>Ctrl+Shift+C</kbd> switches back to the one before.</li>
-          <li>Under <b>When</b>, choose the calendar in which you want to write the date. The other calendars show the same day below it.</li>
+          <li>Under <b>When</b>, choose the calendar in which you want to write the date. The other calendars show the same day below it. A date that is written already is translated when the two calendars are matched. Otherwise its words stay as they are.</li>
           <li>A ≈ in front of a date means “about”. You see it when a date is less exact, for example a year without a day.</li>
           <li><b>+ date in another calendar</b> writes down a second date. Polychronicon tells you if the two do not agree.</li>
           <li><b>+ time of day</b> adds an hour.</li>
@@ -724,7 +724,7 @@
       <li>Click <b>Project ▾</b>, then <b>Version history…</b>.</li>
       <li>Click a version on the left. On the right you see what is different now.</li>
       <li>Click a line to see both texts beside each other.</li>
-      <li>Tick what you want back, and click <b>Restore what is ticked</b>. Everything else stays as it is.</li>
+      <li>Tick what you want back, and click <b>Restore what is ticked</b>. Everything else stays as it is. If a date that you bring back is written in a calendar that you have deleted since, that calendar comes back too, and a message says so.</li>
     </ol>
     <figure><a href="images/history.png"><img src="images/history.png" alt="The window Version history. On the left are three versions, one of them with the name First draft. On the right is what is different now: a deleted entry, and a changed entry with both texts beside each other" width="1475" height="849"></a><figcaption>What is only in one of the two texts is marked.</figcaption></figure>
     <p>Restoring never costs you anything: Polychronicon first keeps your project as it is now, as one more version. You can also go to the timeline and press <kbd>Ctrl+Z</kbd>.</p>
@@ -784,7 +784,7 @@
     <h3>The list of a novel says “file missing”</h3>
     <p>The file of that scene is not in the folder <code>entries</code>, or it can’t be read. That can happen if the folder is copied between computers and not everything has arrived yet. When the whole file is there, close the project and open it again. The scene is back in its place, with its connections. If the file is gone for good, right-click the grey row and choose <b>Take out of novel</b>.</p>
     <h3 id="damaged">“The project opened without …”</h3>
-    <p>The file of an entry or a novel can’t be read. It is empty or cut off, or something in it was changed by hand or by another program. The message says which file it is and what is wrong. The triangle in the toolbar keeps the list, and a click on a row shows the file in its folder.</p>
+    <p>The file of an entry or a novel can’t be read. It is empty or cut off, or something in it was changed by hand or by another program. That includes an entry whose list of tags holds something that is no tag, such as a word without a type, or a tag with something that the app would not keep. The message says which file it is and what is wrong. The triangle in the toolbar keeps the list, and a click on a row shows the file in its folder.</p>
     <p>Polychronicon does not touch that file. Connections, places on the timeline and places in novels wait for it. Do one of these, then close the project and open it again:</p>
     <ul>
       <li>Wait until your sync program is ready, if the file was still on its way.</li>
