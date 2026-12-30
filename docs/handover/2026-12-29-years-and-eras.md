@@ -63,6 +63,10 @@ Otherwise the file of a computer that still has 1.0.1 would be reported as diffe
     not begin with `era:`, so no name of an era can be the same.
 *   The sample world has year 1 at own year -3000. That is why the tests type 3312 where they had 311.
 
+The strip is the only part of the line that takes the pointer, so a drag could start on an era. React removes the era when it leaves the screen, and the browser then ended the capture: over the details
+panel the view stopped following, letting go there was not seen, and the view (or the selection box) went on without a button. `onPointerDownBg` captures on the timeline now. The step after 18 in
+`e2e-calendars` failed in all four cases before: the left button on an era and on its name, the middle button, and the selection box.
+
 A fault from part A came up in the window test of the merged version, and only while the computer was busy: a year typed for "Year 1" was applied twice when the field was left right after Enter. The
 field got its new text in an effect that runs a little later. It is a layout effect now (`YearInput`), and the test leaves the field in the same moment, so that it fails every time without the repair.
 

@@ -501,6 +501,88 @@ assert.ok(narrow.right - narrow.x >= 2, 'and it can be seen');
 assert.equal(await win.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-era]')?.getAttribute('data-era'), [(narrow.x + narrow.right) / 2, (narrow.y + narrow.bottom) / 2]), 'Great War');
 step('the marks stand at round years; a name stays in view; no card and no label over the strip, wherever the line is');
 
+// 18b. The strip takes the pointer, and is still empty space: a drag that starts on it ends where the button is let go, also when the era has gone from the screen
+await win.getByTestId('scale-compact').click();
+const placeOf = () => win.locator('.world').evaluate((w) => w.style.transform);
+const stuck = []; // every case is tried, so that a failure names all of them
+for (const [what, on, button] of [
+  ['the left button on an era', 'rect', 'left'],
+  ['the left button on its name', 'text', 'left'],
+  ['the middle button on an era', 'rect', 'middle'],
+  ['a selection box', 'rect', 'box'],
+]) {
+  await toWar();
+  await win.mouse.move(700, 300);
+  const war = (await strip()).find((x) => x.era === 'Great War');
+  // the name is 6 px from the start of the era
+  const from = [war.x + (on === 'text' ? 12 : 3), (war.y + war.bottom) / 2];
+  assert.equal(await win.evaluate(([x, y]) => document.elementFromPoint(x, y).tagName, from), on, what);
+  const edge = (await win.getByTestId('timeline').boundingBox()).width;
+  await win.mouse.move(...from);
+  if (button === 'box') await win.keyboard.down('Shift');
+  await win.mouse.down({ button: button === 'middle' ? 'middle' : 'left' });
+  if (button === 'box') {
+    await win.mouse.move(from[0] + 60, from[1] + 60);
+    await win.mouse.wheel(0, -edge); // sideways, with Shift
+    await win.keyboard.up('Shift');
+    await settle(200);
+  }
+  await win.mouse.move(edge - 12, 300, { steps: 8 });
+  if (on === 'text') assert.equal((await strip()).find((x) => x.era === 'Great War').text, '', `${what}: the name has gone`);
+  await win.mouse.move(edge + 60, 300, { steps: 4 });
+  await settle(100);
+  if (!(await strip()).every((x) => x.era !== 'Great War')) stuck.push(`${what}: the era is still there`);
+  const far = await placeOf();
+  await win.mouse.move(edge + 100, 320, { steps: 2 });
+  if (button !== 'box' && (await placeOf()) === far) stuck.push(`${what}: the view does not follow over the panel`);
+  await win.mouse.up({ button: button === 'middle' ? 'middle' : 'left' });
+  const end = await placeOf();
+  await win.mouse.move(600, 300, { steps: 4 });
+  await settle(100);
+  if ((await placeOf()) !== end) stuck.push(`${what}: the view follows without a button`);
+  if (await win.locator('.select-box').count()) stuck.push(`${what}: the box stays`);
+  await win.mouse.down();
+  await win.mouse.up();
+  await settle(100);
+}
+assert.deepEqual(stuck, []);
+// a click, the wheel, the menu and a double-click do what they do on empty space
+await toWar();
+const onWar = async () => {
+  const war = (await strip()).find((x) => x.era === 'Great War');
+  return [war.x + 30, (war.y + war.bottom) / 2];
+};
+await card('The gates close').click();
+await win.locator('.card.selected').waitFor();
+await win.mouse.click(...(await onWar()));
+await settle(200);
+assert.equal(await win.locator('.card.selected').count(), 0, 'a click selects nothing');
+const wasAt = (await strip()).find((x) => x.era === 'Great War');
+await win.mouse.move(...(await onWar()));
+await win.mouse.wheel(0, -240);
+await settle(300);
+assert.notDeepEqual((await strip()).find((x) => x.era === 'Great War'), wasAt, 'the wheel zooms');
+await win.mouse.wheel(0, 240);
+await settle(300);
+await win.mouse.click(...(await onWar()), { button: 'right' });
+const menuHere = await win.getByTestId('context-menu').innerText();
+await win.keyboard.press('Escape');
+await win.mouse.click(600, 200, { button: 'right' });
+assert.equal(menuHere, await win.getByTestId('context-menu').innerText(), 'the menu of empty space');
+await win.keyboard.press('Escape');
+const cards = await win.locator('.card').count();
+await win.mouse.dblclick(...(await onWar()));
+await settle(300);
+assert.equal(await win.locator('.card').count(), cards + 1, 'a double-click adds an entry');
+await win.getByRole('button', { name: 'Undo', exact: true }).click();
+await settle(300);
+assert.equal(await win.locator('.card').count(), cards);
+await win.keyboard.press('Escape');
+await win.getByTestId('scale-true').click();
+await win.keyboard.press('f');
+await settle(300);
+step('a drag that starts on the strip ends where the button is let go; click, wheel, menu and double-click work there as beside it');
+
 // 19. The tint, and years that must have an era
 assert.equal(await win.locator('.era-tint').count(), 0);
 await eraSettings();

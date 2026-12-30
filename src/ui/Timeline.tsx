@@ -185,16 +185,17 @@ export function Timeline(props: Props) {
   };
 
   // ---- pointer handling
+  // The timeline itself holds the pointer: what is under it, such as an era of the strip, can be gone before the button is let go.
   const onPointerDownBg = (e: React.PointerEvent) => {
     if (prompt) setPrompt(null);
     if (e.button === 1) {
       e.preventDefault();
-      (e.target as Element).setPointerCapture?.(e.pointerId);
+      host.current!.setPointerCapture?.(e.pointerId);
       setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, vx: viewport.x, vy: viewport.y, moved: false, clearOnClick: false, middle: true });
       return;
     }
     if (e.button !== 0) return;
-    (e.target as Element).setPointerCapture?.(e.pointerId);
+    host.current!.setPointerCapture?.(e.pointerId);
     const selectMode = (settings.emptyDrag === 'select') !== e.shiftKey;
     if (selectMode) {
       const w = toWorld(e.clientX, e.clientY);
