@@ -5,7 +5,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 
 | | Change | Kind | Status |
 |---|---|---|---|
-| 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Done, one more change decided |
+| 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Done |
 | 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Done |
 | 3 | An era can have an end | New | Done |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
@@ -87,7 +87,7 @@ All on 30 December 2026. What is still to be built:
 |---|---|---|
 | 6 | "Fit" in the compact view zooms out too, as far as the view can shrink | Done |
 | 6 | Zooming out in the compact view stops when everything is at its smallest | Done |
-| 1 | Cards without a date and without a connection stand side by side before the first date, the oldest first | To do |
+| 1 | Cards without a date and without a connection stand side by side before the first date, the oldest first | Done |
 | 12 | A date that gets a calendar with a fault, or one that is not matched, keeps its words and is not converted | Done |
 | 12 | In a calendar that only counts days, words that have no place in the date stay visible, and two years in one date get a sign | Done |
 | 12 | An entry file with something else than tags in its list of tags counts as damaged, so nothing in it is lost | Done |
