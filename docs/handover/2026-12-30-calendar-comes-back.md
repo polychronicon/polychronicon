@@ -17,7 +17,15 @@ project any more. It answers the question of `2026-12-30-restore-main-calendar.m
 ## Limits
 
 *   A date in that calendar that was in the project all along, and was shown as "not in this project", is read again. Its card can then stand by that date.
-*   A calendar that comes back with the same name as another one can't be told from it in the lists. A question for the author.
+
+## Choices
+
+*   **A calendar that comes back with the name of another one** gets " (restored)" behind its name, then " (restored 2)" and so on. The other one keeps its
+    name. Names are compared without capitals and spaces at the ends. The message says the new name, so that the writer can find and rename it. A row of the version
+    list says the name of then. Not chosen: keep both names (no list could tell them apart), or use the calendar of now with that name (the date could
+    mean another day).
+*   **The message** says why the calendar came: "because a date is written in it". Not chosen: only that it came back, which leaves a writer who deleted it wondering.
+*   **Connections and places alone bring no calendar back.** Not chosen: bring it, which would add a calendar in which nothing is written.
 
 ## Checked
 

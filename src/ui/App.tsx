@@ -38,6 +38,7 @@ import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
 import { hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
 import { fewestBends, findRoom, leftText, type RoomInput } from '../core/room';
+import { type ZoomInput, zoomStep, zoomToShow } from '../core/zoomLimit';
 import { shownDate } from '../core/cal/dateLabel';
 import { type Mistake, mistakesOf, setMeant, signsOf } from '../core/mistakes';
 import { MistakesButton, MistakesList } from './Mistakes';
@@ -152,7 +153,14 @@ function Welcome({ store, toast }: { store: Store; toast: (t: string, k?: 'info'
 }
 // ---------------------------------------------------------------- workspace
 
+/** what the limit of zooming out in the compact scale looks at. Only there: the true scale and free placement have none */
+const zoomInput = (p: Project): ZoomInput => ({ layoutAt: (px) => shownLayout(p, { pxPerDay: px, xOnly: true }), min: MIN_PX, max: MAX_PX });
+const limited = (p: Project) => p.view.scaleMode === 'compact' && !p.view.free;
+
 const joinPath = (a: string, b: string) => `${a.replace(/[\\/]+$/, '')}/${b}`;
+
+/** the furthest out that "Fit" zooms the view */
+const FIT_SCALE = 0.7;
 
 /** All entries in timeline order. Sorted again only when a date, a connection or the set of entries changes, not while typing. */
 function useTimelineOrder(p: Project): string[] {
@@ -507,6 +515,8 @@ function Workspace({
       const free = !!p.view.free;
       // In free placement the writer can have put the cards by the line, so opening leaves that as it was.
       if (p.view.scaleMode === 'true' && !(free && opening)) px = zoomToFit(days, W) ?? px;
+      // In the compact scale only out, and only when the cards are wider than the view at its smallest. Opening keeps the zoom.
+      else if (limited(p) && !opening) px = zoomToShow(zoomInput(p), px, (W - 80) / FIT_SCALE);
       const half = axisHalfAt(p, 1);
       const l = layoutFor(p, px, p.view.autoLayout, half);
       const xs = [...l.pos.values()];
@@ -523,7 +533,7 @@ function Workspace({
         const maxY = Math.max(...xs.map((q) => q.y + CARD_H), free ? -Infinity : half);
         // the line begins where it does otherwise, or at the first card when that is out of sight
         if (free && !opening) lineAt = minX <= 0 && maxX >= 0 ? undefined : minX;
-        const scale = Math.min(1, Math.max(0.7, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
+        const scale = Math.min(1, Math.max(FIT_SCALE, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
         const wide = (maxX - minX) * scale > W - 80;
         setViewport({ x: wide ? 40 - minX * scale : 40 + (W - 80 - (maxX - minX) * scale) / 2 - minX * scale, y: yFor(minY, maxY, scale), scale });
       }
@@ -834,7 +844,8 @@ function Workspace({
     (zoom: (pxPerDay: number) => number, screenX: number) => {
       const p = store.latest();
       if (!p) return;
-      const px = zoom(p.view.pxPerDay);
+      const px = limited(p) ? zoomStep(zoomInput(p), p.view.pxPerDay, zoom) : zoom(p.view.pxPerDay);
+      if (limited(p) && px === p.view.pxPerDay) return; // a step that would change nothing between the dates
       // the scales the cards are placed with, before and after: hidden entries and the room for undated ones count
       const from = layoutFor(p).scale;
       const to = layoutFor(p, px).scale;

@@ -10,13 +10,13 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 3 | An era can have an end | New | Done |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | Done |
-| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, two more changes decided |
+| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | Done |
 | 9 | A view that zooms in until no line has to bend more than normal | New | Done |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done |
-| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, two more changes decided |
+| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, one more change decided |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done, one more change decided |
 
 ## For all points
@@ -85,11 +85,11 @@ All on 30 December 2026. What is still to be built:
 
 | Point | Change | Status |
 |---|---|---|
-| 6 | "Fit" in the compact view zooms out too, as far as the view can shrink | To do |
-| 6 | Zooming out in the compact view stops when everything is at its smallest | To do |
+| 6 | "Fit" in the compact view zooms out too, as far as the view can shrink | Done |
+| 6 | Zooming out in the compact view stops when everything is at its smallest | Done |
 | 1 | Cards without a date and without a connection stand side by side before the first date, the oldest first | To do |
 | 12 | A date that gets a calendar with a fault, or one that is not matched, keeps its words and is not converted | Done |
-| 12 | In a calendar that only counts days, words that have no place in the date stay visible, and two years in one date get a sign | To do |
+| 12 | In a calendar that only counts days, words that have no place in the date stay visible, and two years in one date get a sign | Done |
 | 12 | An entry file with something else than tags in its list of tags counts as damaged, so nothing in it is lost | Done |
 | 12 | Closing the app or the project asks first when the calendar editor has changes that are not confirmed with "Done" | To do |
 | 13 | The choices of placement and scale move from the toolbar into one "View" menu | To do |
