@@ -217,7 +217,7 @@ function Workspace({
   const [showSettings, setShowSettings] = useState(false);
   const [calendarsOpen, setCalendarsOpen] = useState<string | null>(null);
   const [tagTypesOpen, setTagTypesOpen] = useState(false);
-  const canvas = useRef({ w: 1000, h: 700 });
+  const canvas = useRef<{ w: number; h: number; top?: number }>({ w: 1000, h: 700 });
   const pointerWorld = useRef<{ x: number; y: number } | null>(null);
   const hintsShown = useRef(new Set<string>());
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
@@ -1526,8 +1526,10 @@ function Workspace({
             onContextMenu={(t, c, w) => void openContextMenu(t, c, w)}
             onPointerWorld={(w) => (pointerWorld.current = w)}
             onResize={(s) => {
+              // a toolbar that gets or loses a row, as a new sign can make it do at any time, moves nothing on the screen
+              const by = (canvas.current.top ?? s.top) - s.top;
               canvas.current = s;
-              setViewport((v) => v);
+              setViewport((v) => (by ? { ...v, y: v.y + by } : v));
             }}
             onEditLinkNote={(id, note) => apply((p) => ops.setLinkNote(p, id, note))}
             onDeleteLink={(id) => apply((p) => ops.disconnect(p, id))}

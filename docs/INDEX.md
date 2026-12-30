@@ -274,7 +274,7 @@ counts.
 ### Links, menus and details panel
 
 *   The View menu of the toolbar is a `ContextMenu` (`ViewMenu.tsx`, its rows in `viewItems.ts`) with `focus`, `anchor` and rows that `stay`. A new choice of placement or scale goes there,
-    not into the toolbar. The badge of the scale has a menu of its own with the jumps: both take them from `jumpItems` in `App.tsx`. `docs/handover/2026-12-30-view-menu.md`
+    not into the toolbar. The toolbar is often just one row, and a new sign can give it a second: `onResize` in `App.tsx` then keeps the cards where they are on the screen. The badge of the scale has a menu of its own with the jumps: both take them from `jumpItems` in `App.tsx`. `docs/handover/2026-12-30-view-menu.md`
 *   Do not cancel the right-click event in Electron, or spelling suggestions disappear. A waiting card must not open
     over the menu.
 *   The editor reads Shift+arrow selections late, and takes Ctrl+click for "select this block". The code works around

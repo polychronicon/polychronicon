@@ -198,6 +198,16 @@ for (let w = 1900; w >= 900; w -= 20) {
   narrowest = real;
 }
 console.log(`the toolbar is one row down to about ${narrowest} pixels`);
+// a second row of the toolbar, which a new sign can bring at any time, moves nothing on the screen
+await width(narrowest + 20);
+const cardAt = async () => (await win.locator('.card').first().boundingBox()).y;
+const stood = await cardAt();
+await width(narrowest - 40);
+assert.equal(await rows(), 2);
+assert.ok(Math.abs((await cardAt()) - stood) <= 1, `a card moved from ${stood} to ${await cardAt()} when the toolbar got a second row`);
+await width(narrowest + 20);
+assert.ok(Math.abs((await cardAt()) - stood) <= 1, 'and back');
+step('a second row of the toolbar moves no card on the screen');
 const least = await width(900, 600); // the smallest size the window can be given on an ordinary screen
 const height = await win.evaluate(() => innerHeight);
 console.log(`smallest window: ${least} × ${height}, ${await rows()} rows`);
