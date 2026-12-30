@@ -18,6 +18,8 @@ interface History {
 
 const HISTORY_LIMIT = 200;
 const SAVE_DELAY = 600;
+/** at most this long a question about closing waits for the save before it: a drive that does not answer must not hold it back */
+const SAVE_BEFORE_QUESTION = 3000;
 /** at most this long the closing app waits for the version history. A version that is cut off is not in the list, and does no harm. */
 const HISTORY_WAIT = 3000;
 
@@ -47,6 +49,12 @@ export interface CommitOptions {
   /** only where the writer is and what is open, so not an unsaved change: when autosave does not write it at once, it goes along with the next save or with closing */
   quiet?: boolean;
 }
+
+/**
+ * A window that keeps changes to itself until it is done, asked before the app or the project closes. It answers with what has to happen for
+ * closing to go on, or with null: stay open.
+ */
+export type Leaving = () => Promise<(() => void) | null>;
 
 /** Entries of which the writer has to choose a version. */
 export interface Question {
@@ -165,6 +173,25 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     return () => void holders.current.delete(fn);
   }, []);
 
+  /** the window that keeps changes to itself (`Leaving`) */
+  const draft = useRef<Leaving | null>(null);
+  const onLeaving = useCallback((ask: Leaving) => {
+    draft.current = ask;
+    return () => {
+      if (draft.current === ask) draft.current = null;
+    };
+  }, []);
+  /** the project is closing, and `draft` is asked */
+  const closingDraft = useRef(false);
+  /** the window is closing, or asks whether it can: the project must not close beside it */
+  const windowCloses = useRef(false);
+  /** how many questions wait for the writer. While one does, a window that wants to close waits too. */
+  const questions = useRef(0);
+  const waitForWriter = useCallback((on: boolean) => {
+    questions.current += on ? 1 : -1;
+    api.waitForMe(questions.current > 0);
+  }, []);
+
   const [question, setQuestion] = useState<Question | null>(null);
   /** While the writer is asked: ends that without an answer. A save waits for it, and so does closing the app, so it may never stay behind. */
   const stopAsking = useRef<((err: Error) => void) | null>(null);
@@ -182,9 +209,9 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     (conflicts: Conflict[], opening: boolean) =>
       new Promise<Settled[] | null>((resolve, reject) => {
         if (!shown.current) throw new Error(NOT_SHOWN);
-        api.waitForMe(true); // this can be the save before closing
+        waitForWriter(true); // this can be the save before closing
         const end = () => {
-          api.waitForMe(false);
+          waitForWriter(false);
           stopAsking.current = null;
           setQuestion(null);
         };
@@ -203,7 +230,7 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
           onError,
         });
       }),
-    [],
+    [waitForWriter],
   );
 
   /** What is there now has to be saved. */
@@ -399,6 +426,15 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     return ok;
   }, []);
 
+  /**
+   * Ask the window that keeps changes to itself. Everything else is saved first, as far as autosave would do that anyway: the question can stay
+   * for a long time, and the computer can shut down meanwhile.
+   */
+  const askDraft = useCallback(async (ask: Leaving) => {
+    if (interval.current === 0) await Promise.race([writeNow(), new Promise((done) => window.setTimeout(done, SAVE_BEFORE_QUESTION))]);
+    return ask();
+  }, [writeNow]);
+
   useEffect(() => {
     api.onFlush(async (all) => {
       if (all && stopAsking.current) api.waitForMe(true);
@@ -412,16 +448,28 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     });
     api.onStaysOpen(() => {
       const mine = current.current;
+      windowCloses.current = false;
       mine.boxes.delete('window');
       if (mine.left === fail) mine.left = null; // another one: the project itself is closing with "Don't Save"
       goOn(mine);
     });
     api.onCloseRequest(() => {
-      const unsaved = hasUnsaved();
-      if (unsaved) current.current.boxes.add('window');
-      return { unsaved, name: current.current.project?.name ?? 'this project' };
+      windowCloses.current = true;
+      /** `go`: what the draft needs. What it saves counts as unsaved like any other change. */
+      const state = (go?: () => void) => {
+        go?.();
+        const unsaved = hasUnsaved();
+        if (unsaved) current.current.boxes.add('window');
+        return { unsaved, name: current.current.project?.name ?? 'this project' };
+      };
+      const ask = draft.current;
+      if (!ask) return state();
+      waitForWriter(true);
+      return askDraft(ask)
+        .then((go) => (go ? state(go) : { unsaved: false, name: '', stay: true }))
+        .finally(() => waitForWriter(false));
     });
-  }, [saveEverything, leave, hasUnsaved, fail, goOn]);
+  }, [saveEverything, leave, hasUnsaved, fail, goOn, waitForWriter, askDraft]);
 
   const commit = useCallback(
     (next: Project, opts: CommitOptions = {}) => {
@@ -590,9 +638,16 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
   /** Close the project. When something is not saved, the writer is asked. Ends with an error when it had to stay open. */
   const close = useCallback(async () => {
     const mine = current.current;
-    if (mine.left) return; // it is closing already
+    if (mine.left || closingDraft.current) return; // it is closing already
+    let go: (() => void) | null = null;
+    if (draft.current) {
+      closingDraft.current = true;
+      go = await askDraft(draft.current).finally(() => (closingDraft.current = false));
+      if (!go || current.current !== mine || windowCloses.current) return; // stay, or the window closes now and goes on from here
+    }
     const knew = failed.current; // the badge said that saving does not work
     let choice: 'save' | 'discard' | 'cancel' = 'save';
+    go?.();
     if (hasUnsaved()) {
       mine.boxes.add('project');
       choice = await api.askUnsaved(mine.project!.name).finally(() => mine.boxes.delete('project'));
@@ -619,7 +674,7 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     if (current.current !== mine) return;
     swap(null, null);
     force((n) => n + 1);
-  }, [hasUnsaved, saveEverything, leave, fail, goOn, swap]);
+  }, [hasUnsaved, saveEverything, leave, fail, goOn, swap, askDraft]);
 
   return {
     root,
@@ -634,6 +689,7 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     create,
     close,
     onHandOver,
+    onLeaving,
     handOver,
     pass,
     onReplaced,

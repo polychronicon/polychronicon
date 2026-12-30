@@ -1,7 +1,8 @@
 // The calendar editor: every calendar of the project, edited as a draft and applied
 // together with Done (so a half-finished calendar never moves anything on the timeline).
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { checkCalendar } from '../../core/cal/checks';
 import { compile } from '../../core/cal/engine';
 import { applyCalendars, keepErasAtFirst } from '../../core/cal/projectOps';
@@ -9,6 +10,8 @@ import { CalSystem, dateGroups } from '../../core/cal/system';
 import { duplicateDef } from '../../core/cal/templates';
 import type { CalendarDef, CalendarMatch } from '../../core/cal/types';
 import type { Project } from '../../core/model';
+import { useModal } from '../useModal';
+import type { Leaving } from '../useProject';
 import { YearInput } from './fields';
 import { AskKept, KeptIn, KeptProvider, type KeptText, useKept } from './kept';
 import { MatchingSection } from './Matching';
@@ -37,9 +40,11 @@ interface Props {
   initial?: string;
   onApply: (calendars: CalendarDef[], matches: CalendarMatch[], viewCalendar: string) => void;
   onClose: () => void;
+  /** tells the app how to ask before it closes, or the project does */
+  onLeaving: (ask: Leaving) => () => void;
 }
 
-export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
+export function CalendarEditor({ project, initial, onApply, onClose, onLeaving }: Props) {
   const [cals, setCals] = useState<CalendarDef[]>(project.calendars);
   const [matches, setMatches] = useState<CalendarMatch[]>(project.matches);
   const [sel, setSel] = useState<string>(initial ?? project.view.calendar ?? project.calendars[0].id);
@@ -72,6 +77,17 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
   const errorCount = [...reports.values()].reduce((n, r) => n + r.errors.length, 0);
   const impact = useMemo(() => applyCalendars(project, cals, matches).report, [project, cals, matches]);
   const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+  const changes = [
+    impact.converted.length ? `${impact.converted.length} date(s) will be rewritten in ${cals[0].name}` : '',
+    impact.lostDates.length ? `${impact.lostDates.length} dated entr${impact.lostDates.length === 1 ? 'y' : 'ies'} will no longer fit` : '',
+    impact.backwards ? `${impact.backwards} connection(s) will run backwards in time` : '',
+    impact.other ? count(impact.other, 'other mistake will come up', 'other mistakes will come up') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const faults = errorCount
+    ? `${count(errorCount, 'fault', 'faults')}.${impact.noPlace.length > 0 ? ` ${count(impact.noPlace.length, 'entry has', 'entries have')} no place until ${errorCount === 1 ? 'it is' : 'they are'} repaired.` : ''}`
+    : '';
 
   const kept = useKept();
   const [asking, setAsking] = useState<{ list: KeptText[]; say: string; then: () => void } | null>(null);
@@ -87,8 +103,42 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
   const close = () => leave('', 'Close without them', onClose);
   const done = () => leave('', dirty ? 'Save without them' : 'Close without them', () => (dirty ? onApply(cals, matches, viewCal) : onClose()));
 
+  // The app or the project is to close. What is only in this editor is asked about, in one question with the texts that can't be saved.
+  const [quitting, setQuitting] = useState(false);
+  const latest = useRef({ dirty, texts: 0, apply: () => {} });
+  latest.current = { dirty, texts: Object.keys(kept.texts).length, apply: () => onApply(cals, matches, viewCal) };
+  const pending = useRef<{ promise: ReturnType<Leaving>; end: (go: (() => void) | null) => void } | null>(null);
+  const answer = (go: (() => void) | null) => {
+    pending.current?.end(go);
+    pending.current = null;
+    setQuitting(false);
+  };
+  const ask: Leaving = () => {
+    if (pending.current) return pending.current.promise;
+    let end!: (go: (() => void) | null) => void;
+    const promise = new Promise<(() => void) | null>((resolve) => (end = resolve));
+    pending.current = { promise, end };
+    (document.activeElement as HTMLElement | null)?.blur(); // takes over what was typed
+    window.setTimeout(() => {
+      if (!latest.current.dirty && !latest.current.texts) return answer(() => {});
+      setAsking(null); // this question takes its place
+      setQuitting(true);
+    });
+    return promise;
+  };
+  const asker = useRef(ask);
+  asker.current = ask;
+  useEffect(() => onLeaving(() => asker.current()), [onLeaving]);
+  useEffect(() => () => pending.current?.end(null), []); // the editor goes away with the question unanswered
+  /** the writer goes on without the changes. They stay here: when closing is cancelled after all, they are not lost. */
+  const drop = () => answer(() => {});
+  const stay = () => {
+    Object.values(kept.texts)[0]?.go();
+    answer(null);
+  };
+
   const escape = useRef(() => {});
-  escape.current = () => (asking ? setAsking(null) : !dirty && close());
+  escape.current = () => (quitting ? stay() : asking ? setAsking(null) : !dirty && close());
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -156,22 +206,14 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
             </button>
           </div>
           <span className="spacer" />
-          {(impact.lostDates.length > 0 || impact.backwards > 0 || impact.converted.length > 0 || impact.other > 0) && (
+          {changes && (
             <span className="warn small" data-testid="cal-impact">
-              {[
-                impact.converted.length ? `${impact.converted.length} date(s) will be rewritten in ${cals[0].name}` : '',
-                impact.lostDates.length ? `${impact.lostDates.length} dated entr${impact.lostDates.length === 1 ? 'y' : 'ies'} will no longer fit` : '',
-                impact.backwards ? `${impact.backwards} connection(s) will run backwards in time` : '',
-                impact.other ? count(impact.other, 'other mistake will come up', 'other mistakes will come up') : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {changes}
             </span>
           )}
-          {errorCount > 0 && (
+          {faults && (
             <span className="error small" data-testid="cal-faults">
-              {count(errorCount, 'fault', 'faults')}.
-              {impact.noPlace.length > 0 && ` ${count(impact.noPlace.length, 'entry has', 'entries have')} no place until ${errorCount === 1 ? 'it is' : 'they are'} repaired.`}
+              {faults}
             </span>
           )}
           <button onClick={close} data-testid="cal-cancel">
@@ -320,7 +362,74 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
           onBack={() => setAsking(null)}
         />
       )}
+      {quitting &&
+        createPortal(
+          <Over onBack={stay}>
+            {dirty ? (
+              <AskDraft changes={changes} faults={faults} texts={Object.values(kept.texts)} onSave={() => answer(latest.current.apply)} onDrop={drop} onBack={stay} />
+            ) : (
+              <AskKept list={Object.values(kept.texts)} say="Close without them" onLeave={drop} onBack={() => answer(null)} />
+            )}
+          </Over>,
+          document.body,
+        )}
     </div>
     </KeptProvider>
+  );
+}
+
+/** While this is shown, nothing behind it can be used. */
+function Over({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, { onEscape: onBack });
+  return (
+    <div ref={ref} tabIndex={-1}>
+      {children}
+    </div>
+  );
+}
+
+/** Asks before the app or the project closes while the editor holds changes. */
+function AskDraft({ changes, faults, texts, onSave, onDrop, onBack }: { changes: string; faults: string; texts: KeptText[]; onSave: () => void; onDrop: () => void; onBack: () => void }) {
+  return (
+    <div
+      className="modal-backdrop"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        onBack();
+      }}
+    >
+      <div className="modal" role="alertdialog" aria-label="Not saved" data-testid="draft-question">
+        <div className="modal-title">The changes to the calendars are not saved yet</div>
+        <p className="small muted">Until “Done”, they are only in the calendar editor.</p>
+        {changes && <p className="warn small">{changes}</p>}
+        {faults && <p className="error small">{faults}</p>}
+        {texts.length > 0 && (
+          <>
+            <p className="small">{texts.length === 1 ? 'What is in one field can’t be saved, and is gone either way:' : `What is in ${texts.length} fields can’t be saved, and is gone either way:`}</p>
+            <ul className="kept-list">
+              {texts.slice(0, 6).map((x, i) => (
+                <li key={i}>
+                  {x.why} {x.counts}
+                </li>
+              ))}
+              {texts.length > 6 && <li>And {texts.length - 6} more.</li>}
+            </ul>
+          </>
+        )}
+        <div className="modal-actions">
+          <button onClick={onDrop} data-testid="draft-drop">
+            Close without them
+          </button>
+          <button onClick={onSave} data-testid="draft-save">
+            Save them and close
+          </button>
+          <button className="primary" autoFocus onClick={onBack} data-testid="draft-back">
+            Back to the editor
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
