@@ -16,6 +16,15 @@ export interface Written {
   error?: string;
 }
 
+/** What the page says when the window wants to close. */
+export interface CloseState {
+  unsaved: boolean;
+  /** of the project */
+  name: string;
+  /** the writer went back to something: the window stays open */
+  stay?: boolean;
+}
+
 /** what became of the save before the window closes */
 export interface Flushed {
   ok: boolean;
@@ -73,8 +82,8 @@ export interface Api {
   onFlush(fn: (all: boolean) => Promise<Flushed>): void;
   /** The window that wants to close has to wait for an answer of the writer, however long that takes. False: the answer is there, and the save goes on. */
   waitForMe(on: boolean): void;
-  /** the window wants to close: report whether there are changes autosave won't write */
-  onCloseRequest(fn: () => { unsaved: boolean; name: string }): void;
+  /** the window wants to close: report whether there are changes autosave won't write. A promise: the writer is asked something first (`waitForMe`). */
+  onCloseRequest(fn: () => CloseState | Promise<CloseState>): void;
   /** the window that was to close stays open after all */
   onStaysOpen(fn: () => void): void;
   /** Save / Don't Save / Cancel */
