@@ -3,7 +3,9 @@ import { systemOf } from '../core/cal/system';
 import { timelineView } from '../core/visibility';
 import { isAdditive, kbd } from './platform';
 import { chooseTickScale, describeSpan, generateTicks, labelsShown, type Tick } from '../core/cal/ticks';
+import { eraRows, stripEnd } from '../core/cal/eraSpans';
 import { dateLabel } from './dateLabel';
+import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult } from '../core/layout';
 import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, type Link, type Project } from '../core/model';
@@ -470,7 +472,7 @@ export function Timeline(props: Props) {
         seen.add(t.day);
         // The first month/day tick of each stretch carries its year, so labels are never ambiguous.
         if (first && (sc.unit === 'day' || sc.unit === 'month') && !t.major)
-          out.push({ ...t, label: sys.format(calId, t.day, sc.unit === 'day' ? 'day' : 'month'), lead: true });
+          out.push({ ...t, label: sys.format(calId, t.day, sc.unit === 'day' ? 'day' : 'month', { plain: true }), lead: true });
         else out.push(t);
         first = false;
       }
@@ -526,6 +528,19 @@ export function Timeline(props: Props) {
     );
   });
 
+  // ---- eras: a strip on the side of the line that has no numbers, and a tint behind the cards. Like the numbers, they stop where the undated cards begin.
+  const rows = eraRows(cal);
+  const strip = rows ? stripEnd(rows) : 22;
+  const eras = {
+    eng: cal,
+    from: sys.local(calId, ts.xToDay(Math.max(worldFrom, datedRange.from))),
+    to: sys.local(calId, ts.xToDay(Math.min(worldTo, datedRange.to))),
+    x0: Math.max(0, countedFrom),
+    x1: Math.min(size.w, countedTo),
+    toX: (local: number) => dayToScreen(sys.abs(calId, local)),
+  };
+  const tinted = layout.hasDates && !!cal.def.eraTint;
+
   const cursorClass = drag?.kind === 'pan' && drag.moved ? 'grabbing' : drag?.kind === 'connect' ? 'connecting' : drag?.kind === 'box' ? 'boxing' : '';
   const box = drag?.kind === 'box' && drag.moved ? drag : null;
   const promptSource = prompt ? project.entries[prompt.source] : null;
@@ -552,10 +567,18 @@ export function Timeline(props: Props) {
       }}
       data-testid="timeline"
     >
+      {tinted && (
+        <svg className="axis" width={size.w} height={size.h} data-testid="era-tint">
+          <EraTint {...eras} y={0} height={size.h} />
+        </svg>
+      )}
       <svg className={`axis ${sticky ? 'sticky' : ''}`} width={size.w} height={size.h}>
-        {align === 'top' && <rect x={0} y={0} width={size.w} height={axisY + 22} className="axis-cover" />}
-        {align === 'bottom' && <rect x={0} y={axisY - 22} width={size.w} height={size.h - axisY + 22} className="axis-cover" />}
+        {align === 'top' && <rect x={0} y={0} width={size.w} height={axisY + strip} className="axis-cover" />}
+        {align === 'bottom' && <rect x={0} y={axisY - strip} width={size.w} height={size.h - axisY + strip} className="axis-cover" />}
         <rect x={0} y={axisY - 22} width={size.w} height={44} className="axis-band" />
+        {/* the cover hides the tint too */}
+        {tinted && sticky && <EraTint {...eras} y={align === 'top' ? 0 : axisY - strip} height={align === 'top' ? axisY + strip : size.h - axisY + strip} />}
+        {layout.hasDates && rows > 0 && <EraStrip {...eras} axisY={axisY} above={align === 'bottom'} />}
         {(() => {
           // the counted stretch is solid; beyond it, over undated cards, the line is dashed
           if (!layout.hasDates) return <line x1={0} x2={size.w} y1={axisY} y2={axisY} className="axis-line" />;

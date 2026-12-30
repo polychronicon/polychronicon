@@ -300,7 +300,7 @@ const dropped = (reason) => win.getByTestId('toasts').getByText(`The new date of
 await dropped('').first().waitFor();
 await card(own).first().click();
 await panelOf(own, '5');
-await field('date-year').fill('400');
+await field('date-year').fill('3401');
 await card(other2).first().click();
 await panelOf(other2, '20');
 await dropped(`That is later than “${other2}”, which comes after it.`).waitFor();
@@ -310,11 +310,11 @@ assert.deepEqual([await dayIn('mira-finds-the-letter'), await dayIn('the-gates-c
 const count = () => win.getByTestId('toasts').getByText('was not kept').count();
 await until('the messages have gone', async () => !(await count()));
 await card(own).first().click();
-await field('date-year').fill('400');
+await field('date-year').fill('3401');
 await field('date-year').press('Enter');
 await field('date-error').waitFor();
 assert.equal(await count(), 0, 'the panel gives the reason itself while it is open');
-await field('date-year').fill('311');
+await field('date-year').fill('3312');
 await card(other2).first().click();
 await panelOf(other2, '20');
 assert.equal(await count(), 0);

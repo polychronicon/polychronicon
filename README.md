@@ -145,7 +145,7 @@ and a file of its own. A project can have several novels, and a scene can be in 
 
 The entry list in the Write view is grouped. **Group → Category** (the default) shows your own
 categories first; every entry without a category is grouped by its **era** — its own date's era, or
-for an undated entry the era of the nearest dated entry before it on the timeline. Make a category
+for an undated entry the era of the nearest dated entry before it on the timeline. Years between eras are in a group of their own. Make a category
 with **+ Category** or from any entry's right-click menu, drag entries onto a category (or back onto
 an era to clear it), right-click a category to rename, reorder or delete it. You can also group by
 Era, Type, Timeline order, or any tag type (e.g. *Tag: character*). Groups collapse with a click.
@@ -262,7 +262,7 @@ calendars, running counts with day cycles, calendars that were reformed part-way
   months and days outside months, leap rules (every N years with exceptions, positions in a cycle,
   listed years, limited to a range, depending on other rules), leap months and leap festival days,
   weeks (restarting each month or year, paused by festival days, a different week per month), day and
-  year cycles, eras (starting mid-year, by anniversary, counting down, with an end of their own, several at a time), a count of years that goes on through them, year zero or not, Roman or named
+  year cycles, eras (starting mid-year, by anniversary, counting down, with an end of their own, several at a time), shown as a strip along the line of years or a tint behind the cards, a count of years that goes on through them, year zero or not, Roman or named
   years, moons (including erratic ones), seasons (fixed or following the sun) with weather notes,
   holidays (by date, by weekday, by moon), time of day, reforms, the date format, and when the calendar
   was in use. A live year grid and a list of checks update as you type; *Done* stays disabled while

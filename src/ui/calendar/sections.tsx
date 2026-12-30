@@ -3,6 +3,7 @@
 
 import { useMemo, useState } from 'react';
 import { type CalendarEngine, compile } from '../../core/cal/engine';
+import { eraColor, freeEraColor } from '../../core/cal/eraSpans';
 import { festivalDays, month, rule } from '../../core/cal/templates';
 import type { CalendarDef, Cycle, Era, Festival, LeapRule, Season, Structure, YearItem } from '../../core/cal/types';
 import { makeId } from '../../core/id';
@@ -737,6 +738,10 @@ export function ErasSection(p: SectionProps) {
       </p>
       <YearOne {...p} />
       <div className="cf-row">
+        <Field label="Eras on the timeline">
+          <Toggle checked={def.eraStrip !== false} onChange={(v) => edit((d) => (d.eraStrip = v ? undefined : false))} label="Strip along the line of years" testId="cf-era-strip" />
+          <Toggle checked={!!def.eraTint} onChange={(v) => edit((d) => (d.eraTint = v || undefined))} label="Tint behind the cards" testId="cf-era-tint" />
+        </Field>
         <Field label="Eras in dates">
           <Seg
             value={def.eraInDates ?? 'no'}
@@ -752,6 +757,7 @@ export function ErasSection(p: SectionProps) {
           <div className="cf-row">
             <TextInput value={e.name} onChange={(v) => editEra(i, (x) => (x.name = v))} placeholder="Name" />
             <TextInput value={e.abbr} onChange={(v) => editEra(i, (x) => (x.abbr = v))} placeholder="Abbr." width={70} />
+            <input type="color" value={eraColor(def, e)} onChange={(ev) => editEra(i, (x) => (x.color = ev.target.value))} title="Colour of the strip and the tint" data-testid="cf-era-color" />
             <RowTools i={i} n={def.eras.length} onMove={(a, b) => edit((d) => (d.eras = move(d.eras, a, b)))} onRemove={() => edit((d) => d.eras.splice(i, 1))} />
           </div>
           <div className="cf-row">
@@ -788,7 +794,7 @@ export function ErasSection(p: SectionProps) {
           </div>
         </div>
       ))}
-      <button onClick={() => edit((d) => d.eras.push({ id: makeId('a'), name: 'New era', abbr: '', start: { year: 1 }, firstYear: 1, direction: 'up', mode: 'calendar' }))} type="button" data-testid="cf-add-era">
+      <button onClick={() => edit((d) => d.eras.push({ id: makeId('a'), name: 'New era', abbr: '', start: { year: 1 }, firstYear: 1, direction: 'up', mode: 'calendar', color: freeEraColor(d) }))} type="button" data-testid="cf-add-era">
         + Era
       </button>
       <h4>Named years</h4>
