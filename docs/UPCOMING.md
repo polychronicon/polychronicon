@@ -9,7 +9,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Done, two questions open |
 | 3 | An era can have an end | New | Done |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
-| 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | Done, one question open |
+| 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | Done, last change being built |
 | 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, four questions open |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | Done |
@@ -36,7 +36,8 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
     *   Decided: there can be years without an era while others have one. Whether that is possible differs per calendar, so it is a choice in the era settings of each calendar.
 4.  **Title first.** What is typed in the box of an entry that was just made on the timeline is its title, and does not go onto its page.
 5.  **Jump to a scale.** One step to each scale that the timeline has, without zooming through the others.
-    *   Decided on 30 December 2026: no shortcut keys.
+    *   Decided on 30 December 2026: a jump always uses the scale that was picked, and puts the card that was closest to the middle of the screen in the middle. Where the compact
+        view cannot show that scale, it switches to the true scale. No shortcut keys.
 6.  **Compact view.** Find the faults first, with a project that shows each, and then repair them. 
     *   Known: zooming in and out quickly ends at the wrong place on the timeline, each time. A card was probably selected then. Try it with and without one, and in
         the true scale too.
