@@ -29,9 +29,10 @@ Follows "Decided when the points were built" in `docs/UPCOMING.md`: the calendar
 
 Not changed: the note of a connection on the timeline (`LinkCard`, until "Save"), "Add scenes to a novel" (ticks and order, until "Add"), the date window of a split scene, the small window that asks for a name, and a half-typed tag type name in "Tag types".
 
-## Seen, not changed
+## When the editor counts as changed
 
-*   `Ctrl+Shift+C` while the calendar editor is open makes it count as changed, so "Cancel" and the question come.
+*   By what is in the draft, not by which objects it holds: a click can write a value that is there already, and a change can be taken back.
+*   The calendar to show is only kept in the editor when one was picked there. `Ctrl+Shift+C` behind the editor changed the one that is shown, the draft held the old one, and so the editor counted as changed and "Done" swapped back.
 
 ## Checked
 

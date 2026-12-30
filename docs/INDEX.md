@@ -125,7 +125,7 @@ counts.
 *   Never set `current` while drawing: a redraw can show an older project. H "The badge that stayed on "Unsaved""
 *   Look for the gap in time too. A command that waits for a file or a question has the same gap, for seconds. H
     "Lessons so far"
-*   **The calendar editor keeps its changes until "Done", so closing asks it** (`onLeaving` in `useProject.ts`, one window at a time). It answers with what closing needs, or "stay". The window close waits for it (`CloseState.stay`, `waitForMe`). A new window that holds changes back registers there. An error in what it answers leaves everything open: the page's default answer would close the window.
+*   **The calendar editor keeps its changes until "Done", so closing asks it** (`onLeaving` in `useProject.ts`, one window at a time). It answers with what closing needs, or "stay". The window close waits for it (`CloseState.stay`, `waitForMe`). A new window that holds changes back registers there. The calendar editor counts as changed by what is in its draft (`differs`), and keeps a calendar to show only when one was picked there. An error in what it answers leaves everything open: the page's default answer would close the window.
     `docs/handover/2026-12-30-closing-calendar.md`
 *   Every editor passes its text on (`useHandOver`) before a save, closing, undo, a command, or leaving a view. D
     "Handing over typed text"

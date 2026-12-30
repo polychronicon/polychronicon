@@ -44,6 +44,9 @@ interface Props {
   onLeaving: (ask: Leaving) => () => void;
 }
 
+/** by what is in them: a click can write a value that is there already, and a change can be taken back */
+const differs = (a: unknown, b: unknown) => a !== b && JSON.stringify(a) !== JSON.stringify(b);
+
 export function CalendarEditor({ project, initial, onApply, onClose, onLeaving }: Props) {
   const [cals, setCals] = useState<CalendarDef[]>(project.calendars);
   const [matches, setMatches] = useState<CalendarMatch[]>(project.matches);
@@ -51,9 +54,12 @@ export function CalendarEditor({ project, initial, onApply, onClose, onLeaving }
   const [tab, setTab] = useState<'edit' | 'relations'>('edit');
   const [section, setSection] = useState<SectionId>('basics');
   const [scope, setScope] = useState(-1);
-  const [viewCal, setViewCal] = useState(project.view.calendar);
+  // null: none was picked here, so it is the one that is shown, also after Ctrl+Shift+C
+  const [picked, setPicked] = useState<string | null>(null);
+  const viewCal = picked ?? project.view.calendar;
+  const setViewCal = (id: string) => setPicked(id === project.view.calendar ? null : id);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const dirty = cals !== project.calendars || matches !== project.matches || viewCal !== project.view.calendar;
+  const dirty = differs(cals, project.calendars) || differs(matches, project.matches) || viewCal !== project.view.calendar;
 
   // with the eras by which the dates are read, or a changed era moves the calendars that are matched by an entry
   const sys = useMemo(() => new CalSystem(keepErasAtFirst(project.calendars, cals), matches, project.entries), [cals, matches, project]);
