@@ -10,7 +10,7 @@ import type { Tag } from './model';
 import { newEntry, newProject } from './model';
 import * as ops from './ops';
 import { arrangeByHand, keepPlaces, layoutOf } from './places';
-import { asReadIn, type Chosen, differencesBetween, projectThen, restoreAll, restoreSome, textOf } from './restore';
+import { asReadIn, type Chosen, datesReadAs, differencesBetween, projectThen, restoreAll, restoreSome, textOf } from './restore';
 import { numbers } from './testTimeline';
 import { forHistory, storedName, sumOf } from './versionFiles';
 
@@ -241,6 +241,16 @@ describe('a version with another main calendar', () => {
     for (const main of ['two', 'gone', null]) expect(asReadIn(now, old, main)).toBe(old);
     const undated = entry('y');
     expect(asReadIn(now, undated, one.id)).toBe(undated);
+  });
+  it('the row of an old text names the calendar of then only for dates that do not name one', () => {
+    const now = swapped(); // 'two' is the main one now
+    const says = (main: string | null, ...tags: Tag[]) => datesReadAs(now, { ...entry('x'), tags }, main);
+    expect(says(one.id, year('1200'))).toBe(`dates in ${one.name}`);
+    expect(says(one.id, year('638', 'two'))).toBeUndefined(); // it only loses the name
+    expect(says(one.id, year('638', one.id))).toBeUndefined();
+    expect(says(one.id, year('1200'), year('638', 'two'))).toBe(`some dates in ${one.name}`);
+    expect(says(one.id)).toBeUndefined();
+    for (const main of ['two', 'gone', null]) expect(says(main, year('1200'))).toBeUndefined();
   });
   it('random projects: each date stays as it was, and a restored one is as then', () => {
     const calendars = ['c0', 'c1', 'c2'].map((id) => ({ ...one, id, name: id }));

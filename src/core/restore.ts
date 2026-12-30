@@ -259,6 +259,17 @@ export function asReadIn<T extends Entry>(p: Project, e: T, main: string | null)
   return then ? (underMain({ ...p, calendars: [then], entries: { [e.id]: e }, manual: {}, aside: undefined }, p).entries[e.id] as T) : e;
 }
 
+/**
+ * What the row of such a text says about its dates: the calendar of then, for those that don't name one, when it is not the main one now.
+ * "some" when the text also has a date that names another calendar.
+ */
+export function datesReadAs(p: Project, e: Entry, main: string | null): string | undefined {
+  const then = p.calendars.find((c) => c.id === main);
+  const dates = e.tags.filter((t) => isTimeTag(t) && t.value.trim());
+  if (!then || then === p.calendars[0] || !dates.some((t) => !t.calendar)) return undefined;
+  return `${dates.some((t) => t.calendar && t.calendar !== then.id) ? 'some ' : ''}dates in ${then.name}`;
+}
+
 const sceneOf = (x: NovelItem) => ('scene' in x ? x.scene : null);
 
 /** `id` back into the novel, behind the nearest item that stood before it and is still there. */

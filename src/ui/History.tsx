@@ -9,7 +9,7 @@ import { type ExtraEntry, readEntry, serializeProject } from '../core/format';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Project } from '../core/model';
 import { nameOfFn } from '../core/ops';
-import { asReadIn, canGoBack, type Difference, differencesBetween, idOfPath, projectThen, restoreAll, restoreSome, textOf } from '../core/restore';
+import { asReadIn, canGoBack, datesReadAs, type Difference, differencesBetween, idOfPath, projectThen, restoreAll, restoreSome, textOf } from '../core/restore';
 import { forHistory, pathOf, type Version, type Why } from '../core/versionFiles';
 import { api } from '../platform/api';
 import { SideBySide } from './Conflicts';
@@ -364,7 +364,7 @@ const Head = ({ title, there }: { title: string; there: boolean }) => (
 function EntryVersions(props: Props & { title: string; entry: string }) {
   const { root, project, entry: id, title, onError, onClose } = props;
   const now: ExtraEntry = project.entries[id];
-  /** `dates`: the calendar in which its dates are read, when that was the main one then and is not now */
+  /** `dates`: what the row says about the calendar in which its dates are read */
   const [versions, setVersions] = useState<{ e: ExtraEntry; dates?: string }[] | null>(null);
   const [at, setAt] = useState(0);
   const { busy, run } = useRestore(props);
@@ -374,8 +374,7 @@ function EntryVersions(props: Props & { title: string; entry: string }) {
         const all = texts.flatMap(({ name, text, main }) => {
           try {
             const read = { ...readEntry(pathOf(name), text, 0), id };
-            const e = asReadIn(project, read, main);
-            return [{ e, ...(e.tags.some((t, i) => t !== read.tags[i]) ? { dates: project.calendars.find((c) => c.id === main)!.name } : {}) }];
+            return [{ e: asReadIn(project, read, main), dates: datesReadAs(project, read, main) }];
           } catch {
             return []; // its file was damaged then
           }
@@ -402,7 +401,7 @@ function EntryVersions(props: Props & { title: string; entry: string }) {
             {versions?.map(({ e, dates }, i) => (
               <button key={i} className={`history-item ${i === at ? 'on' : ''}`} aria-pressed={i === at} onClick={() => setAt(i)} data-testid="history-version">
                 <span>{moment(e.updated)}</span>
-                <small>{plural(wordsInMarkdown(e.body), 'word', 'words')}{e.title !== now.title && ` · ${e.title || 'Untitled'}`}{dates && ` · dates in ${dates}`}</small>
+                <small>{plural(wordsInMarkdown(e.body), 'word', 'words')}{e.title !== now.title && ` · ${e.title || 'Untitled'}`}{dates && ` · ${dates}`}</small>
               </button>
             ))}
             {versions?.length === 0 && <p className="muted small">There is no earlier version that is different. The app keeps one every 10 minutes while you write, and before many words are deleted.</p>}

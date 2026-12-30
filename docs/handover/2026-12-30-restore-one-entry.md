@@ -12,7 +12,7 @@ An old entry file does not say which calendar was the main one, so a date withou
 *   `versionsOfEntry` (`electron/history.ts`) looks up in the `project.json` of every version which calendar was the main one when each text was kept. A text
     that was kept under two of them comes twice: it can be two dates.
 *   `asReadIn` (`restore.ts`) reads such a text as it was then, with `underMain`. What says the same as now after that is left out, as before.
-*   A row of the list says "dates in …" when the date is read in a calendar that is not the main one now. Without it, two rows of one text look alike.
+*   A row of the list says "dates in …" when a date without the name of a calendar is read in one that is not the main one now, and "some dates in …" when the text also names another calendar (`datesReadAs`). Without it, two rows of one text look alike.
 *   When that calendar is not in the project any more, or no version that can be read holds the text, it is read in the main calendar of now, as before.
 
 Each list of names is read with only the names of that entry: with 2,000 versions of 1,000 entries, opening the window took 3 seconds before that, and
