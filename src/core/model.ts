@@ -182,10 +182,22 @@ export interface Project {
   manual: Record<string, ManualPos>;
   /** The places in free placement: the top left corner of each card, in px. Missing until the writer first turns that on. */
   free?: Record<string, FreePos>;
+  /** The mistakes that the writer said are on purpose: `setMeant` in mistakes.ts. Missing when there is none. */
+  meant?: Meant[];
   /** what the files hold and the app can't show; missing when there is nothing. See aside.ts. */
   aside?: Aside;
   novels: Novel[];
   view: ViewSettings;
+}
+
+/** Names one mistake as it is now: with other words it is another one. A `kind` that this version does not know is kept as it is. */
+export interface Meant {
+  kind: string;
+  /** the entries that it is about, or the calendar */
+  on: string[];
+  /** which of several */
+  part?: string;
+  words: string[];
 }
 
 export interface FreePos {

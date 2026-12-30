@@ -89,6 +89,19 @@ function stretch(cal: CalendarEngine, { first, last }: { first: number; last: nu
   return a === b ? `The year ${cal.yearLabelOfYear(a)} has` : `The years ${cal.yearLabelOfYear(a)} to ${cal.yearLabelOfYear(b)} have`;
 }
 
+const gapsOf = (cal: CalendarEngine) => cal.gaps().map((g) => `${stretch(cal, g)} no era.`);
+
+const faults = new WeakMap<CalendarDef, string[]>();
+/** What makes a calendar a mistake: its errors, and years without an era when the writer said that there are none. */
+export function faultsOf(def: CalendarDef): string[] {
+  if (!faults.has(def)) {
+    const { errors } = checkCalendar(def);
+    const cal = compile(def);
+    faults.set(def, [...new Set([...errors, ...(cal.ok && !cal.isCount ? gapsOf(cal) : [])])]);
+  }
+  return faults.get(def)!;
+}
+
 export function checkCalendar(def: CalendarDef, fromYear = 0): CheckReport {
   const out: CheckReport = { errors: [], warnings: [], facts: [] };
   if (!def.name.trim()) out.errors.push('The calendar needs a name.');
@@ -113,7 +126,7 @@ export function checkCalendar(def: CalendarDef, fromYear = 0): CheckReport {
       if (last < first) out.warnings.push(`"${e.name}" ends before it starts.`);
     }
     for (const [k, n] of names) if (n > 1 && k) out.warnings.push(`${n} eras are called "${k}", so choosing that name for a date is ambiguous.`);
-    for (const g of cal.gaps()) out.warnings.push(`${stretch(cal, g)} no era.`);
+    out.warnings.push(...gapsOf(cal));
     if (def.inUse.from && def.inUse.until) {
       const a = cal.toDay(def.inUse.from);
       const b = cal.toDay(def.inUse.until);

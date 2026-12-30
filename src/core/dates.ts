@@ -26,12 +26,26 @@ export interface ChosenEra {
   id?: string;
 }
 
-export type LocalResult = { ok: true; date: LocalDate | null } | { ok: false; error: string };
+/** What is wrong with a date as it is written. `code` says which reason it is, whatever the words. */
+export interface Problem {
+  code: string;
+  text: string;
+}
+
+/** `date`: the part that can be read, or null. Without problems, all of it was read; a null date is then one that is not there. */
+export interface LocalResult {
+  date: LocalDate | null;
+  problems: Problem[];
+}
+
+/** a longer year or count can't be drawn, and with four digits more the app would stop */
+const MOST_DIGITS = 12;
+const tooLong = (v: string) => v.replace(/^[-0]+/, '').length > MOST_DIGITS;
 
 const val = (tags: Tag[], type: string) => tags.find((t) => t.type === type)?.value?.trim() ?? '';
 
 function parseYear(cal: CalendarEngine, v: string): number | string {
-  if (/^-?\d+$/.test(v)) return parseInt(v, 10);
+  if (/^-?\d+$/.test(v)) return tooLong(v) ? 'The year is too large to draw.' : parseInt(v, 10);
   const r = fromRoman(v);
   if (r !== null) return r;
   const named = cal.def.yearNames.find((n) => n.name.toLowerCase() === v.toLowerCase());
@@ -64,48 +78,55 @@ function yearFromFile(cal: CalendarEngine, typed: number): number | string {
 }
 const yearToFile = (cal: CalendarEngine, own: number) => String(skipsZero(cal) && own <= 0 ? own - 1 : own);
 
-/** Resolve the time tags of one calendar. No year (or count) means undated. */
+/**
+ * Read the time tags of one calendar: the year first, then the month, the day and the time. The first that can't be read ends it, and
+ * what came before is the date. No year (or count) means undated.
+ */
 export function resolveLocal(cal: CalendarEngine, tags: Tag[]): LocalResult {
-  if (!cal.ok) return { ok: false, error: `The calendar "${cal.def.name}" has errors, so dates in it can't be placed.` };
-  const timeFraction = (): number | string => {
-    const h = val(tags, 'hour');
-    const m = val(tags, 'minute');
-    if (!h && !m) return 0;
+  const nothing: LocalResult = { date: null, problems: [] };
+  if (!tags.some((t) => t.value.trim())) return nothing;
+  const problems: Problem[] = [];
+  const wrong = (code: string, text: string) => void problems.push({ code, text });
+  const none = (code: string, text: string): LocalResult => ({ date: null, problems: [...problems, { code, text }] });
+  if (!cal.ok) return none('calendar', `The calendar "${cal.def.name}" has errors, so dates in it can't be placed.`);
+  const hourV = val(tags, 'hour');
+  const minuteV = val(tags, 'minute');
+  /** the time as a part of the day; 0 when it can't be read */
+  const timeFraction = (): number => {
     const hours = Math.max(1, cal.def.time.hours);
     const minutes = Math.max(1, cal.def.time.minutes);
-    if (h && !/^\d+$/.test(h)) return `"${h}" is not an hour.`;
-    if (m && !/^\d+$/.test(m)) return `"${m}" is not a minute.`;
-    const hh = h ? parseInt(h, 10) : 0;
-    const mm = m ? parseInt(m, 10) : 0;
-    if (hh >= hours) return `A day has ${hours} hours (0 to ${hours - 1}).`;
-    if (mm >= minutes) return `An hour has ${minutes} minutes (0 to ${minutes - 1}).`;
-    return (hh * minutes + mm) / (hours * minutes);
+    if (hourV && !/^\d+$/.test(hourV)) return wrong('hour', `"${hourV}" is not an hour.`), 0;
+    const h = hourV ? parseInt(hourV, 10) : 0;
+    if (h >= hours) return wrong('hour', `A day has ${hours} hours (0 to ${hours - 1}).`), 0;
+    if (minuteV && !/^\d+$/.test(minuteV)) return wrong('minute', `"${minuteV}" is not a minute.`), h / hours;
+    const m = minuteV ? parseInt(minuteV, 10) : 0;
+    if (m >= minutes) return wrong('minute', `An hour has ${minutes} minutes (0 to ${minutes - 1}).`), h / hours;
+    return (h * minutes + m) / (hours * minutes);
   };
 
   if (cal.isCount) {
     const c = val(tags, 'count');
     if (!c) {
-      if (val(tags, 'year') || val(tags, 'month') || val(tags, 'day')) return { ok: false, error: `${cal.def.name} has no years: write the date as a count.` };
-      return { ok: true, date: null };
+      if (val(tags, 'year') || val(tags, 'month') || val(tags, 'day')) return none('no-years', `${cal.def.name} has no years: write the date as a count.`);
+      return hourV || minuteV ? none('no-count', 'A count is needed.') : nothing;
     }
-    const n = cal.parseCount(c);
-    if (typeof n === 'string') return { ok: false, error: n };
-    const t = timeFraction();
-    if (typeof t === 'string') return { ok: false, error: t };
-    return { ok: true, date: { local: n + t, precision: 'day' } };
+    const n = c.split(/[^\d]+/).some(tooLong) ? NaN : cal.parseCount(c);
+    if (typeof n === 'string') return none('count', n);
+    if (!(Math.abs(n) < 1e15)) return none('large', 'The count is too large to draw.');
+    return { date: { local: n + timeFraction(), precision: 'day' }, problems };
   }
 
   const eraV = val(tags, 'era');
   const yearV = val(tags, 'year');
   const monthV = val(tags, 'month');
   const dayV = val(tags, 'day');
-  if (val(tags, 'count')) return { ok: false, error: `${cal.def.name} counts in years, not a running count.` };
+  if (val(tags, 'count')) wrong('no-count', `${cal.def.name} counts in years, not a running count.`);
   if (!yearV) {
-    if (monthV || dayV || eraV) return { ok: false, error: 'A year is needed to place this on the timeline.' };
-    return { ok: true, date: null };
+    if (monthV || dayV || eraV || hourV || minuteV) return none('no-year', 'A year is needed.');
+    return { date: null, problems };
   }
   const typed = parseYear(cal, yearV);
-  if (typeof typed === 'string') return { ok: false, error: typed };
+  if (typeof typed === 'string') return none('year', typed);
 
   // which item (month / festival day) — needs the year, which may depend on the item for anniversary eras
   let year: number;
@@ -116,37 +137,38 @@ export function resolveLocal(cal: CalendarEngine, tags: Tag[]): LocalResult {
     era = named(reader.sortedEras(), eraV)[0] ?? null;
     if (!era) {
       if (before && eraV.toLowerCase() === before) {
-        if (typed < 1) return { ok: false, error: `Years ${cal.def.beforeLabel} start at 1.` };
+        if (typed < 1) return none('year', `Years ${cal.def.beforeLabel} start at 1.`);
         year = 1 - typed;
-      } else return { ok: false, error: `${cal.def.name} has no era called "${eraV}".` };
+      } else return none('era', `There is no era called "${eraV}". Without it, the app does not know which year ${yearV} is.`);
     } else {
       const y = reader.absoluteYear(era, typed);
-      if (typeof y === 'string') return { ok: false, error: y };
+      if (typeof y === 'string') return none('era', y);
       year = y;
     }
   } else {
     const y = yearFromFile(cal, typed);
-    if (typeof y === 'string') return { ok: false, error: y };
+    if (typeof y === 'string') return none('year', y);
     year = y;
   }
   const found = (local: number, precision: Precision): LocalResult => {
     const chosen = chosenEra(cal, tags, era, local, precision);
-    return { ok: true, date: { local, precision, ...(chosen ? { chosen } : {}) } };
+    return { date: { local, precision, ...(chosen ? { chosen } : {}) }, problems };
   };
-
-  const t = timeFraction();
-  if (typeof t === 'string') return { ok: false, error: t };
-
-  if (!monthV) {
-    if (dayV) return { ok: false, error: 'A day needs a month.' };
+  const onlyYear = () => {
     if (era && era.mode === 'anniversary' && era.start) {
       const d = cal.toDay({ year, item: era.start.item ?? 0, day: era.start.day ?? 1 });
       if (typeof d === 'number') return found(d, 'year');
     }
     return found(cal.yearStart(year), 'year');
+  };
+
+  if (!monthV) {
+    if (dayV) wrong('no-month', 'A day needs a month.');
+    else if (hourV || minuteV) wrong('no-day', 'An hour needs a day.');
+    return onlyYear();
   }
   let item = cal.findItem(monthV, year);
-  if (item < 0) return { ok: false, error: `${cal.def.name} has no month or festival day called "${monthV}".` };
+  if (item < 0) return wrong('month', `There is no month called "${monthV}".`), onlyYear();
   if (era && era.mode === 'anniversary') {
     const y = reader.absoluteYear(era, typed, item, dayV && /^\d+$/.test(dayV) ? parseInt(dayV, 10) : 1);
     if (typeof y === 'number' && y !== year) {
@@ -154,15 +176,32 @@ export function resolveLocal(cal: CalendarEngine, tags: Tag[]): LocalResult {
       item = cal.findItem(monthV, year);
     }
   }
+  const part = cal.layout(year).find((l) => l.index === item);
+  const name = part ? cal.itemsOf(part.phase)[item].name : monthV;
+  const onlyMonth = () => (part ? found(part.start, 'month') : onlyYear());
   if (!dayV) {
-    const part = cal.layout(year).find((l) => l.index === item);
-    if (!part) return { ok: false, error: `${monthV} doesn't occur in that year.` };
-    return found(part.start, 'month');
+    if (!part) wrong('month', `${monthV} doesn't occur in that year.`);
+    else if (hourV || minuteV) wrong('no-day', 'An hour needs a day.');
+    return onlyMonth();
   }
-  if (!/^\d+$/.test(dayV)) return { ok: false, error: `"${dayV}" is not a day number.` };
+  if (!/^\d+$/.test(dayV)) return wrong('day', `"${dayV}" is not a day number.`), onlyMonth();
   const d = cal.toDay({ year, item, day: parseInt(dayV, 10) });
-  if (typeof d === 'string') return { ok: false, error: d };
-  return found(d + t, 'day');
+  if (typeof d === 'string') {
+    const long = cal.itemLength(item, year);
+    const text = !part || !long || (+dayV > 0 && +dayV <= long) ? d : `${name} ${yearText(cal, year)} ${long === 1 ? 'is a single day' : `has ${long} days`}.`;
+    return wrong(part ? 'day' : 'month', text), onlyMonth();
+  }
+  return found(d + timeFraction(), 'day');
+}
+
+/** A date in the words in which it is written: "31 February 1204". For one that the app can't write by itself, because it can't read it. */
+export function writtenDate(cal: CalendarEngine | undefined, tags: Tag[]): string {
+  const [year, month, day, hour, minute, count] = ['year', 'month', 'day', 'hour', 'minute', 'count'].map((k) => val(tags, k));
+  const read = year && cal && !cal.isCount ? yearToField(cal, tags) : year;
+  // an era of the old form stands beside its year for as long as that can't be read
+  const era = val(tags, 'era');
+  const whole = [day && !month ? `day ${day}${year ? ',' : ''}` : day, month, read, read === year ? era : ''].filter(Boolean).join(' ');
+  return [count, whole, hour && `hour ${hour}`, minute && `minute ${minute}`].filter(Boolean).join(', ');
 }
 
 /** Time tags of one calendar, written back as tags (used when converting a date). */
@@ -198,10 +237,10 @@ export interface OwnDate {
   era?: string;
 }
 
-/** Null: there is no date that can be read, or it has no year. */
+/** Null: there is no date, it has no year, or a part of it can't be read. */
 export function ownDate(cal: CalendarEngine, tags: Tag[]): OwnDate | null {
   const r = cal.isCount ? null : resolveLocal(cal, tags);
-  if (!r?.ok || !r.date) return null;
+  if (!r?.date || r.problems.length) return null;
   const d = cal.fromDay(r.date.local);
   const own: OwnDate = { year: d.year };
   // "year 3 of the reign", in an era that runs from anniversary to anniversary
@@ -234,9 +273,15 @@ export function yearToField(cal: CalendarEngine, tags: Tag[]): string {
   const own = ownDate(cal, tags)?.year ?? ownYearAlone(cal, tags);
   return own === null ? val(tags, 'year') : yearText(cal, own);
 }
-/** the year of a date of which something else can't be read, such as the month */
+/** the year of a date of which something else can't be read, such as the month, or that is in a calendar with a fault */
 function ownYearAlone(cal: CalendarEngine, tags: Tag[]): number | null {
-  return cal.ok ? (ownDate(cal, tags.filter((t) => t.type === 'era' || t.type === 'year'))?.year ?? null) : null;
+  const v = val(tags, 'year');
+  if (!cal.ok) {
+    // for a year of the overall count the months and rules aren't needed; an `era` tag of the old form has the year of an era
+    const own = /^-?\d+$/.test(v) && !tooLong(v) && !val(tags, 'era') ? yearFromFile(cal, parseInt(v, 10)) : null;
+    return typeof own === 'number' ? own : null;
+  }
+  return ownDate(cal, tags.filter((t) => t.type === 'era' || t.type === 'year'))?.year ?? null;
 }
 
 /** A year for a field: as in a label, but -5 where the calendar has no word for years before year 1. */
@@ -252,6 +297,7 @@ export function yearFromField(cal: CalendarEngine, text: string): number | { err
   const number = (s: string) => (/^-?\d+$/.test(s) ? parseInt(s, 10) : fromRoman(s));
   const byName = yearNames.find((n) => n.name.trim() && n.name.trim().toLowerCase() === v.toLowerCase());
   if (byName) return byName.year;
+  if (/^-?\d+$/.test(v) && tooLong(v)) return null;
   const n = number(v);
   if (n === null) {
     const word = beforeLabel.trim().toLowerCase();
@@ -263,7 +309,7 @@ export function yearFromField(cal: CalendarEngine, text: string): number | { err
   return n === 0 ? { error: `${name} has no year 0.` } : cal.ownOf(n + 1);
 }
 
-/** The tag of a year that was typed in a field. A text that is no year stays as it is, so that the date is refused with the reason. */
+/** The tag of a year that was typed in a field. A text that is no year stays as it is, and the date then says why. */
 export function yearTag(cal: CalendarEngine, text: string, era = ''): Tag | { error: string } {
   const own = yearFromField(cal, text);
   if (own !== null && typeof own !== 'number') return own;

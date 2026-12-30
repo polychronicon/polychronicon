@@ -7,7 +7,7 @@
 //    line has one row; see `placeLanes`.
 
 import type { Graph } from './graph';
-import { topoOrder } from './graph';
+import { nearestDates, topoOrder } from './graph';
 import type { ManualPos } from './model';
 
 export const CARD_W = 200;
@@ -260,8 +260,10 @@ function computeX(input: LayoutInput, order: string[], scale: TimeScale): { xs: 
       continue;
     }
     let best: { bx: number | null; steps: number } = { bx: null, steps: 0 };
-    for (const s of graph.succs.get(id)!) {
-      const b = bwd.get(s)!;
+    const from = fwd.get(id)!.ax ?? -Infinity;
+    const next = graph.succs.get(id)!.map((s) => bwd.get(s)!).filter((b) => b.bx !== null);
+    // one that goes against the dates counts only where there is no other
+    for (const b of next.some((x) => x.bx! >= from) ? next.filter((x) => x.bx! >= from) : next) {
       if (b.bx === null) continue;
       if (best.bx === null || b.bx < best.bx || (b.bx === best.bx && b.steps + 1 > best.steps)) best = { bx: b.bx, steps: b.steps + 1 };
     }
@@ -322,9 +324,10 @@ function undatedRoom(graph: Graph, order: string[], dayOf: (id: string) => numbe
     const d = dayOf(id);
     if (d !== null) { bwd.set(id, { day: d, steps: 0 }); continue; }
     let best = { day: null as number | null, steps: 0 };
+    const from = fwd.get(id)!.day ?? -Infinity;
     for (const s of graph.succs.get(id)!) {
       const b = bwd.get(s)!;
-      if (b.day === null) continue;
+      if (b.day === null || b.day < from) continue; // between two dates that clash there is no room to make
       if (best.day === null || b.day < best.day || (b.day === best.day && b.steps + 1 > best.steps)) best = { day: b.day, steps: b.steps + 1 };
     }
     bwd.set(id, best);
@@ -373,9 +376,10 @@ const allowed = (lane: number, align: AxisAlign) => lane === clampLane(lane, ali
  * 4. A card steps out of the row of its line only where it has no room beside another card: to the first row with room, away
  *    from the axis. The next card that has room is back in the row.
  * 5. Loose cards come last, from left to right, each in the nearest row to the axis with room, and never on a connection.
+ * 6. A connection against the dates (`back`) does not make a line. Its two ends get different rows, or other cards could stand on it.
  */
 function placeLanes(
-  graph: Graph, order: string[], xs: Map<string, number>, heldLane: (id: string) => number | null, align: AxisAlign,
+  graph: Graph, order: string[], xs: Map<string, number>, heldLane: (id: string) => number | null, align: AxisAlign, back: (p: string, id: string) => boolean,
 ): Map<string, number> {
   const W = CARD_W + H_GAP;
   const lanes = new Map<string, number>();
@@ -447,9 +451,14 @@ function placeLanes(
     const near = parent === undefined ? rootLane : lanes.get(parent)!;
     // The row of the parent's own line would look as if this line went on from there.
     const avoid = begin === undefined && parent !== undefined ? laneOfLine[lineOf.get(parent)!] : undefined;
+    const clash = new Set<number>();
+    for (const id of rest) {
+      for (const p of graph.preds.get(id)!) if (back(p, id) && lanes.has(p)) clash.add(lanes.get(p)!);
+      for (const s of graph.succs.get(id)!) if (back(id, s) && lanes.has(s)) clash.add(lanes.get(s)!);
+    }
     // In the row of the card before it, the connection between them has to be free as well.
     const start = (l: number) => (parent !== undefined && l === near ? Math.min(from, xs.get(parent)! + W) : from);
-    const own = nearest(near, (l) => l !== avoid && free(lines, l, start(l), to) && free(cards, l, start(l), to));
+    const own = nearest(near, (l) => l !== avoid && !clash.has(l) && free(lines, l, start(l), to) && free(cards, l, start(l), to));
     laneOfLine[n] = own;
     for (const id of rest) {
       const x = xs.get(id)!;
@@ -496,11 +505,17 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     return !autoLayout || !!m.pinned || isLoose(id);
   };
 
+  // The dates on both sides of a card. Where the one before is later than the one after, a connection runs against the dates.
+  const { at, to } = nearestDates(graph, dayOf, order);
+  const back = (p: string, id: string) => dayOf(id) !== null && (at.get(p)?.day ?? -Infinity) > dayOf(id)!;
+  const inClash = (id: string) => (at.get(id)?.day ?? -Infinity) > (to.get(id)?.day ?? Infinity);
+
   // Where a card with a date stands when it is at that date: there, but never closer to a dated card before it than there is room for.
+  // One with a later date does not push it: then it would stand off its date.
   const dateX = new Map<string, number>();
   const push = new Map<string, number>();
   for (const id of order) {
-    const from = Math.max(-Infinity, ...graph.preds.get(id)!.map((p) => (push.get(p) ?? -Infinity) + MIN_ORDER_GAP));
+    const from = Math.max(-Infinity, ...graph.preds.get(id)!.filter((p) => !back(p, id)).map((p) => (push.get(p) ?? -Infinity) + MIN_ORDER_GAP));
     if (dayOf(id) !== null) dateX.set(id, Math.max(autoX.get(id)!, from));
     push.set(id, dateX.get(id) ?? from);
   }
@@ -540,7 +555,8 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
       const before = preds.find((p) => !offDate(p) && x < own.get(p)! - 0.5);
       const after = graph.succs.get(id)!.find((s) => dateX.has(s) && !offDate(s) && x > autoX.get(s)! + 0.5);
       const other = before ?? after;
-      if (other === undefined) return x;
+      // Between two dates that clash there is no right side: the connection has the sign.
+      if (other === undefined || inClash(id)) return x;
       if (!input.stoodRight?.has(id)) {
         wrong.set(id, { kind: before ? 'before' : 'after', other });
         return x;
@@ -548,7 +564,8 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
       moved.add(id);
     } else if (autoLayout) return Math.max(auto, lo);
     // Without a place of its own: as auto-arrange has it, unless the cards around it were put somewhere else. Then beside those.
-    const hi = Math.min(Infinity, ...graph.succs.get(id)!.map((s) => (dateX.has(s) && !offDate(s) ? autoX.get(s)! : manual[s] ? placeX(scale, manual[s]) : Infinity)));
+    // A date before it that follows it says nothing about its place.
+    const hi = Math.min(Infinity, ...graph.succs.get(id)!.filter((s) => !back(id, s)).map((s) => (dateX.has(s) && !offDate(s) ? autoX.get(s)! : manual[s] ? placeX(scale, manual[s]) : Infinity)));
     if (auto >= lo && auto <= hi && (tight.has(id) || (auto > lo && auto < hi))) return auto;
     if (hi > lo && lo > -Infinity && hi < Infinity) return (lo + hi) / 2;
     return lo > -Infinity ? lo + STEP_PX : hi - STEP_PX;
@@ -573,7 +590,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     }
   }
 
-  const lanes = input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align);
+  const lanes = input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align, input.asBefore ? () => false : back);
 
   const pos = new Map<string, NodePos>();
   for (const id of order) {

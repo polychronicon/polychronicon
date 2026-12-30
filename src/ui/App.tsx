@@ -38,7 +38,9 @@ import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
 import { hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
 import { fewestBends, findRoom, leftText, type RoomInput } from '../core/room';
-import { dateLabel } from './dateLabel';
+import { shownDate } from '../core/cal/dateLabel';
+import { type Mistake, mistakesOf, setMeant, signsOf } from '../core/mistakes';
+import { MistakesButton, MistakesList } from './Mistakes';
 import { type LinkApi, LinkContext } from './editor/links';
 import { TagTypeManager } from './TagTypes';
 
@@ -240,6 +242,8 @@ function Workspace({
   const axisHalf = axisHalfAt(project, viewport.scale);
   room.current = axisHalf;
   const layout = useMemo(() => layoutFor(project, project.view.pxPerDay, project.view.autoLayout, axisHalf), [project, layoutFor, axisHalf]);
+  const signs = useMemo(() => signsOf(mistakesOf(project, layout.pos)), [project, layout]);
+  const [mistakesOpen, setMistakesOpen] = useState(false);
   // a date that comes, goes or changes must not take the view away from where the writer is looking
   const drawn = useRef(layout);
   useLayoutEffect(() => {
@@ -381,10 +385,25 @@ function Workspace({
     const p = layout.pos.get(id);
     if (p) setViewport((v) => ({ ...v, x: canvas.current.w / 2 - (p.x + CARD_W / 2) * v.scale, y: canvas.current.h / 2 - (p.y + CARD_H / 2) * v.scale }));
   };
+  /** from the list of mistakes to where one can be repaired */
+  const goToMistake = (m: Mistake) => {
+    const [id] = m.on;
+    if (m.kind === 'calendar') return setCalendarsOpen(id);
+    if (writing) return openEntry(id);
+    if (inNovel) {
+      if (!ws.details) setWs({ ...ws, details: true });
+      return showWritten(id);
+    }
+    showOnTimeline(id);
+    const link = m.links.find((l) => project.links.some((x) => x.id === l && layout.pos.has(x.source) && layout.pos.has(x.target)));
+    if (link) setSelection({ kind: 'link', id: link });
+  };
   const newEntryInPane = (pane: number) => {
     const r = change((p) => ops.addEntry(p));
     if (r?.ok) openEntry(r.id!, pane);
   };
+
+  const onMeant = (m: Mistake, meant: boolean) => store.update((p) => setMeant(p, m, meant));
 
   // ---- focus mode
   const enterFocus = () => {
@@ -614,6 +633,8 @@ function Workspace({
 
   const moveMany = (moves: Move[]) =>
     store.update((p) => {
+      // at another place it is another mistake
+      if (!freely) p = ops.withoutMeant(p, (x) => x.kind === 'place' && moves.some((m) => m.id === x.on[0]));
       if (freely) return { ...p, free: { ...p.free, ...Object.fromEntries(moves.map((m) => [m.id, freeSpot(m.x, m.y)])) } };
       const manual = { ...p.manual };
       for (const m of moves) {
@@ -668,7 +689,7 @@ function Workspace({
     if (!r.ok) return toast(r.reason, 'error');
     setSelection(selectEntries(r.ids));
     if (r.skipped.length)
-      toast(`Pasted, but ${r.skipped.length === 1 ? 'one connection was' : `${r.skipped.length} connections were`} left out to keep the order: ${r.skipped[0]}`, 'error');
+      toast(`Pasted, but ${r.skipped.length === 1 ? 'one connection was' : `${r.skipped.length} connections were`} left out: ${r.skipped[0]}`, 'error');
   };
   const freeRow = () => {
     const lanes = [...layout.pos.values()].map((p) => p.lane);
@@ -1296,10 +1317,8 @@ function Workspace({
     rename: renameEntry,
     findOnTimeline: showOnTimeline,
     dateOf: (id) => {
-      const sys = systemOf(project);
       const e = project.entries[id];
-      const d = e ? sys.entryDate(e) : null;
-      return d ? dateLabel(sys, project.view.calendar, d).text : '';
+      return (e && shownDate(systemOf(project), project.view.calendar, e.tags)?.text) || '';
     },
     onHandOver: store.onHandOver,
     pass: store.pass,
@@ -1386,6 +1405,7 @@ function Workspace({
           </>
         )}
         <div className="tb-end">
+          <MistakesButton signs={signs} open={mistakesOpen} onClick={() => setMistakesOpen((o) => !o)} />
           {project.calendars.length > 1 && (
             <div className="tb-group cal-switch" title={kbd("Show every date in this calendar (Ctrl+Shift+C swaps back)")}>
               <select value={project.view.calendar} onChange={(e) => setViewCalendar(e.target.value)} data-testid="view-calendar">
@@ -1412,6 +1432,7 @@ function Workspace({
           <TimelineEntryList
             project={project}
             order={order}
+            signs={signs}
             selected={new Set(selectedIds(selection))}
             onSelect={selectInList}
             onPick={(id) => {
@@ -1431,6 +1452,7 @@ function Workspace({
             viewport={viewport}
             setViewport={setViewport}
             selection={selection}
+            signs={signs}
             settings={settings}
             axisHalf={axisHalf}
             onSelect={setSelection}
@@ -1489,6 +1511,7 @@ function Workspace({
             project={project}
             ws={ws}
             order={order}
+            signs={signs}
             settings={settings}
             focusMode={focusMode}
             sessionDelta={projectWords - (sessionStart.current ?? projectWords)}
@@ -1516,10 +1539,15 @@ function Workspace({
             onNewCategory={() => askNewCategory()}
           />
         )}
+        {mistakesOpen && !focusMode && (
+          <MistakesList project={project} signs={signs} order={order} onGo={goToMistake} onMeant={onMeant} onClose={() => setMistakesOpen(false)} />
+        )}
         {(onTimeline || (ws.details && !focusMode)) && (
           <Inspector
             root={root}
             project={project}
+            signs={signs}
+            onMeant={onMeant}
             selection={selection}
             focusTitleToken={focusTitle}
             onTitleFocused={() => setFocusTitle(0)}
@@ -1547,7 +1575,6 @@ function Workspace({
             onNewCategory={(list) => askNewCategory(list)}
             isPinned={isPinned}
             onSetPinned={setPinned}
-            wrongPlace={(id) => layout.pos.get(id)?.wrong ?? null}
             onPutBack={(id) => putBack([id])}
             onSetHidden={setHidden}
             onLinkNote={(id, note) => apply((p) => ops.setLinkNote(p, id, note), { coalesce: `note:${id}` })}
@@ -1575,7 +1602,7 @@ function Workspace({
       )}
       {tagTypesOpen && <TagTypeManager project={project} onChange={(fn) => store.update(fn)} onClose={() => setTagTypesOpen(false)} />}
       {adding && (
-        <AddScenes project={project} order={order} request={adding} onAdd={addToNovel} onClose={() => setAdding(null)} onClosed={() => novelPage.current?.focus()} />
+        <AddScenes project={project} order={order} signs={signs} request={adding} onAdd={addToNovel} onClose={() => setAdding(null)} onClosed={() => novelPage.current?.focus()} />
       )}
       {exporting && <ExportWindow project={project} order={order} request={exporting} onDone={toast} onError={(m) => toast(m, 'error')} onClose={() => setExporting(null)} />}
       {history && <HistoryWindow root={root} project={store.latest() ?? project} store={store} entry={history.entry} onDone={toast} onError={(m) => toast(m, 'error')} onClose={() => setHistory(null)} />}

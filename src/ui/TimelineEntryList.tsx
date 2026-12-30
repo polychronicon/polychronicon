@@ -4,13 +4,16 @@ import { useMemo, useState } from 'react';
 import { groupEntries } from '../core/categories';
 import { systemOf } from '../core/cal/system';
 import { ENTRY_TYPES, type Project } from '../core/model';
-import { dateLabel } from './dateLabel';
+import { shownDate } from '../core/cal/dateLabel';
+import type { Signs } from '../core/mistakes';
+import { SignOf } from './Mistakes';
 import { isAdditive } from './platform';
 
 interface Props {
   project: Project;
   order: string[];
   selected: Set<string>;
+  signs: Signs;
   onPick: (id: string) => void;
   /** Ctrl or Shift+click on row `i` */
   onSelect: (e: React.MouseEvent, rows: string[], i: number) => void;
@@ -21,7 +24,7 @@ interface Props {
 
 type Filter = 'all' | 'shown' | 'hidden';
 
-export function TimelineEntryList({ project, order, selected, onPick, onSelect, onSetHidden, onEntryMenu, onClose }: Props) {
+export function TimelineEntryList({ project, order, selected, signs, onPick, onSelect, onSetHidden, onEntryMenu, onClose }: Props) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -90,8 +93,7 @@ export function TimelineEntryList({ project, order, selected, onPick, onSelect, 
               {!closed &&
                 ids.map((id) => {
                   const e = project.entries[id];
-                  const d = sys.entryDate(e);
-                  const label = d ? dateLabel(sys, project.view.calendar, d).text : 'undated';
+                  const label = shownDate(sys, project.view.calendar, e.tags)?.text ?? 'undated';
                   return (
                     <div
                       key={id}
@@ -114,7 +116,7 @@ export function TimelineEntryList({ project, order, selected, onPick, onSelect, 
                       />
                       <span className="tl-row-title">{e.title || 'Untitled'}</span>
                       <span className="tl-row-meta">
-                        {typeLabel(e.type)} · {label}
+                        {typeLabel(e.type)} · {label} <SignOf list={signs.card(id)} />
                       </span>
                     </div>
                   );

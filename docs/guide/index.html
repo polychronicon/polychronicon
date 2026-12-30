@@ -242,7 +242,7 @@
       <li>The <b>Project</b> menu, with <b>Settings</b> on its left and the save badge on its right.</li>
       <li>The time axis. A zigzag marks a long time in which nothing happens. The strip along it shows the <a href="#eras">eras</a>.</li>
       <li>A card. Its colour shows the type.</li>
-      <li>A connection. An orange <i>i</i> means it has a note.</li>
+      <li>A connection. An orange <i>i</i> means it has a note, and an orange triangle that <a href="#mistakes">something is not right</a>.</li>
       <li>The details of the selected card.</li>
     </ol>
     <h3>Moving around</h3>
@@ -343,8 +343,18 @@
     <h3>Notes on a connection</h3>
     <figure class="small"><img src="images/connection-note.png" alt="A small window at a connection: Men only arrive once the world has been shaped" width="850" height="193"></figure>
     <p>Click the dot in the middle of a line to write why one thing leads to another. The dot becomes an orange <b><i>i</i></b>. Point at it to read the note. The same window has <b>Remove connection</b>. Right-click the dot for <b>Insert entry here</b>.</p>
-    <h3>When Polychronicon says no</h3>
-    <p>Time only goes forward. Polychronicon refuses a connection that runs backwards, and a date that does not fit the connections, and tells you why. Change the date or remove the connection first. If you go on to another entry instead, the old date stays, and a message says so.</p>
+    <h3 id="mistakes">When something is not right</h3>
+    <p>Polychronicon keeps what you type and place, also when it can’t be right. It then shows an orange triangle with an exclamation mark. Point at the sign, or click the card or the line, to read what is wrong. The sign goes when you repair it.</p>
+    <table>
+      <tr><td>A date that does not exist, or can’t be read</td><td>The card shows it as you wrote it, and stands at the part that can be read. “31 February 1204” stands at February 1204. Without a year that can be read, the card has no place in time.</td></tr>
+      <tr><td>A connection from a later card to an earlier one</td><td>Both cards stand at their dates, and the line points back. While you draw it, the reason is beside the mouse. With cards without a date in between, all lines between the two dates get the sign.</td></tr>
+      <tr><td>Two dates of one entry that do not agree</td><td>The first one that can be read places the card.</td></tr>
+      <tr><td>A card that is not at its date, or before one that it follows</td><td>See <a href="#places">Placing cards</a>.</td></tr>
+      <tr><td>A calendar that does not add up</td><td>The sign stands at its name, when nothing is selected.</td></tr>
+    </table>
+    <p><b>The triangle in the toolbar</b> says how many there are. It is only there when there is something to show. Click it for a list, in all three views. A click on a row takes you there.</p>
+    <p><b>This is meant</b>, in the panel and in the list, hides the sign when you want it so, as in a story with time travel. The list keeps it under <b>Meant</b>, and <b>Show again</b> brings the sign back. If you change the date, or move the card, the sign comes back by itself.</p>
+    <p>A few things are still refused, with the reason: a connection that would close a circle, a second connection in the same direction between two cards, and a year that the calendar does not have, such as a year 0.</p>
     <h3 id="order">Timeline order</h3>
     <p>Lists, exports and novels need all entries in one row. Polychronicon then uses the timeline order: an entry comes after everything that leads to it. Dates place what is not connected. Entries with no date and no connection come last, in the order in which you made them.</p>
   </section>
@@ -754,8 +764,10 @@
     <p>Press <kbd>Ctrl+Z</kbd> in the text. If that does not help, right-click the entry and click <b>Earlier versions…</b>. See <a href="#history">Version history</a>.</p>
     <h3>A key does nothing</h3>
     <p>Click a card or an empty spot on the timeline first. The single letters only work there. Focus mode does not start from the timeline.</p>
-    <h3>I cannot connect two cards, or a date is refused</h3>
-    <p>It would make time run backwards. The message names the entry that is in the way.</p>
+    <h3>I cannot connect two cards</h3>
+    <p>The second card already comes before the first one, so the lines would run in a circle. The message names both. Remove one of the connections in between first.</p>
+    <h3>There is an orange triangle</h3>
+    <p>Something can’t be right, or can’t be read. Click the triangle in the toolbar for a list. See <a href="#mistakes">When something is not right</a>.</p>
     <h3>The list of a novel says “file missing”</h3>
     <p>The file of that scene is not in the folder <code>entries</code>, or it is empty. That can happen if the folder is copied between computers and not everything has arrived yet. When the whole file is there, close the project and open it again. The scene is back in its place, with its connections. If the file is gone for good, right-click the grey row and choose <b>Take out of novel</b>.</p>
     <h3>“There are 2 versions of …”</h3>

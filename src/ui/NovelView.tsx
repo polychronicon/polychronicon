@@ -8,11 +8,11 @@ import { minutesToRead } from '../core/markdown';
 import { type Entry, isTimeTag, makeId, type Novel, type NovelItem, type Place, type Project, type Tag, type WorkspaceState } from '../core/model';
 import type { At } from '../core/novel';
 import { moveItem, newChapter, newScene, takeOut } from '../core/novelDoc';
-import type { DateConflict } from '../core/novelSync';
+import { type DateConflict, whyNotFitting } from '../core/novelSync';
 import { setTags } from '../core/ops';
 import type { MenuItem, MenuState } from './ContextMenu';
 import { DateEditor } from './DateEditor';
-import { dateLabel } from './dateLabel';
+import { shownDate } from '../core/cal/dateLabel';
 import { NovelEditor, type NovelPage } from './editor/NovelEditor';
 import { kbd } from './platform';
 import type { Settings } from './settings';
@@ -378,10 +378,7 @@ function DateWindow({ project, conflict, onDone, onClosed }: { project: Project;
   const chosen = useRef({ tags: second.tags, refused: false });
   const title = (e: Entry) => `“${e.title || 'Untitled'}”`;
   const sys = systemOf(project);
-  const dateOf = (tags: Tag[]) => {
-    const r = sys.resolve(tags);
-    return r.ok && r.date ? dateLabel(sys, project.view.calendar, r.date).text : null;
-  };
+  const dateOf = (tags: Tag[]) => shownDate(sys, project.view.calendar, tags)?.text ?? null;
   const firstDate = dateOf(first.tags);
 
   useModal(ref, { onClosed }); // nothing else can be used until this is answered
@@ -409,12 +406,12 @@ function DateWindow({ project, conflict, onDone, onClosed }: { project: Project;
         <DateEditor
           project={project}
           entry={draft}
-          onSetTags={(id, tags) => {
-            const r = setTags(project, id, tags);
-            chosen.current = { tags: r.ok ? tags : chosen.current.tags, refused: !r.ok };
+          onSetTags={(_, tags) => {
+            const reason = whyNotFitting(project, conflict, tags);
+            chosen.current = { tags: reason ? chosen.current.tags : tags, refused: !!reason };
             setMissing(false);
-            if (r.ok) setDraft((e) => ({ ...e, tags }));
-            return r.ok ? null : r.reason;
+            if (!reason) setDraft((e) => ({ ...e, tags }));
+            return reason;
           }}
         />
         {missing && <p className="error small">Enter a date, or choose “No date”.</p>}

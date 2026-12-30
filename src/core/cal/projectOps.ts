@@ -1,7 +1,7 @@
 // Applying edited calendars and matches to a project, without losing or moving dates.
 
 import { inNewForm, ownDate, resolveLocal, tagsForLocal } from '../dates';
-import type { Entry, ManualPos, Project, Tag } from '../model';
+import type { Entry, ManualPos, Meant, Project, Tag } from '../model';
 import { isTimeTag } from '../model';
 import { type CalendarEngine, compile } from './engine';
 import { eraAsAtFirst } from './migrate';
@@ -13,7 +13,7 @@ export interface CalendarChangeReport {
   lostDates: string[];
   /** entries whose date was converted because its calendar was deleted */
   converted: string[];
-  /** connections that now run backwards in time */
+  /** connections that run back in time now, and did not before */
   backwards: number;
 }
 
@@ -44,7 +44,7 @@ function followNames(tags: Tag[], old: CalendarEngine | undefined, now: Calendar
   if (eraTag && own && !own.era && eraTag === word(old) && word(old) !== word(now)) return inNewForm(now, tags, own);
   if (eraTag || !year?.era) return tags;
   const r = resolveLocal(old, tags);
-  const id = r.ok ? r.date?.chosen?.id : old.def.eras.find((e) => e.name === year.era)?.id;
+  const id = r.date ? r.date.chosen?.id : old.def.eras.find((e) => e.name === year.era)?.id;
   const [was, is] = [old, now].map((c) => c.def.eras.find((e) => e.id === id)?.name);
   return was && is && was !== is ? tags.map((t) => (t === year ? { ...t, era: is } : t)) : tags;
 }
@@ -88,10 +88,11 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
     let kept = groups.filter((g) => keep.has(g.calendar));
     if (!kept.length && groups.length) {
       // its only calendar is gone: rewrite the date in the new main calendar, if that one existed before
-      const r = oldSys.resolve(e.tags);
+      const { date, dates } = oldSys.resolve(e.tags);
       const eng = oldSys.engine(newMain);
-      if (r.ok && r.date && eng && oldSys.engines.has(newMain)) {
-        kept = [{ calendar: newMain, tags: tagsForLocal(eng, oldSys.local(newMain, r.date.day), r.date.precision) }];
+      // one of which only a part can be read keeps its words
+      if (date && eng?.ok && dates.some((d) => d.calendar === date.calendar && !d.problems.length)) {
+        kept = [{ calendar: newMain, tags: tagsForLocal(eng, oldSys.local(newMain, date.day), date.precision) }];
         report.converted.push(id);
       } else kept = groups; // nothing to convert to: keep it as written
     }
@@ -125,18 +126,27 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
   };
   if (p.aside) project.aside = { ...p.aside, manual: p.aside.manual.map(({ item: [id, m], after }) => ({ item: [id, moved(m)], after })) };
 
+  // what was meant about a calendar or a match that is gone
+  const matched = new Set(project.matches.map((m) => m.id));
+  const gone = (m: Meant) =>
+    m.kind === 'calendar' ? !keep.has(m.on[0]) : m.kind === 'date' || m.kind === 'disagree' ? !keep.has(m.part ?? '') && p.calendars.some((c) => c.id === m.part) : m.kind === 'match' && !matched.has(m.part ?? '');
+  const meant = p.meant?.filter((m) => !gone(m));
+  if (meant?.length) project.meant = meant;
+  else delete project.meant;
+
   const newSys = new CalSystem(project.calendars, project.matches, project.entries);
   const day = new Map<string, number | null>();
+  const dayBefore = new Map<string, number | null>();
   for (const [id, e] of Object.entries(project.entries)) {
     const before = oldSys.resolve(p.entries[id].tags);
     const after = newSys.resolve(e.tags);
-    if (before.ok && before.date && !(after.ok && after.date)) report.lostDates.push(id);
-    day.set(id, after.ok && after.date ? after.date.day : null);
+    if (before.date && !after.date) report.lostDates.push(id);
+    day.set(id, after.date?.day ?? null);
+    dayBefore.set(id, before.date?.day ?? null);
   }
   for (const l of project.links) {
-    const a = day.get(l.source);
-    const b = day.get(l.target);
-    if (a != null && b != null && a > b) report.backwards++;
+    const back = (days: typeof day) => (days.get(l.source) ?? -Infinity) > (days.get(l.target) ?? Infinity);
+    if (back(day) && !back(dayBefore)) report.backwards++;
   }
   return { project, report };
 }

@@ -69,6 +69,7 @@ export function forHistory(files: Files): Files {
     delete all.view?.workspace;
     delete all.view?.pxPerDay;
     delete all.view?.lineAt;
+    delete all.meant; // an earlier version of an entry has words of its own, and those decide
     return { ...files, 'project.json': JSON.stringify(all, null, 2) + '\n' };
   } catch {
     return files;

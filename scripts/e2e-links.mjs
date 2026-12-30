@@ -276,7 +276,7 @@ assert.deepEqual(wrong, []);
 await win.keyboard.press('Control+z');
 step('writing on after a note on a connection leaves the title alone');
 
-// 5d. Fields that are half filled in when another card is clicked: a date goes to its own entry or nowhere, a tag nowhere
+// 5d. Fields that are half filled in when another card is clicked: a date goes to its own entry, a tag nowhere
 await win.getByTestId('mode-timeline').click();
 const other2 = 'The gates close';
 const dayIn = async (slug) => (await entryFile(slug)).match(/type: day\n\s+value: "?(\d+)/)?.[1];
@@ -296,28 +296,29 @@ await card(own).first().click();
 await field('date-day').fill('five');
 await card(other2).first().click();
 await panelOf(other2, '20');
-const dropped = (reason) => win.getByTestId('toasts').getByText(`The new date of “${own}” was not kept. ${reason}`);
-await dropped('').first().waitFor();
+const signs = () => card(own).first().getByTestId('sign').count();
+assert.equal(await signs(), 1, 'words that are no day are kept, with a sign');
 await card(own).first().click();
-await panelOf(own, '5');
+await panelOf(own, 'five');
+await save();
+assert.match(await entryFile('mira-finds-the-letter'), /type: day\n\s+value: "?five/);
+await field('date-day').fill('5');
+await card(other2).first().click();
+await panelOf(other2, '20');
+assert.equal(await signs(), 0);
+await card(own).first().click();
 await field('date-year').fill('3401');
 await card(other2).first().click();
 await panelOf(other2, '20');
-await dropped(`That is later than “${other2}”, which comes after it.`).waitFor();
-await save();
-assert.deepEqual([await dayIn('mira-finds-the-letter'), await dayIn('the-gates-close')], ['5', '20'], 'and neither entry changed');
-// no message when it was put right first, or when nothing was refused
-const count = () => win.getByTestId('toasts').getByText('was not kept').count();
-await until('the messages have gone', async () => !(await count()));
+await win.locator('.inspector').getByTestId('reason').getByText(`“${own}”`).waitFor(); // it comes later than this one, which it leads to
+assert.equal(await win.locator('.link-dot.wrong').count() > 0, true);
 await card(own).first().click();
-await field('date-year').fill('3401');
-await field('date-year').press('Enter');
-await field('date-error').waitFor();
-assert.equal(await count(), 0, 'the panel gives the reason itself while it is open');
 await field('date-year').fill('3312');
 await card(other2).first().click();
 await panelOf(other2, '20');
-assert.equal(await count(), 0);
+await save();
+assert.deepEqual([await dayIn('mira-finds-the-letter'), await dayIn('the-gates-close')], ['5', '20']);
+assert.equal(await win.getByTestId('toasts').getByText('was not kept').count(), 0, 'nothing was refused');
 await card(own).first().click();
 await panelOf(own, '5');
 await field('tag-value').fill('Half a ta');

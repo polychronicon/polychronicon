@@ -10,7 +10,7 @@ import {
   renameChapter, renewScenes, replaceSelected, sceneToMarkdown, splitScene, takeOut, toScene, unwrapScenes,
 } from './novelDoc';
 import { insertScenes } from './novel';
-import { type DateConflict, type Memory, syncPage } from './novelSync';
+import { type DateConflict, type Memory, syncPage, whyNotFitting } from './novelSync';
 import { setTags, updateEntry } from './ops';
 import { numbers, randomTimeline, timeline } from './testTimeline';
 
@@ -660,11 +660,14 @@ describe('the page sync', () => {
     return { desk, id };
   };
 
-  it('a split that is redone after the first half got a later date asks for a date, and never goes against the connections', () => {
+  it('a split that is redone after the first half got a later date asks for a date that fits', () => {
     const { desk, id } = redated('200', 'b', '250');
     expect(desk.conflicts).toEqual([{ id, splitFrom: 'b', was: [year('200')], reason: 'That is earlier than “The market”, which comes before it.' }]);
     expect(years(desk, 'b', id, 'd')).toEqual(['250', '250', '300']); // for now, until the writer has chosen
-    expect(dated(desk, id, '200')).toBe(false);
+    const fits = (to: string) => whyNotFitting(desk.project, { id, splitFrom: 'b' }, [year(to)]);
+    expect([fits('200'), fits('310'), fits('soon'), fits('260')]).toEqual([
+      'That is earlier than “The market”, which comes before it.', 'That is later than “d”, which comes after it.', '"soon" is not a year.', null,
+    ]);
     expect(dated(desk, id, '260')).toBe(true);
     const chosen = plain(desk.project);
     for (const command of [undo, redo]) {
@@ -681,6 +684,35 @@ describe('the page sync', () => {
     expect(years(next.desk, 'b', next.id, 'd')).toEqual(['200', '200', '220']);
     const fits = redated('200', 'b', '150');
     expect([fits.desk.conflicts, years(fits.desk, 'b', fits.id)]).toEqual([[], ['150', '200']]);
+  });
+
+  it('it does not ask about a date after the split that the first half goes against already', () => {
+    const { desk, id } = redated('200', 'b', '350');
+    expect(desk.conflicts).toHaveLength(1); // 200 is before 350
+    const fits = (to: string) => whyNotFitting(desk.project, { id, splitFrom: 'b' }, [year(to)]);
+    expect([fits('350'), fits('360')]).toEqual([null, null]); // d is 300
+  });
+
+  it('it does not ask when the date did not fit before the undo either: the writer gave it so', () => {
+    const { desk, id } = redated('350', 'b', '210');
+    expect([desk.conflicts, years(desk, 'b', id, 'd')]).toEqual([[], ['210', '350', '300']]);
+  });
+
+  it('a scene with a date that can’t be read, or against a connection, can be split without a question, also again after an undo', () => {
+    for (const to of ['soon', '350']) {
+      const desk = new Desk(market());
+      expect(dated(desk, 'b', to)).toBe(true);
+      desk.state = cursorIn(desk.state, 'one two', 4);
+      desk.command(splitScene);
+      desk.sync();
+      const [id] = madeIds(desk.state);
+      for (const command of [undo, redo]) {
+        expect([desk.conflicts, desk.project.entries[id]?.tags ?? [year(to)]]).toEqual([[], [year(to)]]);
+        desk.travel(command);
+        desk.sync();
+      }
+      expect([desk.conflicts, years(desk, id)]).toEqual([[], [to]]);
+    }
   });
 
   it('two splits, one in the half that the other made, are taken back in one sync', () => {
@@ -929,17 +961,24 @@ function randomRun(seed: number, handOver = true): { edits: number; asked: numbe
       m.lines[id] = got; // the page decides where empty lines are
     }
   };
-  /** whether no entry is dated before one that comes earlier along the connections */
-  const inOrder = () => {
+  /** whether the date of this second half goes against a connection in a way in which that of the first half does not */
+  const against = (id: string, splitFrom: string) => {
     const { links } = desk.project;
-    const yearOf = (id: string) => Number(tags[id].find((t) => t.type === 'year')?.value ?? NaN);
-    const after = (id: string): string[] => links.filter((l) => l.source === id).flatMap((l) => [l.target, ...after(l.target)]);
-    return Object.keys(desk.project.entries).every((id) => after(id).every((later) => !(yearOf(id) > yearOf(later))));
+    const yearOf = (x: string) => Number(tags[x].find((t) => t.type === 'year')?.value ?? NaN);
+    const nearest = (x: string, from: 'source' | 'target', to: 'source' | 'target'): number[] =>
+      links.filter((l) => l[from] === x).flatMap((l) => (yearOf(l[to]) ? [yearOf(l[to])] : nearest(l[to], from, to)));
+    const year = yearOf(id);
+    const later = Math.min(...nearest(id, 'source', 'target'));
+    return year < Math.max(...nearest(id, 'target', 'source')) || (year > later && !(yearOf(splitFrom) > later));
   };
   // every sync is checked, also those that hand over typed text before a command, an undo or a redo
   const syncPageOf = desk.sync.bind(desk);
-  let halves: string[] = [];
+  let halves: Model['made'] = [];
+  /** second halves that were undone with a date that did not fit: the writer gave that on purpose, so it comes back as it was */
+  const clashed = new Set<string>();
   desk.sync = () => {
+    for (const { id, splitFrom } of halves)
+      if (splitFrom && !m.made.some((x) => x.id === id)) clashed[against(id, splitFrom) ? 'add' : 'delete'](id);
     syncPageOf();
     const { entries, novels } = desk.project;
     for (const { id, splitFrom } of m.made) {
@@ -949,13 +988,12 @@ function randomRun(seed: number, handOver = true): { edits: number; asked: numbe
     // a second half that comes back with a date that no longer fits gets the date of the first
     const conflicts: string[] = [];
     for (const { id, splitFrom } of m.made)
-      if (splitFrom && !halves.includes(id) && !inOrder()) {
+      if (splitFrom && !halves.some((x) => x.id === id) && !clashed.has(id) && against(id, splitFrom)) {
         tags[id] = [...tags[splitFrom].filter(isTimeTag), ...tags[id].filter((t) => !isTimeTag(t))];
         conflicts.push(id);
       }
-    halves = m.made.map((x) => x.id);
+    halves = [...m.made];
     same('the dates to choose', desk.conflicts.map((c) => c.id), conflicts);
-    if (!inOrder()) throw new Error('a connection goes against the dates');
     if (conflicts.length) asked++;
     const want = [...ids, ...m.made.map((x) => x.id)].sort();
     same('the entries of the project', Object.keys(entries).sort(), want);
@@ -1035,7 +1073,7 @@ function randomRun(seed: number, handOver = true): { edits: number; asked: numbe
   };
   const hasText = (l: string[]) => !!l.filter((x) => x !== RULE).join('').trim();
 
-  /** give an entry another year, unless that goes against a connection */
+  /** give an entry another year, also one against a connection */
   const redate = (id: string) => {
     const r = setTags(desk.project, id, [{ type: 'year', value: String(1 + rnd(20)) }, ...tags[id].filter((t) => !isTimeTag(t))]);
     if (!r.ok) return;

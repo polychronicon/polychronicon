@@ -20,7 +20,7 @@ corrected at once. Finished files are not changed. The main chat checks this whe
 
 Do not ask these again, and do not undo them.
 
-*   **Timeline:** connections against the dates or the order are refused. One timeline per project. Cards are
+*   **Timeline:** a connection that would close a circle is refused; one against the dates is a mistake, which is shown (30 December 2026). One timeline per project. Cards are
     placed by hand; auto-arrange is off until the writer turns it on (30 December 2026). Selecting several cards is for moving and deleting, never for connecting
     them all. The axis can be at the top, in the middle or at the bottom, without overlaps. Any card can be hidden,
     and a list finds it again. Copy and paste also work between projects. A setting asks for a new entry when a
@@ -97,9 +97,10 @@ Do not ask these again, and do not undo them.
     tick for the license, our logo on the pages, and the question in English. Public since 1.0.1; the installer of 1.0.0 has none of this. Five small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
 *   **28 December 2026, what changes after 1.0.1:** thirteen points, among them mistakes that are shown and not refused, auto-arrange off by default, a continuous count of years instead of one by era, and eras with an
     end. They change some of the decisions above. `docs/UPCOMING.md` says which are built.
-*   **29 December 2026, mistakes are shown and not refused** (point 12, designed, not built yet; until then the refusals above are in the code): what was typed or placed stays, with a sign, a reason and
+*   **29 December 2026, mistakes are shown and not refused** (point 12; built in parts: A, the signs, the list and "meant", is there; B, the fields of dates and the calendar editor, and C, damaged files, are not): what was typed or placed stays, with a sign, a reason and
     a list; a mistake can be "meant"; only what can't be drawn or saved is refused. `docs/designs/show-mistakes.md` has every refusal and silent correction of the app in tables ("Everything that is refused or changed
-    back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). It is built after "Years and eras" and "Free placement".
+    back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). What is built, choices not seen by
+    the author yet, and the places that wait: `docs/handover/2026-12-30-show-mistakes.md`
 *   **30 December 2026, who chooses the place of a card** (points 1 and 13): by hand is the standard, auto-arrange is off in every project until the writer turns it on, and a card can stand off its date with a sign and
     "Back to its date". In free placement a card can stand anywhere, its places are kept apart, and the wheel stretches only the line of years. All answers of the author: `docs/designs/free-placement.md`. Not seen by
     the author yet: eight small choices of the first part and twelve of free placement, in `docs/handover/2026-12-30-free-placement.md`
@@ -305,6 +306,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 
 ### Timeline and calendars
 
+*   **What is wrong in a project is decided in `core/mistakes.ts` only,** and is worked out anew each time. Only "This is meant" is saved (`meant` in `project.json`). A new check goes there. A date can be there and still have problems: what
+    converts or copies it asks for both. A date for the writer to read comes from `shownDate`. `docs/handover/2026-12-30-show-mistakes.md`, also for the traps
 *   **A circle in the connections stops the layout with an error.** `parseProject` keeps circles out (`inCircles` in `graph.ts`); the
     newest connections stay, and new ones are added at the end of the list. Two connections between the same entries, and one
     backwards in time, do no harm and are shown. `docs/handover/2026-12-26-missing-file.md`
@@ -359,6 +362,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 ### Tests
 
 *   Commands, the parts of `e2e-novel`, and times: H "Commands"
+*   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault.
 *   The parts of `e2e-novel` are in the script as `part('…')`. Newer than the list in H: `lists`, `place`, `missing`,
     `menus`, `versions`.
 *   The variables are `POLYCHRONICON_TEST_DIR`, `_USER_DATA`, `_TEST_IMAGE` and `_TEST_SHOW`. The app stops at once when one is set under

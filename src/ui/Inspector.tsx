@@ -4,14 +4,14 @@ import { systemOf } from '../core/cal/system';
 import { DateEditor } from './DateEditor';
 import { backlinks, matchEntries } from '../core/links';
 import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Project, startsOnTimeline, type Tag, TIME_TAG_TYPES } from '../core/model';
-import type { NodePos } from '../core/layout';
+import type { Signs } from '../core/mistakes';
 import { ALIAS_TYPE } from '../core/tagTypes';
 import { api } from '../platform/api';
 import { type Selection, selectEntries } from './Timeline';
 import { TitleField } from './TitleField';
 import { useAsset } from './useAsset';
 import { useWhenNew } from './useWhenNew';
-import { Sign, whyWrong } from './WrongPlace';
+import { type OnMeant, Reasons } from './Mistakes';
 
 interface Props {
   root: string;
@@ -45,7 +45,8 @@ interface Props {
   onNewCategory: (ids: string[]) => void;
   isPinned: (id: string) => boolean;
   onSetPinned: (ids: string[], pinned: boolean) => void;
-  wrongPlace: (id: string) => NonNullable<NodePos['wrong']> | null;
+  signs: Signs;
+  onMeant: OnMeant;
   onPutBack: (id: string) => void;
   onSetHidden: (ids: string[], hidden: boolean) => void;
   onLinkNote: (id: string, note: string) => void;
@@ -90,7 +91,7 @@ export function Inspector(props: Props) {
   return <ProjectPanel {...props} />;
 }
 
-function ProjectPanel({ project, onRenameProject, projectWords: words, onOpenCalendars, onOpenTagTypes, onUpdateProject }: Props) {
+function ProjectPanel({ project, signs, onMeant, onRenameProject, projectWords: words, onOpenCalendars, onOpenTagTypes, onUpdateProject }: Props) {
   const entries = Object.values(project.entries);
   const sys = systemOf(project);
   const dated = entries.filter((e) => sys.entryDate(e)).length;
@@ -109,13 +110,15 @@ function ProjectPanel({ project, onRenameProject, projectWords: words, onOpenCal
       <section data-testid="calendar-summary">
         <label className="field-label">Calendars</label>
         {project.calendars.map((c, i) => (
-          <div key={c.id} className="cal-summary">
-            <b>{c.name}</b>
-            <span className="muted small">
-              {i === 0 ? 'main' : sys.status.get(c.id) === 'matched' ? 'matched' : 'not matched yet'}
-              {project.view.calendar === c.id ? ' · viewing' : ''}
-              {sys.engine(c.id)?.ok ? '' : ' · has errors'}
-            </span>
+          <div key={c.id}>
+            <div className="cal-summary">
+              <b>{c.name}</b>
+              <span className="muted small">
+                {i === 0 ? 'main' : sys.status.get(c.id) === 'matched' ? 'matched' : 'not matched yet'}
+                {project.view.calendar === c.id ? ' · viewing' : ''}
+              </span>
+            </div>
+            <Reasons list={signs.calendar(c.id)} onMeant={onMeant} />
           </div>
         ))}
         <button onClick={onOpenCalendars} data-testid="open-calendars">
@@ -191,9 +194,11 @@ function EntryPanel(props: Props & { entry: Entry }) {
   const [typeName, setTypeName] = useState('');
 
   const [suggestAt, setSuggestAt] = useState(-1);
+  const [twice, setTwice] = useState(false);
   // what is half typed belongs to the entry it was typed for
   useWhenNew(entry.id, () => {
     setNewTagValue('');
+    setTwice(false);
     setSuggestAt(-1);
     setCreatingType(false);
     setTypeName('');
@@ -205,7 +210,7 @@ function EntryPanel(props: Props & { entry: Entry }) {
     // a value naming exactly one entry points at it
     const target = newTagType === ALIAS_TYPE ? null : linkTo !== undefined ? linkTo : exactEntry(project, v, entry.id);
     if (target && project.entries[target]) v = project.entries[target].title;
-    if (otherTags.some((t) => t.type === newTagType && t.value === v)) return;
+    if (otherTags.some((t) => t.type === newTagType && t.value === v)) return setTwice(true);
     const tag: Tag = { type: newTagType, value: v };
     if (target) tag.entry = target;
     props.onSetTags(entry.id, [...entry.tags, tag]);
@@ -228,7 +233,9 @@ function EntryPanel(props: Props & { entry: Entry }) {
   const back = useMemo(() => backlinks(project, entry.id), [project, entry.id]);
   const tagTypeOptions = project.tagTypes;
 
-  const wrong = props.wrongPlace(entry.id);
+  const mistakes = props.signs.about(entry.id);
+  const place = mistakes.filter((m) => m.kind === 'place');
+  const order = mistakes.filter((m) => m.kind === 'order');
 
   const incoming = project.links.filter((l) => l.target === entry.id);
   const outgoing = project.links.filter((l) => l.source === entry.id);
@@ -309,16 +316,20 @@ function EntryPanel(props: Props & { entry: Entry }) {
         </div>
       </section>
 
-      <DateEditor project={project} entry={entry} onSetTags={props.onSetTags} onDropped={props.onDateDropped} />
-      {wrong && (
-        <section className="wrong" data-testid="wrong-place">
-          <Sign why="" />
-          <div>
-            {whyWrong(project, entry.id, wrong)}{' '}
-            <button className="linklike" onClick={() => props.onPutBack(entry.id)} data-testid="put-back">
-              {wrong.kind === 'date' ? 'Back to its date' : 'Back to its place'}
-            </button>
-          </div>
+      <DateEditor project={project} entry={entry} onSetTags={props.onSetTags} onDropped={props.onDateDropped}>
+        <Reasons list={mistakes.filter((m) => m.kind !== 'place' && m.kind !== 'order')} onMeant={props.onMeant} />
+      </DateEditor>
+      {place.length > 0 && (
+        <section data-testid="wrong-place">
+          <Reasons
+            list={place}
+            onMeant={props.onMeant}
+            more={(m) => (
+              <button className="linklike" onClick={() => props.onPutBack(entry.id)} data-testid="put-back">
+                {m.on.length === 1 ? 'Back to its date' : 'Back to its place'}
+              </button>
+            )}
+          />
         </section>
       )}
 
@@ -397,6 +408,7 @@ function EntryPanel(props: Props & { entry: Entry }) {
               value={newTagValue}
               onChange={(e) => {
                 setNewTagValue(e.target.value);
+                setTwice(false);
                 setSuggestAt(-1);
               }}
               onKeyDown={(e) => {
@@ -431,6 +443,7 @@ function EntryPanel(props: Props & { entry: Entry }) {
           </div>
           <button onClick={() => addTag()}>Add</button>
         </div>
+        {twice && <p className="error small" data-testid="tag-twice">This entry has that tag already.</p>}
       </section>
 
       {!props.inNovel && (
@@ -446,6 +459,7 @@ function EntryPanel(props: Props & { entry: Entry }) {
 
       <section>
         <label className="field-label">Connections</label>
+        <Reasons list={order} onMeant={props.onMeant} />
         {!incoming.length && !outgoing.length && <p className="muted small">None yet. Drag from the dot on the card’s right edge.</p>}
         <ul className="link-list">
           {incoming.map((l) => (
@@ -524,6 +538,7 @@ function LinkPanel(props: Props & { linkId: string }) {
           {' → '}
           <button className="linklike" onClick={() => props.onSelect(selectEntries([link.target]))}>{title(link.target)}</button>
         </p>
+        <Reasons list={[...props.signs.open, ...props.signs.meant].filter((m) => m.links.includes(link.id))} onMeant={props.onMeant} />
       </section>
       <section className="grow">
         <label className="field-label">Why are these connected?</label>

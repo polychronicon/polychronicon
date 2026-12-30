@@ -8,7 +8,9 @@ import type { Project } from '../core/model';
 import type { At } from '../core/novel';
 import { nameOfFn } from '../core/ops';
 import { type Answer, type Question, settle, timelineOrder } from '../core/order';
-import { dateLabel } from './dateLabel';
+import { shownDate } from '../core/cal/dateLabel';
+import type { Signs } from '../core/mistakes';
+import { SignOf } from './Mistakes';
 import { typeLabel } from './editor/links';
 import { novelsByName, shownNovel } from './NovelView';
 import { between } from './range';
@@ -37,6 +39,7 @@ interface Props {
   project: Project;
   /** all entries in timeline order */
   order: string[];
+  signs: Signs;
   request: AddRequest;
   onAdd: (addition: Addition) => void;
   onClose: () => void;
@@ -48,7 +51,7 @@ const DRAG_TYPE = 'application/x-polychronicon-path';
 export const scenes = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'scene' : 'scenes'}`;
 const without = (list: string[], id: string) => list.filter((x) => x !== id);
 
-export function AddScenes({ project, order, request, onAdd, onClose, onClosed }: Props) {
+export function AddScenes({ project, order, signs, request, onAdd, onClose, onClosed }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useModal(ref, { onEscape: onClose, onClosed });
@@ -100,10 +103,7 @@ export function AddScenes({ project, order, request, onAdd, onClose, onClosed }:
   const q = query.trim().toLowerCase();
   const groups = useMemo(() => groupEntries(project, order, 'category'), [project, order]);
   const sys = systemOf(project);
-  const dateOf = (id: string) => {
-    const d = sys.entryDate(project.entries[id]);
-    return d ? dateLabel(sys, project.view.calendar, d).text : 'undated';
-  };
+  const dateOf = (id: string) => shownDate(sys, project.view.calendar, project.entries[id].tags)?.text ?? 'undated';
   const matches = groups.map((g) => ({ ...g, ids: g.ids.filter((id) => !q || project.entries[id].title.toLowerCase().includes(q)) })).filter((g) => g.ids.length);
 
   const rows = matches.flatMap((g) => g.ids);
@@ -183,7 +183,7 @@ export function AddScenes({ project, order, request, onAdd, onClose, onClosed }:
                       <input type="checkbox" checked={ticked.has(id) || there.has(id)} disabled={there.has(id)} onChange={(e) => tickRow(id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />
                       <span className="tl-row-title">{nameOf(id)}</span>
                       <span className="tl-row-meta">
-                        {typeLabel(project.entries[id].type)} · {dateOf(id)}
+                        {typeLabel(project.entries[id].type)} · {dateOf(id)} <SignOf list={signs.card(id)} />
                         {there.has(id) && ' · in this novel already'}
                       </span>
                     </label>

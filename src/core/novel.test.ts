@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { diffFiles, entryPath, FormatError, novelPath, parseProject, serializeProject } from './format';
 import { newEntry, type Novel, type NovelItem, type Place, type Project } from './model';
 import { insertScenes, removeFromNovels, secondHalf, splitEntry, undoSplit } from './novel';
-import { dayOfFn, deleteEntry } from './ops';
+import { mistakesOf } from './mistakes';
+import { deleteEntry } from './ops';
 import { sampleProject } from './sample';
 import { numbers, randomTimeline, timeline } from './testTimeline';
 
@@ -297,7 +298,7 @@ describe('splitting a scene', () => {
     expect(parseProject(serializeProject(q))).toEqual(q);
   });
 
-  it('on random timelines, keeps to the dates, loses no note, and undo gives back the same project', () => {
+  it('on random timelines, makes no new mistake with dates, loses no note, and undo gives back the same project', () => {
     let withNotes = 0;
     for (let seed = 1; seed <= 3000; seed++) {
       const rnd = numbers(seed);
@@ -310,8 +311,8 @@ describe('splitting a scene', () => {
       const half = { ...secondHalf(p.entries[first], 'x'), id: 'half' };
       const q = splitEntry(p, first, half);
 
-      const day = dayOfFn(q);
-      for (const l of q.links) if (day(l.source) !== null && day(l.target) !== null) expect(day(l.source)!).toBeLessThanOrEqual(day(l.target)!);
+      const against = (x: Project) => new Set(mistakesOf(x).filter((m) => m.kind === 'order').map((m) => m.reason.replaceAll(` (2)`, '')));
+      expect([...against(q)].filter((x) => !against(p).has(x))).toEqual([]);
       const out = (x: Project, id: string) => x.links.filter((l) => l.source === id).map((l) => `${l.target}: ${l.note}`);
       expect(out(q, 'half')).toEqual(out(p, first));
       expect(out(q, first)).toEqual(['half: ']);

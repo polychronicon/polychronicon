@@ -178,7 +178,7 @@ export interface Chosen {
 }
 export interface Restored {
   project: Project;
-  /** connections of then that can't be made now, because of the dates or the order */
+  /** connections of then that can't be made now, because they would close a circle */
   refused: number;
 }
 
@@ -245,15 +245,6 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
       entries[e.id] = { ...e, tags: e.tags.map((t) => (t.entry && ids.includes(t.entry) ? { ...t, value: entries[t.entry].title } : t)) };
   p = { ...p, entries, categories: [...new Set([...p.categories, ...Object.values(entries).flatMap((e) => e.category ?? [])])] };
 
-  // a date of then can be against a connection of now
-  const redated = new Set(ids.filter((id) => now.entries[id] && !same(now.entries[id].tags, then.entries[id].tags)));
-  const touched = p.links.filter((l) => redated.has(l.source) || redated.has(l.target));
-  if (touched.length) {
-    const checked = withLinks({ ...p, links: p.links.filter((l) => !touched.includes(l)) }, touched);
-    refused += checked.refused;
-    p = { ...p, links: p.links.filter((l) => checked.project.links.includes(l)) };
-  }
-
   if (chosen.timeline) {
     // what belongs to an entry that did not exist then stays
     const isNew = (id: string) => !then.entries[id];
@@ -303,5 +294,6 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
 export function restoreAll(now: Project, then: Project): Project {
   const updated = new Date().toISOString();
   const entries = Object.fromEntries(Object.values(then.entries).map((e) => [e.id, now.entries[e.id] && sameContent(e, now.entries[e.id]) ? now.entries[e.id] : { ...e, updated }]));
-  return withCalendars({ ...then, entries, view: { ...now.view, autoLayout: then.view.autoLayout } });
+  const { meant: _, ...all } = then;
+  return withCalendars({ ...all, entries, ...(now.meant ? { meant: now.meant } : {}), view: { ...now.view, autoLayout: then.view.autoLayout } });
 }

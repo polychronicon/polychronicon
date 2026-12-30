@@ -85,8 +85,8 @@ describe('several calendars', () => {
       for (const local of [-12345, -400, 0, 17, 999, 54321]) {
         const tags = tagsForLocal(eng, local, 'day');
         const r = sys.resolve(tags);
-        expect(r.ok, `${t.id} ${local}: ${!r.ok && r.error}`).toBe(true);
-        if (r.ok) expect(Math.floor(r.date!.day), `${t.id} ${local} ${JSON.stringify(tags)}`).toBe(local);
+        expect(r.dates[0].problems, `${t.id} ${local}`).toEqual([]);
+        expect(Math.floor(r.date!.day), `${t.id} ${local} ${JSON.stringify(tags)}`).toBe(local);
       }
     }
   });

@@ -23,7 +23,7 @@ import { defaultWorkspace, ENTRY_TYPES, readType, type WorkspaceState } from './
 import { isFormat, isOldFormat } from './oldName';
 import { takeOverPlaces } from './places';
 import { isBlank } from './synced';
-import { type Aside, type Entry, FORMAT_ID, FORMAT_VERSION, type Link, makeId, type FreePos, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
+import { type Aside, type Meant, type Entry, FORMAT_ID, FORMAT_VERSION, type Link, makeId, type FreePos, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
 
 export const PROJECT_FILE = 'project.json';
 export const TIMELINE_FILE = 'timeline.json';
@@ -267,6 +267,7 @@ export function serializeProject(p: Project): Record<string, string> {
         tagColors: p.tagColors,
         typeDefaults: p.typeDefaults,
         categories: p.categories,
+        ...(p.meant?.length ? { meant: p.meant } : {}),
         view: {
           pxPerDay: p.view.pxPerDay,
           ...(p.view.autoLayout ? { arrange: true } : {}),
@@ -381,6 +382,9 @@ export function parseProject(files: Record<string, string>): Project {
   const viewCal = typeof proj.view?.calendar === 'string' && ids.has(proj.view.calendar) ? proj.view.calendar : calendars[0].id;
   const prevCal = typeof proj.view?.prevCalendar === 'string' && ids.has(proj.view.prevCalendar) ? proj.view.prevCalendar : undefined;
 
+  const isText = (x: unknown) => typeof x === 'string';
+  const meant: Meant[] = Array.isArray(proj.meant) ? proj.meant.filter((m: any) => isText(m?.kind) && [m.on, m.words].every((x) => Array.isArray(x) && x.every(isText))) : [];
+
   const project: Project = {
     name: typeof proj.name === 'string' ? proj.name : 'Untitled project',
     calendars,
@@ -402,6 +406,7 @@ export function parseProject(files: Record<string, string>): Project {
     links: links.shown,
     manual: Object.fromEntries(manual.shown),
     ...(free ? { free: Object.fromEntries(free.shown) } : {}),
+    ...(meant.length ? { meant } : {}),
     ...(aside.links.length || aside.manual.length || aside.free || aside.tabs || aside.noTimeline ? { aside } : {}),
     novels,
     view: {

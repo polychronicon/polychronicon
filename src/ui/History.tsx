@@ -95,7 +95,7 @@ function useRestore({ store, onDone, onError, onClose }: Props) {
       onClose();
       onDone(
         `${what} is back as it was on ${moment(at)}. The project as it was before that is in the version history.` +
-          (refused ? ` ${plural(refused, 'connection is', 'connections are')} not there, because the dates or the order do not allow ${refused === 1 ? 'it' : 'them'} now.` : ''),
+          (refused ? ` ${plural(refused, 'connection is', 'connections are')} not there, because ${refused === 1 ? 'it' : 'they'} would close a circle now.` : ''),
       );
     } catch (err) {
       setBusy(false);

@@ -18,6 +18,19 @@ export interface TimelineView {
   bridges: Bridge[];
 }
 
+/** The connections that a dashed line stands for: all that lead from its one card to the other past hidden entries only. */
+export function linksBehind(p: Pick<Project, 'entries' | 'links'>, b: Bridge): string[] {
+  const hidden = (id: string) => !!p.entries[id]?.hidden;
+  const reach = (from: string, next: (id: string) => string[]) => {
+    const seen = new Set([from]);
+    for (const id of seen) for (const n of next(id)) if (hidden(n)) seen.add(n);
+    return seen;
+  };
+  const after = reach(b.source, (id) => p.links.flatMap((l) => (l.source === id ? [l.target] : [])));
+  const before = reach(b.target, (id) => p.links.flatMap((l) => (l.target === id ? [l.source] : [])));
+  return p.links.filter((l) => after.has(l.source) && before.has(l.target)).map((l) => l.id);
+}
+
 let last: { entries: Project['entries']; links: Project['links']; view: TimelineView } | null = null;
 
 export function timelineView(p: Pick<Project, 'entries' | 'links'>): TimelineView {

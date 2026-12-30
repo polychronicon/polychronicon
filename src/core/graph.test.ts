@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGraph, canConnect, canSetDay } from './graph';
+import { buildGraph, canConnect, canSetDay, nearestDates } from './graph';
 import { CARD_W, layoutTimeline, MAX_GAP_PX, MIN_DATED_GAP_PX } from './layout';
 import type { Link } from './model';
 
@@ -14,26 +14,25 @@ describe('ordering rules', () => {
   const dayOf = (id: string) => days[id] ?? null;
 
   it('blocks self links, duplicates and cycles', () => {
-    expect(canConnect(g, links, 'man', 'man', dayOf, name).ok).toBe(false);
-    expect(canConnect(g, links, 'creation', 'man', dayOf, name).ok).toBe(false);
-    expect(canConnect(g, links, 'war', 'creation', dayOf, name).ok).toBe(false);
+    expect(canConnect(g, links, 'man', 'man', name).ok).toBe(false);
+    expect(canConnect(g, links, 'creation', 'man', name).ok).toBe(false);
+    expect(canConnect(g, links, 'war', 'creation', name).ok).toBe(false);
   });
 
-  it('blocks connections that run backwards in time', () => {
-    expect(canConnect(g, links, 'loose', 'man', dayOf, name).ok).toBe(false); // 3000 -> 1000
-    expect(canConnect(g, links, 'man', 'loose', dayOf, name).ok).toBe(true); // 1000 -> 3000
-    expect(canConnect(g, links, 'loose', 'war', dayOf, name).ok).toBe(true);
+  it('does not block connections that run back in time', () => {
+    expect(canConnect(g, links, 'loose', 'man', name).ok).toBe(true); // 3000 -> 1000
+    expect(canConnect(g, links, 'man', 'loose', name).ok).toBe(true);
   });
 
-  it('checks indirect date conflicts through undated entries', () => {
-    const ids2 = ['a', 'u', 'b'];
-    const g2 = buildGraph(ids2, [L('u', 'b')]);
-    const d2: Record<string, number | null> = { a: 500, u: null, b: 100 };
-    const r = canConnect(g2, [L('u', 'b')], 'a', 'u', (id) => d2[id] ?? null, name);
-    expect(r.ok).toBe(false);
+  it('knows the date that counts before and after each entry, also past entries without one, and stops at the nearest', () => {
+    const g2 = buildGraph(['a', 'u', 'v', 'b', 'c'], [L('a', 'u'), L('u', 'v'), L('v', 'b'), L('v', 'c')]);
+    const d2: Record<string, number | null> = { a: 500, u: null, v: null, b: 100, c: 50 };
+    const { at, to } = nearestDates(g2, (id) => d2[id]);
+    expect([...at].map(([id, x]) => [id, x?.id])).toEqual([['a', 'a'], ['u', 'a'], ['v', 'a'], ['b', 'b'], ['c', 'c']]);
+    expect(['a', 'u', 'v', 'b', 'c'].map((id) => to.get(id)?.id)).toEqual(['a', 'c', 'c', 'b', 'c']);
   });
 
-  it('blocks dates that break existing order', () => {
+  it('says whether a date fits the connections, for a split that is redone', () => {
     expect(canSetDay(g, 'man', 6000, dayOf, name).ok).toBe(false);
     expect(canSetDay(g, 'man', -5, dayOf, name).ok).toBe(false);
     expect(canSetDay(g, 'man', 2000, dayOf, name).ok).toBe(true);

@@ -59,14 +59,15 @@ describe('copy and paste', () => {
     expect(timelineOrder(later, Object.keys(later.entries)).map((id) => later.entries[id].title)).toEqual(['A', 'B', 'C']);
   });
 
-  it('skips connections that would break the order, but still pastes', () => {
+  it('keeps connections against the dates: those are mistakes', () => {
     const { p, a } = chain();
     let q = p;
     const d = ok(ops.addEntry(q, 'Early'));
     q = ok(ops.setTags(d.project, d.id!, [{ type: 'year', value: '1' }])).project;
     const clip = copyEntries(q, [d.id!], posOf(q), '/proj')!;
     const r = ok(pasteClip(q, clip, { after: a })); // year 10 -> year 1 is backwards
-    expect(r.skipped.length).toBe(1);
+    expect(r.skipped).toEqual([]);
+    expect(r.project.links.some((l) => l.source === a && l.target === r.ids[0])).toBe(true);
     expect(Object.keys(r.project.entries).length).toBe(Object.keys(q.entries).length + 1);
   });
 

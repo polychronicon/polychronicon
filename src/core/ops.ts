@@ -1,20 +1,19 @@
 // Pure editing operations on a Project. Each returns a new Project (or an error).
 
 import { changeLinks } from './aside';
-import { buildGraph, canConnect, canSetDay, type Check } from './graph';
+import { buildGraph, canConnect, type Check } from './graph';
 import { systemOf } from './cal/system';
 import { removeFromNovels } from './novel';
-import { type Entry, type EntryType, isTimeTag, type Link, makeId, newEntry, type Project, startsOnTimeline, type Tag } from './model';
+import { type Meant, type Entry, type EntryType, isTimeTag, type Link, makeId, newEntry, type Project, startsOnTimeline, type Tag } from './model';
 
-export type OpResult = { ok: true; project: Project; id?: string } | { ok: false; reason: string; conflictId?: string };
+export type OpResult = { ok: true; project: Project; id?: string } | { ok: false; reason: string };
 
 export function dayOfFn(p: Project) {
   const cache = new Map<string, number | null>();
   return (id: string): number | null => {
     if (cache.has(id)) return cache.get(id)!;
     const e = p.entries[id];
-    const r = e ? systemOf(p).resolve(e.tags) : null;
-    const d = r && r.ok && r.date ? r.date.day : null;
+    const d = e ? (systemOf(p).entryDate(e)?.day ?? null) : null;
     cache.set(id, d);
     return d;
   };
@@ -24,6 +23,14 @@ export const nameOfFn = (p: Project) => (id: string) => p.entries[id]?.title || 
 
 export function graphOf(p: Project) {
   return buildGraph(Object.keys(p.entries), p.links);
+}
+
+/** The project without some of what the writer said is meant. */
+export function withoutMeant(p: Project, drop: (m: Meant) => boolean): Project {
+  if (!p.meant?.some(drop)) return p;
+  const { meant, ...rest } = p;
+  const left = meant.filter((m) => !drop(m));
+  return left.length ? { ...rest, meant: left } : rest;
 }
 
 function touch(e: Entry): Entry {
@@ -80,20 +87,14 @@ export function updateEntry(p: Project, id: string, patch: Partial<Omit<Entry, '
   return { ok: true, project: withEntry(p, touch({ ...e, ...patch })) };
 }
 
-/** Replace tags; blocked when the resulting date is invalid or breaks the order of connections. */
+/** Replace tags. A date that can't be read, or that goes against the connections, stays as it is written, and is a mistake (mistakes.ts). */
 export function setTags(p: Project, id: string, tags: Tag[]): OpResult {
   const e = p.entries[id];
   if (!e) return { ok: false, reason: 'That entry no longer exists.' };
-  const r = systemOf(p).resolve(tags);
-  if (!r.ok) return { ok: false, reason: r.error };
-  const check = canSetDay(graphOf(p), id, r.date?.day ?? null, dayOfFn(p), nameOfFn(p));
-  if (!check.ok) return check;
-  const next = withEntry(p, touch({ ...e, tags }));
-  // A newly dated entry no longer needs a manual time position.
-  return { ok: true, project: next };
+  return { ok: true, project: withEntry(p, touch({ ...e, tags })) };
 }
 
-/** Delete an entry, also from every novel. Its predecessors are joined to its successors so the line of events stays unbroken. */
+/** Delete an entry, also from every novel. Its predecessors are joined to its successors so the line of events stays unbroken, also against the dates. */
 export function deleteEntry(p: Project, id: string): OpResult {
   if (!p.entries[id]) return { ok: false, reason: 'That entry no longer exists.' };
   const entries = { ...p.entries };
@@ -103,7 +104,7 @@ export function deleteEntry(p: Project, id: string): OpResult {
   let next: Project = { ...changeLinks(p, (l) => (l.source === id || l.target === id ? null : l)), entries };
   const manual = { ...next.manual };
   delete manual[id];
-  next = { ...next, manual, novels: removeFromNovels(p.novels, [id]) };
+  next = { ...withoutMeant(next, (m) => m.on.includes(id)), manual, novels: removeFromNovels(p.novels, [id]) };
   for (const i of ins)
     for (const o of outs) {
       const r = connect(next, i.source, o.target);
@@ -113,7 +114,7 @@ export function deleteEntry(p: Project, id: string): OpResult {
 }
 
 export function checkConnect(p: Project, source: string, target: string): Check {
-  return canConnect(graphOf(p), p.links, source, target, dayOfFn(p), nameOfFn(p));
+  return canConnect(graphOf(p), p.links, source, target, nameOfFn(p));
 }
 
 export function connect(p: Project, source: string, target: string, note = ''): OpResult {

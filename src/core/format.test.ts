@@ -177,7 +177,7 @@ describe('project format', () => {
     const sys = systemOf(p);
     const d = sys.entryDate(p.entries.a1)!;
     // era year 2000 of an era starting in year 0 = absolute year 1999, which is not a leap year…
-    expect(d).toBeNull();
+    expect([d.label, d.asWritten, d.precision]).toEqual(['29 February 1999', true, 'month']);
     const fixed = { ...p, entries: { a1: { ...p.entries.a1, tags: p.entries.a1.tags.map((t) => (t.type === 'day' ? { ...t, value: '28' } : t)) } } };
     const n = systemOf(fixed).entryDate(fixed.entries.a1)!.day;
     const js = new Date(0);

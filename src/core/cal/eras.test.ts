@@ -31,6 +31,9 @@ const projectWith = (def: CalendarDef, dates: Tag[][]): Project => ({
   view: { ...newProject('T').view, calendar: def.id },
   entries: Object.fromEntries(dates.map((tags, i) => [`e${i}`, entry(`e${i}`, tags)])),
 });
+/** null: a part of it can't be read */
+const wholeDaysOf = (p: Project) =>
+  Object.fromEntries(Object.values(p.entries).map((e) => [e.id, systemOf(p).resolve(e.tags).dates.some((d) => d.problems.length) ? null : (systemOf(p).entryDate(e)?.day ?? null)]));
 const daysOf = (p: Project) => Object.fromEntries(Object.values(p.entries).map((e) => [e.id, systemOf(p).entryDate(e)?.day ?? null]));
 /** a project as version 1.0.1 left it on the disk */
 const oldFiles = (def: CalendarDef, dates: Tag[][]) => {
@@ -61,7 +64,7 @@ describe('dates of a project from version 1.0.1', () => {
     expect(recorded.flatMap((x) => x.dates)).toHaveLength(7390);
     for (const { def, dates } of recorded) {
       const p = parseProject(oldFiles(def, dates.map(tagsOf)));
-      expect(daysOf(p), def.name).toEqual(Object.fromEntries(dates.map((d, i) => [`e${i}`, d.at(-1)])));
+      expect(wholeDaysOf(p), def.name).toEqual(Object.fromEntries(dates.map((d, i) => [`e${i}`, d.at(-1)])));
     }
   });
 

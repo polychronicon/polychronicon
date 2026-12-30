@@ -6,7 +6,7 @@
 // calendars. Matches are worked through outwards from the main calendar; the first
 // match that reaches a calendar sets its offset, and any further matches are checks.
 
-import { type ChosenEra, type LocalResult, resolveLocal } from '../dates';
+import { type ChosenEra, type LocalDate, type LocalResult, type Problem, resolveLocal, writtenDate } from '../dates';
 import type { Entry, Tag } from '../model';
 import { isTimeTag } from '../model';
 import { type CalendarEngine, compile, type EraShow, type Precision } from './engine';
@@ -27,19 +27,31 @@ export interface ResolvedDate {
   day: number;
   precision: Precision;
   calendar: string;
-  /** the date as written, in its own calendar */
+  /** the date in its own calendar */
   label: string;
+  /** `label` has the words of the writer: a part of them can't be read, or the calendar was not in use then. It is shown so in every calendar */
+  asWritten?: true;
   /** the era that the writer chose for it */
   chosen?: ChosenEra;
-  /** the same entry dated in other calendars, and how far those dates are off */
+  /** the same entry dated in other calendars, as far as those dates can be read whole, and how far they are off */
   others: { calendar: string; day: number; label: string; diff: number; chosen?: ChosenEra }[];
 }
-
-export type DateResult = { ok: true; date: ResolvedDate | null } | { ok: false; error: string };
 
 export interface DateGroup {
   calendar: string;
   tags: Tag[];
+}
+
+/** One date of an entry. `date`: what can be read of it. */
+export interface ReadDate extends DateGroup, LocalResult {
+  written: string;
+}
+
+export interface DateResult {
+  /** the one that places the card: the first that can be read whole, or else the first of which a part can be read */
+  date: ResolvedDate | null;
+  /** all of them, in the order in which they are written */
+  dates: ReadDate[];
 }
 
 /** Time tags split by the calendar they're written in, in order of first appearance. */
@@ -84,8 +96,8 @@ export class CalSystem {
         if (!e) return 'The entry used for this match no longer exists.';
         const ra = this.localOf(e.tags, m.a);
         const rb = this.localOf(e.tags, m.b);
-        if (!ra.ok) return `"${e.title}": ${ra.error}`;
-        if (!rb.ok) return `"${e.title}": ${rb.error}`;
+        const wrong = ra.problems[0] ?? rb.problems[0];
+        if (wrong) return `"${e.title}": ${wrong.text}`;
         if (!ra.date || !rb.date) return `"${e.title}" needs a date in both calendars.`;
         return { a: ra.date.local, b: rb.date.local };
       }
@@ -167,10 +179,12 @@ export class CalSystem {
   }
 
   localOf(tags: Tag[], calId: string): LocalResult {
+    return this.read(calId, dateGroups(tags, this.mainId).find((x) => x.calendar === calId)?.tags ?? []);
+  }
+
+  private read(calId: string, tags: Tag[]): LocalResult {
     const eng = this.engines.get(calId);
-    if (!eng) return { ok: false, error: 'This date is written in a calendar that no longer exists.' };
-    const g = dateGroups(tags, this.mainId).find((x) => x.calendar === calId);
-    return resolveLocal(eng, g?.tags ?? []);
+    return eng ? resolveLocal(eng, tags) : { date: null, problems: [{ code: 'no-calendar', text: 'This date is written in a calendar that isn’t in this project.' }] };
   }
 
   /** a shared-count day shown in a calendar ("—" when that calendar wasn't in use) */
@@ -183,29 +197,28 @@ export class CalSystem {
     return precision === 'day' && frac > 1e-9 && s !== '—' ? `${s}, ${eng.formatTime(frac)}` : s;
   }
 
-  /** where an entry's tags put it on the shared day count */
+  /** the dates in an entry's tags, and where they put it on the shared day count */
   resolve(tags: Tag[]): DateResult {
-    const groups = dateGroups(tags, this.mainId);
-    let primary: ResolvedDate | null = null;
-    const others: ResolvedDate['others'] = [];
-    for (const g of groups) {
-      const eng = this.engines.get(g.calendar);
-      if (!eng) return { ok: false, error: 'A date is written in a calendar that no longer exists.' };
-      const r = resolveLocal(eng, g.tags);
-      if (!r.ok) return { ok: false, error: groups.length > 1 ? `${eng.name}: ${r.error}` : r.error };
-      if (!r.date) continue;
-      const day = this.abs(g.calendar, r.date.local);
-      const { chosen } = r.date;
-      const label = this.format(g.calendar, day, r.date.precision, { chosen: chosen?.id });
-      if (!primary) primary = { day, precision: r.date.precision, calendar: g.calendar, label, others, ...(chosen ? { chosen } : {}) };
-      else others.push({ calendar: g.calendar, day, label, diff: Math.floor(day) - Math.floor(primary.day), ...(chosen ? { chosen } : {}) });
-    }
-    return { ok: true, date: primary };
+    const dates = dateGroups(tags, this.mainId).map((g): ReadDate => ({ ...g, ...this.read(g.calendar, g.tags), written: writtenDate(this.engines.get(g.calendar), g.tags) }));
+    type Placed = ReadDate & { date: LocalDate };
+    const placed = dates.filter((d): d is Placed => !!d.date);
+    const whole = placed.filter((d) => !d.problems.length);
+    const first = whole[0] ?? placed[0];
+    if (!first) return { date: null, dates };
+    const day = this.abs(first.calendar, first.date.local);
+    const label = (d: Placed) => (d.problems.length ? '—' : this.format(d.calendar, this.abs(d.calendar, d.date.local), d.date.precision, { chosen: d.date.chosen?.id }));
+    const era = (d: Placed) => (d.date.chosen ? { chosen: d.date.chosen } : {});
+    const own = label(first);
+    const others = whole.slice(1).map((d) => {
+      const at = this.abs(d.calendar, d.date.local);
+      const text = label(d);
+      return { calendar: d.calendar, day: at, label: text === '—' ? d.written : text, diff: Math.floor(at) - Math.floor(day), ...era(d) };
+    });
+    return { date: { day, precision: first.date.precision, calendar: first.calendar, label: own === '—' ? first.written : own, ...(own === '—' ? { asWritten: true as const } : {}), others, ...era(first) }, dates };
   }
 
   entryDate(e: Entry): ResolvedDate | null {
-    const r = this.resolve(e.tags);
-    return r.ok ? r.date : null;
+    return this.resolve(e.tags).date;
   }
 
   /** weekday, moons, season, festivals and cycles of a day in a calendar */

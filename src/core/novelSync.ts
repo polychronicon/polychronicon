@@ -7,19 +7,22 @@ import { canSetDay } from './graph';
 import { type Entry, isTimeTag, type Novel, type Project, type Tag } from './model';
 import { insertScenes, removeFromNovels, secondHalf, splitEntry, undoSplit } from './novel';
 import { contentsOf, type Made, type Page, sceneToMarkdown, toScene } from './novelDoc';
+import { systemOf } from './cal/system';
 import { dayOfFn, deleteEntry, graphOf, nameOfFn, typedEntry, updateEntry } from './ops';
 
 /** A scene whose creation was undone: its entry as it was then, and the item it followed in each novel (null = the start). */
 export interface Undone {
   entry: Entry;
   places: { novel: string; after: string | null }[];
+  /** its date did not fit then either, so the writer gave it on purpose: a redo does not ask for another one */
+  clashed: boolean;
 }
 /** by scene id, kept for a redo */
 export type Memory = Map<string, Undone>;
 
 /**
  * A second half whose split was redone while its own date no longer fits, because the date of the first half or of a scene
- * around it was changed after the undo. It has the first half's date for now, which always fits. The writer has to
+ * around it was changed after the undo. It has the first half's date for now, which fits as well as the first half itself. The writer has to
  * choose its date before going on. `was`: its own date.
  */
 export interface DateConflict {
@@ -27,6 +30,21 @@ export interface DateConflict {
   splitFrom: string;
   was: Tag[];
   reason: string;
+}
+
+/**
+ * Why a second half can't have the date in `tags`; null when it can. Only here a date is refused, because the writer is asked for one that
+ * fits. What the first half's own date is against already is not asked again.
+ */
+export function whyNotFitting(p: Project, { id, splitFrom }: Pick<DateConflict, 'id' | 'splitFrom'>, tags: Tag[]): string | null {
+  const { date, dates } = systemOf(p).resolve(tags);
+  const wrong = dates.flatMap((d) => d.problems)[0];
+  if (wrong) return wrong.text;
+  const dayOf = dayOfFn(p);
+  const fits = canSetDay(graphOf(p), id, date?.day ?? null, dayOf, nameOfFn(p));
+  if (fits.ok) return null;
+  const [first, other] = [dayOf(splitFrom), dayOf(fits.conflictId!)];
+  return first !== null && fits.conflictId !== splitFrom && date!.day > other! && first > other! ? null : fits.reason;
 }
 
 function placesOf(novels: Novel[], id: string): Undone['places'] {
@@ -65,7 +83,8 @@ export function syncPage(project: Project, novelId: string, before: Page, after:
   // scenes whose creation was undone, the last one first
   for (const { id, splitFrom } of [...was].reverse()) {
     if (now.some((m) => m.id === id) || !p.entries[id]) continue;
-    kept.set(id, { entry: p.entries[id], places: placesOf(p.novels, id) });
+    const clashed = !!splitFrom && whyNotFitting(project, { id, splitFrom }, p.entries[id].tags) !== null;
+    kept.set(id, { entry: p.entries[id], places: placesOf(p.novels, id), clashed });
     if (splitFrom) p = undoSplit(p, splitFrom, id);
     else {
       const r = deleteEntry(p, id);
@@ -80,9 +99,9 @@ export function syncPage(project: Project, novelId: string, before: Page, after:
     kept.delete(id);
     const entry = undone?.entry ?? { ...(splitFrom ? secondHalf(p.entries[splitFrom], '') : typedEntry(p, 'New scene')), id };
     p = splitFrom ? splitEntry(p, splitFrom, entry) : { ...p, entries: { ...p.entries, [id]: entry } };
-    const fits = canSetDay(graphOf(p), id, dayOfFn(p)(id), dayOfFn(p), nameOfFn(p));
-    if (splitFrom && !fits.ok) {
-      conflicts.push({ id, splitFrom, was: entry.tags.filter(isTimeTag), reason: fits.reason });
+    const reason = splitFrom && undone && !undone.clashed ? whyNotFitting(p, { id, splitFrom }, entry.tags) : null;
+    if (splitFrom && reason) {
+      conflicts.push({ id, splitFrom, was: entry.tags.filter(isTimeTag), reason });
       const tags = [...p.entries[splitFrom].tags.filter(isTimeTag), ...entry.tags.filter((t) => !isTimeTag(t))];
       p = { ...p, entries: { ...p.entries, [id]: { ...entry, tags } } };
     }

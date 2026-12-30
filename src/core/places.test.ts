@@ -44,7 +44,7 @@ describe('projects from 1.0.1', () => {
     let cards = 0;
     for (let seed = 0; seed < 400; seed++) {
       const rnd = numbers(seed);
-      const p = randomTimeline(rnd);
+      const p = randomTimeline(rnd, true);
       const auto = !!rnd(3);
       p.view = { ...p.view, scaleMode: rnd(2) ? 'compact' : 'true', axisAlign: (['top', 'middle', 'bottom'] as const)[rnd(3)], pxPerDay: [0.01, 0.5, 3][rnd(3)] };
       // places that are out of date, as 1.0.1 has them for cards with a date too
@@ -77,7 +77,7 @@ describe('projects from 1.0.1', () => {
   it('a project in which auto-arrange placed every card has no signs, at any zoom', () => {
     for (let seed = 0; seed < 300; seed++) {
       const rnd = numbers(seed);
-      const p = randomTimeline(rnd);
+      const p = randomTimeline(rnd, true);
       p.view = { ...p.view, scaleMode: rnd(2) ? 'compact' : 'true', pxPerDay: [0.001, 0.5, 3][rnd(3)] };
       const q = parseProject(oldFiles(p, true));
       for (const mode of ['compact', 'true'] as const) for (const px of [0.0001, 0.1, 20]) expect(wrong(zoomed(q, px, mode)), `${seed} ${mode} ${px}`).toEqual({});

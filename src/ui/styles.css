@@ -314,8 +314,29 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .pin { margin-right: 4px; font-size: 10px; }
 .sign { flex: none; display: inline-flex; align-items: center; color: var(--warn); }
 .card-top .sign { margin-left: auto; }
-.inspector section.wrong { flex-direction: row; font-size: 13px; }
-.wrong .sign { height: 18px; }
+.link-dot.wrong { width: 21px; height: 21px; left: -10.5px; top: -10.5px; background: var(--bg); border: 1px solid var(--warn); }
+.link-dot.wrong:hover { background: var(--panel-2); }
+.edge-line.pending.late { stroke: var(--warn); stroke-dasharray: none; }
+.connect-reason.late { background: #3a2a17; border-color: var(--warn); color: #f5d9b8; }
+.tl-row-meta .sign, .ei-meta .sign { vertical-align: -1px; }
+.reason { display: flex; gap: 8px; font-size: 13px; line-height: 1.4; }
+.reason > div { min-width: 0; overflow-wrap: break-word; white-space: pre-line; }
+.reason .sign { height: 18px; }
+.reason.meant { color: var(--muted); }
+.reason.meant .sign { color: var(--muted); }
+.reason-acts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; }
+.mistakes-btn { display: inline-flex; align-items: center; gap: 6px; }
+.mistakes-btn { padding-inline: 9px; }
+.mistakes-btn.quiet .sign { color: var(--muted); }
+.mistakes { width: 290px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-left: 1px solid var(--line); background: var(--panel); min-height: 0; }
+.mistakes .field-label { margin: 6px 0 4px; }
+.mistake { padding: 6px; border-radius: 6px; font-size: 13px; }
+.mistake:hover { background: var(--panel-2); }
+.mistake-go { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0; background: none; border: none; text-align: left; line-height: 1.4; }
+.mistake .mistake-go:hover:not(:disabled) { background: none; }
+.mistake-go > * { min-width: 0; max-width: 100%; overflow-wrap: break-word; }
+.mistake > .linklike { font-size: 12.5px; }
+.mistake.meant .mistake-go { color: var(--muted); }
 
 /* ---------------------------------------------------------------- pinned axis (top / bottom) */
 .axis.sticky { z-index: 3; }
@@ -325,7 +346,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 /* ================================================================ writing view */
 .toolbar { flex-wrap: wrap; row-gap: 8px; }
 /* the name of the app is long: in the smallest window it would give Write and Novel a third row */
-@media (max-width: 930px) { .toolbar { column-gap: 10px; } .brand { font-size: 14px; } }
+@media (max-width: 930px) { .toolbar { column-gap: 10px; } .brand { font-size: 14px; } .mistakes-btn + .cal-switch select { max-width: 120px; } }
 .tb-end { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 .mode-switch button { min-width: 74px; }
 button.on-btn { border-color: var(--accent); color: var(--accent-2); }

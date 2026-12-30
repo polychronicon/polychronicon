@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { systemOf } from '../core/cal/system';
-import { timelineView } from '../core/visibility';
+import { linksBehind, timelineView } from '../core/visibility';
 import { isAdditive, kbd } from './platform';
 import { chooseTickScale, describeSpan, generateTicks, labelsShown, type Tick } from '../core/cal/ticks';
 import { eraRows, stripEnd } from '../core/cal/eraSpans';
-import { dateLabel } from './dateLabel';
-import { Sign, whyWrong } from './WrongPlace';
+import { shownDate } from '../core/cal/dateLabel';
+import { orderReason, type Signs, whyWrongPlace } from '../core/mistakes';
+import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
 import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
@@ -50,6 +51,7 @@ interface Props {
   viewport: Viewport;
   setViewport: (v: Viewport | ((v: Viewport) => Viewport)) => void;
   selection: Selection;
+  signs: Signs;
   settings: Settings;
   axisHalf: number;
   onSelect: (s: Selection) => void;
@@ -238,12 +240,12 @@ export function Timeline(props: Props) {
     if (prompt) setPrompt(null);
     setDrag({ kind: 'connect', ...begin(e), source: id, hover: null, valid: false });
   };
-  /** the card under the end of a new connection, and whether it can go there */
+  /** the card under the end of a new connection, whether it can go there, and why not or what will be wrong with it */
   const aimedAt = (d: Drag & { kind: 'connect' }, cx: number, cy: number) => {
     const under = entryUnder(cx, cy);
     const hover = under === d.source ? null : under;
     const c = hover ? checkConnect(project, d.source, hover) : null;
-    return { hover, valid: !!c?.ok, reason: c && !c.ok ? c.reason : undefined };
+    return { hover, valid: !!c?.ok, reason: !c ? undefined : c.ok ? (orderReason(project, d.source, hover!) ?? undefined) : c.reason };
   };
   // the wheel moves other cards under the pointer
   useLayoutEffect(() => {
@@ -433,9 +435,9 @@ export function Timeline(props: Props) {
       const line = run(b.source, b.target);
       return line ? [{ b, ...line }] : [];
     });
-    return { links, bridges };
+    return { links, bridges: bridges.map((x) => ({ ...x, behind: new Set(props.signs.open.some((m) => m.links.length) ? linksBehind(project, x.b) : []) })) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, project, drag, drag?.kind === 'cards' && viewport]);
+  }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs]);
 
   // ---- axis ticks (screen space). With the compact scale every stretch between two
   // dates has its own density, so ticks are chosen per stretch.
@@ -681,7 +683,7 @@ export function Timeline(props: Props) {
             const s = posOf(drag.source);
             if (!s) return null;
             const { d } = lineTo(s, aim.x, aim.y);
-            return <path d={d} className={`edge-line pending ${drag.hover ? (drag.valid ? 'ok' : 'bad') : ''}`} />;
+            return <path d={d} className={`edge-line pending ${drag.hover ? (!drag.valid ? 'bad' : drag.reason ? 'late' : 'ok') : ''}`} />;
           })()}
           {prompt && (() => {
             const s = posOf(prompt.source);
@@ -696,11 +698,29 @@ export function Timeline(props: Props) {
           </defs>
         </svg>
 
+        {lines.bridges.map(({ b, mx, my, behind }) => {
+          const wrong = props.signs.open.filter((m) => m.links.some((id) => behind.has(id)));
+          if (!wrong.length) return null;
+          return (
+            <div key={b.id} className="link-dot-wrap" style={{ left: mx, top: my, transform: `scale(${1 / viewport.scale})` }}>
+              <button
+                className="link-dot wrong"
+                onPointerDown={(e) => e.button === 0 && e.stopPropagation()}
+                onClick={() => onSelect({ kind: 'link', id: wrong[0].links.find((id) => behind.has(id))! })}
+                data-testid="bridge-sign"
+              >
+                <Sign why={reasonsOf(wrong)} />
+              </button>
+            </div>
+          );
+        })}
+
         {lines.links.map(({ l, mx, my }) => {
           return (
             <LinkDot
               key={l.id}
               link={l}
+              why={reasonsOf(props.signs.link(l.id))}
               zoom={viewport.scale}
               x={mx}
               y={my}
@@ -728,6 +748,10 @@ export function Timeline(props: Props) {
         {Object.values(project.entries).map((e) => {
           const p = posOf(e.id);
           if (!p) return null;
+          // while a card is dragged, its place is judged there where it is now
+          const dragged = drag?.kind === 'cards' && drag.moved && drag.ids.includes(e.id);
+          const wrong = props.signs.card(e.id).filter((m) => m.kind !== 'place' || !dragged);
+          const why = [reasonsOf(wrong), dragged && p.wrong ? whyWrongPlace(project, e.id, p.wrong) : ''].filter(Boolean).join('\n');
           const connectState =
             drag?.kind === 'connect' && drag.hover === e.id ? (drag.valid ? 'drop-ok' : 'drop-bad') : drag?.kind === 'connect' && drag.source === e.id ? 'drop-src' : '';
           return (
@@ -738,11 +762,11 @@ export function Timeline(props: Props) {
               entry={e}
               x={p.x}
               y={p.y}
-              why={p.wrong ? whyWrong(project, e.id, p.wrong) : null}
+              why={why}
               pinned={!!layout.pos.get(e.id)?.pinned && project.view.autoLayout}
               selected={sel.has(e.id)}
               extraClass={connectState}
-              dragging={drag?.kind === 'cards' && drag.moved && drag.ids.includes(e.id)}
+              dragging={dragged}
               onPointerDown={(ev) => onPointerDownCard(ev, e.id)}
               onHandleDown={(ev) => onPointerDownHandle(ev, e.id)}
               onDoubleClick={() => props.onOpen(e.id)}
@@ -758,8 +782,8 @@ export function Timeline(props: Props) {
         )}
       </div>
 
-      {drag?.kind === 'connect' && aim && drag.hover && !drag.valid && drag.reason && (
-        <div className="connect-reason" style={{ left: viewport.x + aim.x * viewport.scale + 14, top: viewport.y + aim.y * viewport.scale + 14 }}>
+      {drag?.kind === 'connect' && aim && drag.hover && drag.reason && (
+        <div className={`connect-reason ${drag.valid ? 'late' : ''}`} style={{ left: viewport.x + aim.x * viewport.scale + 14, top: viewport.y + aim.y * viewport.scale + 14 }}>
           {drag.reason}
         </div>
       )}
@@ -865,8 +889,8 @@ function Card(props: {
   y: number;
   selected: boolean;
   pinned: boolean;
-  /** what is wrong with its place */
-  why: string | null;
+  /** what is wrong with its date or its place; '' for nothing */
+  why: string;
   dragging: boolean;
   extraClass: string;
   onPointerDown: (e: React.PointerEvent) => void;
@@ -876,8 +900,7 @@ function Card(props: {
   const { entry: e } = props;
   const img = useAsset(props.root, e.image);
   const sys = systemOf(props.project);
-  const date = sys.entryDate(e);
-  const label = date ? dateLabel(sys, props.project.view.calendar, date) : null;
+  const label = shownDate(sys, props.project.view.calendar, e.tags);
   return (
     <div
       className={`card type-${e.type} ${props.selected ? 'selected' : ''} ${props.dragging ? 'dragging' : ''} ${img ? 'has-image' : ''} ${props.extraClass}`}
@@ -893,7 +916,7 @@ function Card(props: {
       <div className="card-top">
         <span className="card-type">{TYPE_LABEL[e.type]}</span>
         {props.why && <Sign why={props.why} />}
-        <span className={`card-date ${date ? '' : 'undated'}`}>
+        <span className={`card-date ${label ? '' : 'undated'}`}>
           {props.pinned && <span className="pin" title="Excluded from auto-arrange">📌</span>}
           {label ? <span title={label.title}>{label.text}</span> : 'undated'}
         </span>
@@ -909,6 +932,8 @@ function Card(props: {
 
 function LinkDot(props: {
   link: Link;
+  /** what is wrong with the connection; '' for nothing. Then the sign stands in the place of the dot. */
+  why: string;
   zoom: number;
   x: number;
   y: number;
@@ -928,7 +953,7 @@ function LinkDot(props: {
   return (
     <div className="link-dot-wrap" style={{ left: x, top: y, transform: `scale(${1 / props.zoom})` }} data-link-dot={link.id} data-link-id={link.id}>
       <button
-        className={`link-dot ${has ? 'filled' : 'empty'}`}
+        className={`link-dot ${props.why ? 'wrong' : has ? 'filled' : 'empty'}`}
         onPointerDown={(e) => e.button === 0 && e.stopPropagation()}
         onPointerEnter={() => props.onHover(true)}
         onPointerLeave={() => props.onHover(false)}
@@ -936,15 +961,21 @@ function LinkDot(props: {
           e.stopPropagation();
           props.onEdit();
         }}
-        aria-label="Connection note"
+        aria-label={props.why ? `Connection note. ${props.why}` : 'Connection note'}
       >
-        {has ? 'i' : ''}
+        {props.why ? <Sign why="" /> : has ? 'i' : ''}
       </button>
       {props.hovered && !props.editing && (
         <div className="link-card">
           <div className="link-card-head">
             {props.sourceTitle} → {props.targetTitle}
           </div>
+          {props.why && (
+            <div className="reason">
+              <Sign why="" />
+              <div>{props.why}</div>
+            </div>
+          )}
           {has ? <div className="link-card-body">{link.note}</div> : <div className="link-card-empty">No note yet — click to add why these are connected.</div>}
         </div>
       )}

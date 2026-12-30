@@ -1,6 +1,7 @@
 // Timelines for the unit tests: small ones written out, and random ones that a seed makes again.
 
 import { newEntry, newProject, type Project } from './model';
+import { orderReason } from './mistakes';
 import { connect, setLinkNote } from './ops';
 
 /** Entries by id with their year (null = undated), and connections such as 'a>b'. Ids that start with "lore" are lore. */
@@ -31,8 +32,9 @@ export function numbers(seed: number) {
   };
 }
 
-/** Up to 12 entries: scenes and lore, dated and undated, some hidden, with connections that may carry a note. */
-export function randomTimeline(rnd: (n: number) => number): Project {
+/** Up to 12 entries: scenes and lore, dated and undated, some hidden, with connections that may carry a note. Some run against the
+ *  dates, but not `inOrder`: up to version 1.0.1 there were none. */
+export function randomTimeline(rnd: (n: number) => number, inOrder = false): Project {
   const n = 3 + rnd(10);
   const years: Record<string, number | null> = {};
   for (let i = 0; i < n; i++) years[(rnd(6) ? 'e' : 'lore') + i] = rnd(2) ? 1 + rnd(20) : null;
@@ -40,8 +42,9 @@ export function randomTimeline(rnd: (n: number) => number): Project {
   const ids = Object.keys(years);
   for (const id of ids) if (!rnd(5)) p.entries[id].hidden = true;
   for (let i = 0; i < n * 1.4; i++) {
-    const r = connect(p, ids[rnd(n)], ids[rnd(n)]);
-    if (!r.ok) continue;
+    const [a, b] = [ids[rnd(n)], ids[rnd(n)]];
+    const r = connect(p, a, b);
+    if (!r.ok || (inOrder && orderReason(p, a, b))) continue;
     const noted = rnd(2) ? setLinkNote(r.project, r.id!, `note ${i}`) : r;
     p = noted.ok ? noted.project : p;
   }

@@ -57,8 +57,11 @@ To work on the app, begin with `CLAUDE.md` and `docs/INDEX.md`: the rules, and a
 - **New sample world…** on the start screen shows everything working straight away.
 - Double-click empty space to add an entry. Select one and use **+ Next** (N), **+ Branch** (B)
   or **+ Parallel** (P) to grow the timeline. Del deletes (Ctrl+Z undoes).
-- Drag from the dot on a card's right edge onto a later entry to connect them. Connections
-  that would run backwards in order or in time are refused, with the reason.
+- Drag from the dot on a card's right edge onto a later entry to connect them. A connection
+  that would close a circle is refused, with the reason.
+- What can't be right stays as you typed or placed it, and gets an orange sign: a date that does not exist, a later card
+  that leads to an earlier one, a card off its date. The triangle in the toolbar lists them all. **This is meant** hides
+  the sign of one; the list keeps it, and brings it back.
 - Hover the dot on a connection to read why two entries are linked; click it to write the note.
 - Give an entry a year (and optionally month, day and era) in the panel on the right and it
   snaps to its place on the time axis. Undated entries sit between their neighbours.

@@ -2,7 +2,9 @@ import type { Editor } from '@tiptap/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { GROUP_MODES, type Group, groupEntries } from '../core/categories';
 import { systemOf } from '../core/cal/system';
-import { dateLabel } from './dateLabel';
+import { shownDate } from '../core/cal/dateLabel';
+import type { Signs } from '../core/mistakes';
+import { SignOf } from './Mistakes';
 import { minutesToRead, wordsInMarkdown } from '../core/markdown';
 import { type Entry, type Project, VISIBLE_PANES, type WorkspaceState } from '../core/model';
 import { type Counts, RichEditor } from './editor/RichEditor';
@@ -15,6 +17,7 @@ interface Props {
   project: Project;
   ws: WorkspaceState;
   order: string[];
+  signs: Signs;
   settings: Settings;
   focusMode: boolean;
   sessionDelta: number;
@@ -123,6 +126,7 @@ export function WritingView(props: Props) {
     <div className="writing">
       {ws.sidebar && !props.focusMode && (
         <EntryList
+          signs={props.signs}
           project={project}
           order={props.order}
           ws={ws}
@@ -179,6 +183,7 @@ export function WritingView(props: Props) {
 function EntryList(props: {
   project: Project;
   order: string[];
+  signs: Signs;
   ws: WorkspaceState;
   wordsOf: (id: string) => number;
   selected: Set<string>;
@@ -280,9 +285,7 @@ function EntryList(props: {
               {!closed &&
                 items.map((e) => {
                   const i = row++;
-                  const sys = systemOf(project);
-                  const resolved = sys.entryDate(e);
-                  const date = resolved ? dateLabel(sys, project.view.calendar, resolved) : null;
+                  const date = shownDate(systemOf(project), project.view.calendar, e.tags);
                   return (
                     <button
                       key={e.id}
@@ -303,7 +306,7 @@ function EntryList(props: {
                     >
                       <span className="ei-title">{e.title || 'Untitled'}</span>
                       <span className="ei-meta">
-                        {date ? date.text : 'undated'} · {wordsOf(e.id).toLocaleString()} w
+                        {date ? date.text : 'undated'} <SignOf list={props.signs.card(e.id)} /> · {wordsOf(e.id).toLocaleString()} w
                       </span>
                     </button>
                   );

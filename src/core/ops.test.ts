@@ -53,13 +53,13 @@ describe('editing operations', () => {
     expect(p.links.map((l) => `${p.entries[l.source].title}>${p.entries[l.target].title}`)).toEqual(['A>C']);
   });
 
-  it('blocks a date that would break order', () => {
+  it('takes a date that goes against the order: that is a mistake', () => {
     let p = newProject('t');
     const a = ok(ops.addEntry(p, 'A'));
     p = ok(ops.setTags(a.project, a.id!, [{ type: 'year', value: '100' }])).project;
     const b = ok(ops.addNext(p, a.id!, 'B'));
     p = b.project;
-    expect(ops.setTags(p, b.id!, [{ type: 'year', value: '50' }]).ok).toBe(false);
+    expect(ops.setTags(p, b.id!, [{ type: 'year', value: '50' }]).ok).toBe(true);
     expect(ops.setTags(p, b.id!, [{ type: 'year', value: '100' }]).ok).toBe(true);
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compareTexts } from './diff';
 import { parseProject, serializeProject } from './format';
+import { mistakesOf } from './mistakes';
 import type { Entry, Project } from './model';
 import { newEntry, newProject } from './model';
 import * as ops from './ops';
@@ -121,14 +122,15 @@ describe('some of it back', () => {
     expect([project.entries.a.body, project.entries.b.body]).toEqual(['newer', 'Text b']);
     expect(restoreSome({ ...now, novels: [{ ...p.novels[0], name: 'X', contents: [] }] }, kept(p), { entries: [], novels: ['n'] }).project.novels).toEqual(p.novels);
   });
-  it('a date of then that is against a connection of now: the connection goes, and is counted', () => {
+  it('a date of then that is against a connection of now: the connection stays, and is a mistake', () => {
     const p = world();
     let now = ok(ops.addEntry({ ...p, links: [] }, 'x'));
     const x = Object.keys(now.entries).find((id) => !p.entries[id])!;
     now = { ...now, entries: { ...now.entries, d: { ...p.entries.d, tags: [{ type: 'year', value: '1500' }] }, [x]: { ...now.entries[x], tags: [{ type: 'year', value: '1400' }] } } };
     now = ok(ops.connect(ok(ops.connect(now, x, 'd')), 'a', x));
     const { project, refused } = restoreSome(now, kept(p), { entries: ['d'], novels: [] });
-    expect([refused, links(project)]).toEqual([1, [`a${x}`]]);
+    expect([refused, links(project)]).toEqual([0, links(now)]);
+    expect(mistakesOf(project).map((m) => [m.kind, m.on])).toEqual([['order', [x, 'd']]]);
     expect(restoreSome(now, kept(p), { entries: ['a'], novels: [] }).project.links).toEqual(now.links);
   });
   it('the timeline: connections and places of then, without touching what came later', () => {

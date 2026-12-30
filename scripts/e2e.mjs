@@ -258,22 +258,23 @@ await win.locator('.link-card.editing textarea').fill('They flee the same fire.'
 await win.getByRole('button', { name: 'Save', exact: true }).click();
 step('connection note edited');
 
-// Date entry with a blocked date
+// A date against a connection is taken, and shown as a mistake
 await reveal('Flight from Kessel');
 await card(win, 'Flight from Kessel').click();
 await win.getByTestId('date-era').selectOption('Age of Men');
 await win.getByTestId('date-year').fill('3201');
 await win.getByTestId('date-year').press('Enter');
-await win.waitForSelector('[data-testid=date-error]');
-step(`invalid date refused: “${await win.getByTestId('date-error').innerText()}”`);
+await win.getByTestId('mistakes-count').waitFor();
+await win.locator('.inspector').getByTestId('reason').first().waitFor();
+step(`a date against a connection is a mistake: “${(await win.locator('.inspector').getByTestId('reason').first().innerText()).split('\n')[0]}”`);
 await win.getByTestId('date-year').fill('3312');
 await win.getByTestId('date-year').press('Enter');
 await win.getByTestId('date-month').selectOption('Longnight');
 await win.getByTestId('date-day').fill('2');
 await win.getByTestId('date-day').press('Enter');
 await win.waitForTimeout(200);
-assert.equal(await win.locator('[data-testid=date-error]').count(), 0);
-step('valid date accepted');
+assert.equal(await win.getByTestId('mistakes-btn').count(), 0);
+step('with a date that fits, the mistake is gone');
 
 // Time zoom
 const badge = win.locator('.zoom-badge');

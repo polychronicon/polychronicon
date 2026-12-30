@@ -98,7 +98,7 @@ assert.match(ftext, /calendar: c/, 'tags remember their calendar');
 // 3b. Record the same moment in a second calendar, and add a time of day
 await win.getByTestId('date-add-calendar').click();
 await win.getByTestId('date-calendar-1').waitFor();
-assert.equal(await win.locator('[data-testid="date-editor"] .warn').count(), 0, 'converted date agrees');
+assert.equal(await win.getByTestId('date-editor').getByTestId('reason').count(), 0, 'converted date agrees');
 assert.equal(await win.getByTestId('date-year-1').inputValue(), '3000');
 await win.locator('[data-testid="date-editor"] button', { hasText: '+ time of day' }).click();
 await win.getByTestId('date-hour').fill('21');
@@ -109,7 +109,7 @@ step('“+ date in another calendar” records the converted date; a time of day
 await win.getByTestId('date-day-1').fill('29');
 await win.getByTestId('date-day-1').press('Enter');
 await settle(300);
-assert.match(await win.locator('[data-testid="date-editor"] .warn').innerText(), /1 day later/);
+assert.match(await win.getByTestId('date-editor').getByTestId('reason').innerText(), /1 day later/);
 await win.getByTestId('date-day-1').fill('28');
 await win.getByTestId('date-day-1').press('Enter');
 await settle(300);
@@ -283,13 +283,13 @@ assert.equal(await miraFile(), asSaved, 'a date that was not changed is not writ
 const miraDate = await cardDate('Mira finds the letter');
 await win.getByTestId('date-era').selectOption('Age of Embers');
 await settle(1300);
-assert.equal(await win.getByTestId('date-era-wrong').innerText(), 'Age of Embers ended in 3000.');
+assert.match(await win.getByTestId('date-editor').getByTestId('reason').innerText(), /^Age of Embers ended in 3000\./);
 assert.equal(await cardDate('Mira finds the letter'), miraDate);
 assert.match(await miraFile(), /- type: year\n +value: "311"\n( +calendar: .+\n)? +era: Age of Embers\n/);
 assert.doesNotMatch(await miraFile(), /type: era/);
 await win.getByTestId('date-era').selectOption('');
 await settle(1300);
-assert.equal(await win.getByTestId('date-era-wrong').count(), 0);
+assert.equal(await win.getByTestId('date-editor').getByTestId('reason').count(), 0);
 assert.doesNotMatch(await miraFile(), /Age of/);
 step('the year counts on through the eras, with the year of the era beside it; an era can be chosen');
 

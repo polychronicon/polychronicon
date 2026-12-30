@@ -1,7 +1,7 @@
 # Show mistakes, do not refuse them
 
 *   **Author:** The author of Polychronicon
-*   **Status:** Approved, except for the four points under "Open Questions"
+*   **Status:** Approved, except for the four points under "Open Questions". Part A is built (see "Order of building")
 *   **Date:** 2026-12-29
 
 --------------------------------------------------------------------------------
@@ -343,20 +343,24 @@ interface Mistake {
   kind: MistakeKind;
   /** ids of what it is about: entries, a calendar; for 'file' the path */
   on: string[];
-  /** which of several: the calendar of the date, or the code of a fault */
+  /** which of several: the calendar of the date, the match, or the text of a fault */
   part?: string;
   /** the words that make it this mistake: "31 February 1204" */
   words: string[];
   reason: string;
+  /** entries whose cards and rows get the sign */
+  cards: string[];
   /** connections that get the sign, for 'order' */
   links: string[];
   meant: boolean;
 }
 
-mistakesOf(project: Project, damaged?: Damaged[]): Mistake[]
+mistakesOf(project: Project, places: Map<string, NodePos>, damaged?: Damaged[]): Mistake[]
 ```
 
-The result is kept until the entries, connections, calendars, matches, places or `meant` change, so drawing, or opening another tab, does not work it out again. A second function,
+`places` are the cards as the layout has them: only the layout knows whether one is at the wrong place.
+
+The result, without the places, is kept until the entries, connections, calendars, matches, places or `meant` change, so drawing, or opening another tab, does not work it out again. A second function,
 `orderReason(project, source, target)`, gives the reason for a connection that is not made yet, for the box beside the mouse.
 
 ### Reading a date
@@ -385,7 +389,7 @@ So with 1300, 1100 and 1200 in a row, only the first connection has the sign, be
 Connections with the same two entries at the ends form one mistake. This takes time in proportion to the number of connections, however many cards meet in one.
 
 `canConnect` in `src/core/graph.ts` keeps its checks for circles and doubles. Its check of dates, and the whole of `canSetDay`, move out of `setTags` and `connect`. `canSetDay` stays for one caller, the redoing of a split. There it does
-not ask about a clash that the first half has already.
+not ask about a clash that the first half has already, nor when the date did not fit before the undo either: the writer gave it so, and a redo that asks would not give back the same project.
 
 ### Where cards stand
 
@@ -393,7 +397,8 @@ In `src/core/layout.ts`:
 
 *   A card pushes the one after it to the right when that one has no date. It pushes a card with a date only when the latest date at or before the pushing card is not later than that date, and there is too little room between them. A card
     without a date that the writer placed never pushes a card with a date.
-*   A card without a date that the writer placed is no longer moved by what comes before or after it. The second loop in `layoutTimeline`, which moves such cards to the left of dated ones, goes.
+*   A card without a date that the writer placed is no longer moved by what comes before or after it (built with point 13). Between two dates that clash it is never at the wrong side: there is no right one, and the connection has the sign.
+*   A card without a date that the app places looks for the date after it only among those that are not earlier than the one before it. Without that it came to stand past a card that follows it.
 *   A card with a date, and a card before it from which a connection against the dates arrives, get different rows, whichever of them is placed first. Otherwise other cards of that row could stand on the line.
 *   Where both are in one row all the same, for example placed by hand, the stretch between them counts as a line from the left one to the right one, so loose cards stay off it.
 
@@ -413,9 +418,10 @@ that was placed by hand was moved, and it took as long as before. Of 6,290 conne
 ]
 ```
 
-*   `part` says which of several: the calendar in which the date is written, or the code of the fault in a calendar.
+*   `part` says which of several: the calendar in which the date is written, or the text of the fault in a calendar. The checks of a calendar have no codes, and their texts name the month, rule or era. The price: after renaming that, the sign is back.
 *   A mistake is meant when kind, `on`, `part` and `words` are the same. The words are those of the dates and not the days, so a change to the calendar that leaves the mistake as it is does not bring the sign back.
-*   For a place, `on` has the card, and also the one it clashes with when it has no date. `words` has the place and the date. So it ends when the card is moved again, or gets another date.
+*   For a place, `on` has the card, and also the one it clashes with when it has no date. `words` has the date, or on which side of the other card it stands. The place itself is not in it: `keepPlaces` writes that anew when dates around the card change.
+    So the command that moves a card takes out what was meant about its place, and another date ends it too.
 *   For one kind, `on` and `part`, only the latest is kept, so the list can't grow without end. Deleting the entry or the calendar removes it, and undo brings it back.
 *   Lines of a kind that the app does not know are kept as they are.
 *   It is written only when there is something in it, so other projects keep the files they have.
@@ -519,7 +525,7 @@ plan against both before starting.
 
 *   `mistakesOf`, `setMeant(project, mistake, on)`, and `orderReason`, and small helpers that pick the mistakes of one entry or one connection.
 
-#### 2. `src/core/dates.ts`, `src/core/cal/system.ts`, `src/core/cal/engine.ts`, `src/ui/dateLabel.ts` (Modify)
+#### 2. `src/core/dates.ts`, `src/core/cal/system.ts`, `src/core/cal/engine.ts`, `src/core/cal/dateLabel.ts` (Modify; it was in `src/ui`)
 
 *   `resolveLocal` and `resolve` as in "Reading a date", with a code for each problem. The limit of 12 digits. `convertDate`. Event matches use only dates without problems.
 
@@ -582,6 +588,9 @@ plan against both before starting.
 *   `scripts/e2e-mistakes.mjs` (Create), and it is added to the suites of `docs/handover/run-suites.sh`. Changes in `e2e.mjs`, `e2e-calendars.mjs`, `e2e-layout.mjs`, `e2e-links.mjs` and `e2e-novel.mjs`, where they expect a refusal.
 
 ### Order of building
+
+It is built in three parts, each complete by itself: **A** is steps 1 to 3, **B** steps 4 and 6, and **C** step 5. The documentation goes with each. In part A choosing another calendar keeps the words of a date that can't be read (A5): with
+such dates in the project, erasing them would lose something. Open until part B: a year 0 or a count of years before year 1 that starts at 0 is still refused with a message, because the file has no way yet to say what was typed.
 
 1.  Reading dates, mistakes, and `meant` in the files. 2. Layout and connections. 3. Sign, panel, button and list. 4. Date fields. 5. Damaged files. 6. Calendar editor. 7. Documentation.
 
