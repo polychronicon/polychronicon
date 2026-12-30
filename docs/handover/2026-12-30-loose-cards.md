@@ -16,6 +16,8 @@ next to each other as cards that follow by order do (`STEP_PX`). The code is `lo
 *   With auto-arrange off, a date that is added before the first one does not take the saved row along: it stays where it was, and is then no longer before the first date.
 *   In a project without any date, the first date given to one card leaves the saved places of the others where they are around it: newer ones are then right of the first date.
 
+*   A new card without a place can now stand outside the view: it goes to the left end of the row, and the view does not move to it. Seen with a new scene from the novel; "+ Entry" takes the same way, not tried.
+
 ## The first and the last year on the axis
 
 With cards without a date before the first date, its year was not written: a label had to fit inside the counted stretch, which ends 16 pixels past the date (`Timeline.tsx`). The same held for the
@@ -36,5 +38,10 @@ Each with the other ways.
 
 ## Two tests that had to change
 
-*   `e2e.mjs`, the middle button: six new cards were to stand in rows of their own. Without a date they are now side by side, so they get a year.
+*   `e2e.mjs`, the middle button: six new cards were to stand in rows of their own. Without a date they are now side by side, so they get a year, and there are eight: six dated ones stand
+    not quite as high as the old pile.
 *   `e2e-layout.mjs`: it renamed months that the date of the match between its two calendars names, so the calendars counted as not matched. Not caused by this piece.
+*   The guide's check, part "novel": it presses F before it clicks the new scene, which is left of the view.
+
+`e2e-layout` still fails, at "a connection against the dates" (`mistakes-count` never shows): the line runs from the later card to the earlier one, which are connected already, so it is refused as a
+circle. It does the same with the source of `main`, and of the first part of "mistakes are shown". Not repaired here.

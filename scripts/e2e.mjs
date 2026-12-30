@@ -701,7 +701,7 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
 
   // more entries, each in a row of its own, and zoomed in with Ctrl: now they do not fit. All get the same year: without a date and a
   // connection they would stand side by side.
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     await win.getByTestId('add-entry').click();
     await win.getByTestId('date-year').fill('3313');
     await win.getByTestId('date-year').press('Enter');
