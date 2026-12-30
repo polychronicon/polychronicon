@@ -338,6 +338,27 @@ describe('when a version is kept', () => {
     expect(got.map((x) => x.files['entries/a--a.md'])).toEqual(['0', '6', '7', '8', '9'].map((x) => text('a', x)));
   });
 
+  it('words that are saved while a version is being written are not forgotten when it is there', async () => {
+    let done!: () => void;
+    const r = new Recorder(() => world({ a: 'one' }), {
+      add: (f, about) => {
+        got.push({ ...about, files: f, check: false });
+        return about.why === 'named' ? new Promise<void>((resolve) => (done = resolve)) : Promise.resolve();
+      },
+      tell: (why) => said.push(why),
+      now: () => time,
+    });
+    const kept = r.keep(world({ a: 'one' }), 'named', 'Draft 1');
+    await settle();
+    const more = world({ a: `one ${words(MANY)}` });
+    r.saved(more); // the writer went on, and the autosave came first
+    done();
+    await kept;
+    r.saved(world({ a: 'one' }));
+    await settle();
+    expect(got.filter((x) => x.why === 'before').map((x) => x.files)).toEqual([forHistory(more)]);
+  });
+
   it('a version that the writer or a restore asks for: an error comes back, and the ten minutes start again', async () => {
     const r = make(world({ a: 'one' }));
     broken = true;
