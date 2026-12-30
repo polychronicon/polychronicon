@@ -25,11 +25,18 @@ taken away there. A date with two years is read by the first, as before, and now
 4.  **A conversion takes the words along.** A year that a count of days could not use stands, after the date goes back to years, beside the converted year,
     with the sign. Other ways: drop it, which loses words, or do not convert, which changes the moment.
 5.  **A count in a calendar with years is listed the same way.** It has no field there either. It already had a sign.
-6.  **Hour and minute have fields in a count of days.** Other way: list them as words without a place, which they are not.
+6.  **A second year that a conversion takes along is written as the writer saw it,** and says `typed`. Other way: its number in the file, which the other
+    calendar could read as another year.
+7.  **A deleted calendar takes its own dates, with their second words,** as it takes every date that stands beside one in another calendar; the question
+    before deleting names them. Only the date that is converted keeps its words. Other way: move the second words to another date, where they were never written.
+8.  **A change of a calendar renames nothing in a second year.** Only the year that counts follows the calendar. Other way: rewrite words that are not read.
+9.  **Hour and minute have fields in a count of days.** Other way: list them as words without a place, which they are not.
 
 ## Checked
 
 `unreadWords.test.ts`: random dates in four calendars. No word is hidden or lost by typing, by another calendar, by the new form or by taking one word
-away, and the date is read as without the second words. Meant holds after saving and opening. `e2e-mistakes`.
+away, and the date is read as without the second words. No word is lost when a calendar goes, the main one changes, one turns into a count of days and
+back, or a second date is added. Meant holds after saving and opening. One protection at a time was broken, and a check failed for each. `e2e-fields`,
+`e2e-mistakes` and `e2e-calendars` passed. The walk through the user guide (`check-guide.mjs`) was not run: the new paragraph names no step.
 
 A year tag with an era and no year, which only a hand-made file can hold, is not covered. Not tried: a Mac.
