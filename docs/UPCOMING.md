@@ -15,7 +15,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | Done |
 | 9 | A view that zooms in until no line has to bend more than normal | New | Done |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
-| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done, one more change decided |
+| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done |
 | 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, three more changes decided |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done, one more change decided |
 
@@ -93,7 +93,7 @@ All on 30 December 2026. What is still to be built:
 | 12 | An entry file with something else than tags in its list of tags counts as damaged, so nothing in it is lost | Done |
 | 12 | Closing the app or the project asks first when the calendar editor has changes that are not confirmed with "Done" | To do |
 | 13 | The choices of placement and scale move from the toolbar into one "View" menu | To do |
-| 11 | The triangle of a line that lies under another card moves along the line to the nearest free spot | To do |
+| 11 | The triangle of a line that lies under another card moves along the line to the nearest free spot | Done |
 | | An entry restored from an old version brings back the calendar that its date belongs to, when that is not in the project any more | To do |
 
 What stays as it was built:
