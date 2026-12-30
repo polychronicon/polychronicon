@@ -84,7 +84,8 @@ await closeProject();
   const entries = path.join(projectDir, 'entries');
   const pact = path.join(entries, (await fs.readdir(entries)).find((f) => f.startsWith('the-ember-pact')));
   const dated = await fs.readFile(pact, 'utf8');
-  const renamed = dated.replace('value: Highsun', `value: ${JSON.stringify(first.structure.items[2].name)}`).replace('value: First Leaf', `value: ${JSON.stringify(second.structure.items[0].name)}`);
+  // "Highsun" has another name now, and that one is what other steps look for on a card: the date takes a month that keeps its name
+  const renamed = dated.replace('value: Highsun', 'value: Harvest').replace('value: First Leaf', `value: ${JSON.stringify(second.structure.items[0].name)}`);
   assert.equal(renamed.split(word(53)).length, 2, 'the date of the match names the month of the other calendar anew');
   await fs.writeFile(pact, renamed);
   const add = (id, ...more) => fs.writeFile(path.join(projectDir, 'entries', `${id}--${id}.md`), entry(id, ...more));
@@ -92,7 +93,8 @@ await closeProject();
   await add('long', long.title, 'scene', date(312, 'Frost', 1) + chips + tag('category', word(80)), body);
   await add('word', long.word, 'scene', date(312, 'Frost', 3) + tag('category', phrase(80)), body);
   await add('tower', `The old tower ${word(70)}`, 'lore', tag('character', 'x'), body);
-  for (let i = 1; i <= 14; i++) await add(`more${i}`, i % 2 ? `${i} ${phrase(90)}` : `${i} ${word(70)}`, 'scene', tag('character', 'x') + (i === 1 ? tag(word(60), 'The old tower', '    entry: tower\n') : ''), 'Short.');
+  // one date names a month that no calendar has: a mistake on purpose, with long words, for the list of mistakes
+  for (let i = 1; i <= 14; i++) await add(`more${i}`, i % 2 ? `${i} ${phrase(90)}` : `${i} ${word(70)}`, 'scene', tag('character', 'x') + (i === 4 ? date(312, word(60), 1) : '') + (i === 1 ? tag(word(60), 'The old tower', '    entry: tower\n') : ''), 'Short.');
   await fs.mkdir(path.join(projectDir, 'novels'), { recursive: true });
   await fs.writeFile(path.join(projectDir, 'novels', 'long--n1.json'), novel('n1', long.title, [{ scene: 'long' }, { chapter: 'c1', title: word(90) }, { scene: 'word' }, { scene: `gone${word(60)}` }, { chapter: 'c2', title: phrase(140) }, { scene: 'more1' }, { scene: 'more2' }]));
   await fs.writeFile(path.join(projectDir, 'novels', 'word--n2.json'), novel('n2', word(80), [{ scene: 'word' }]));

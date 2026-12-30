@@ -43,5 +43,8 @@ Each with the other ways.
 *   `e2e-layout.mjs`: it renamed months that the date of the match between its two calendars names, so the calendars counted as not matched. Not caused by this piece.
 *   The guide's check, part "novel": it presses F before it clicks the new scene, which is left of the view.
 
-`e2e-layout` still fails, at "a connection against the dates" (`mistakes-count` never shows): the line runs from the later card to the earlier one, which are connected already, so it is refused as a
-circle. It does the same with the source of `main`, and of the first part of "mistakes are shown". Not repaired here.
+*   `e2e-layout.mjs`, further on: with the calendars matched again its project had no mistake left for the list of mistakes, so one entry now has a date with a month that no calendar has. The date of
+    the match took "Harvest": "Highsun" got a name that other steps look for on a card.
+
+With that date the step found a fault that was there before: a long unreadable date made the entry list and the list beside the timeline scroll sideways. Repaired in `styles.css` (`.ei-meta`,
+`.tl-row-meta`, and the second column of `.tl-row`).
