@@ -12,8 +12,6 @@ next to each other as cards that follow by order do (`STEP_PX`). The code is `lo
 
 ## Limits, for the author
 
-*   **A long row and "Fit".** A card takes 270 pixels, and "Fit" and opening never zoom out below 70%, and then begin at the left. In a window 1,200 pixels wide the first date is out of sight from about 7 loose
-    cards on; with 200, the row is 54,000 pixels long. Dates and rows of other cards are not changed by it.
 *   **"Re-arrange" by hand** leaves a loose card that has a place where it is (`held` in `layout.ts`), as before. So an old pile stays.
 *   With auto-arrange off, a date that is added before the first one does not take the saved row along: it stays where it was, and is then no longer before the first date.
 *   In a project without any date, the first date given to one card leaves the saved places of the others where they are around it: newer ones are then right of the first date.
@@ -29,8 +27,14 @@ The check is part 12 of `e2e-places`: both ends, both scales, far in and far out
 Each with the other ways.
 
 1.  **One row, however long.** Other: wrap after some cards into a block of several rows; or a button that folds the loose cards away.
-2.  **The long row and "Fit" are left as they are** (see "Limits"). Picked to be done next, in `App.tsx`: opening and "Fit" begin at the first date, with the newest loose cards beside it. Other: they zoom out
-    until all shows, which makes 200 cards unreadably small; or leave it.
+2.  **Opening and "Fit" with a long row begin at the story** (`fit` in `App.tsx`): when all cards don't fit at the smallest size that "Fit" uses, the view begins at the first date, or at a card left of it
+    that is not in the row, with room for the newest card of the row beside it. The rest is reached by dragging. That row is left out when "Fit" zooms the time, and only cards in the width shown
+    count for the height. Other: zoom out until all shows, which makes 200 cards unreadably small; or begin at the left end, which shows only loose cards. Not in free placement or without any date. Checked in part 13 of `e2e-places`.
 3.  **A new card with auto-arrange off goes to the left end.** Other: a row further from the line, at the right end; or move the others along, which breaks the rule that nothing moves by itself.
 4.  **"Re-arrange" by hand keeps loose cards that have a place.** Other: it puts all of them in the row, except pinned ones.
 5.  **The sample and projects from 1.0.1 keep their places.** Other: none that keeps the rule, as far as projects from 1.0.1 go.
+
+## Two tests that had to change
+
+*   `e2e.mjs`, the middle button: six new cards were to stand in rows of their own. Without a date they are now side by side, so they get a year.
+*   `e2e-layout.mjs`: it renamed months that the date of the match between its two calendars names, so the calendars counted as not matched. Not caused by this piece.

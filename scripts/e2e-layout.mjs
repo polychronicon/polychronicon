@@ -365,7 +365,7 @@ await look('the name of a new tag type');
 await escape();
 await win.getByText('+ time of day').click();
 await at('date-add-calendar').click();
-assert.notEqual(await at('date-year').nth(1).inputValue(), '', 'the second calendar is matched, so its date is written');
+assert.notEqual(await at('date-year-1').inputValue(), '', 'the second calendar is matched, so its date is written');
 await look('a date in two calendars');
 await win.getByRole('button', { name: 'Undo' }).click();
 await at('date-day').fill('99');

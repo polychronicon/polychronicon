@@ -708,5 +708,44 @@ for (const axis of ['Middle', 'Axis top', 'Bottom']) {
 await app.close();
 step('the first and the last year stay written beside cards without a date');
 
+// 13. A long row of cards without a date: opening and “Fit” begin at the story, and “Fit” zooms the time as without them
+const row = path.join(base, 'Row');
+const rowOf = async (loose, scaleMode) => {
+  await fs.rm(row, { recursive: true, force: true });
+  await fs.mkdir(path.join(row, 'entries'), { recursive: true });
+  const cards = { a: 1000, b: 1100, c: 1200, ...Object.fromEntries(Array.from({ length: loose }, (_, i) => [`u${String(i).padStart(3, '0')}`, null])) };
+  for (const [k, y] of Object.entries(cards)) await fs.writeFile(path.join(row, 'entries', `card-${k}--${k}.md`), entry(k, y));
+  await fs.writeFile(path.join(row, 'project.json'), JSON.stringify({ ...sampleSettings, view: { ...sampleSettings.view, autoLayout: true, scaleMode, pxPerDay: 1 } }, null, 2) + '\n');
+  await launch(row);
+  await at('open-project').click();
+  await win.waitForSelector('.card');
+  await settle(900);
+};
+/** the first date is in sight, and with cards before it, one of them too */
+const storyInSight = async (loose, where) => {
+  const tl = await at('timeline').boundingBox();
+  const c = await card('Card a').boundingBox();
+  assert.ok(c.x >= tl.x && c.x + c.width <= tl.x + tl.width, `${where}: the first date is in sight, at ${Math.round(c.x - tl.x)} of ${Math.round(tl.width)}`);
+  if (!loose) return;
+  const n = await card(`Card u${String(loose - 1).padStart(3, '0')}`).boundingBox();
+  assert.ok(n.x + n.width > tl.x && n.x < c.x, `${where}: the newest card without a date is beside it`);
+};
+for (const scaleMode of ['compact', 'true']) {
+  const zooms = [];
+  for (const loose of [0, 3, 10, 200]) {
+    await rowOf(loose, scaleMode);
+    await storyInSight(loose, `${scaleMode}, ${loose} loose, opened`);
+    await win.getByRole('button', { name: 'Fit', exact: true }).click();
+    await settle(500);
+    await storyInSight(loose, `${scaleMode}, ${loose} loose, after “Fit”`);
+    await save();
+    zooms.push((await json(row, 'project.json')).view.pxPerDay);
+    await app.close();
+  }
+  assert.deepEqual(zooms, zooms.map(() => zooms[0]), `${scaleMode}: “Fit” zooms the time the same with and without them`);
+  if (scaleMode === 'compact') assert.ok(zooms[0] < 1, 'and it did zoom out for the dates');
+}
+step('a long row of cards without a date does not push the story out of sight');
+
 assert.deepEqual(errors, [], 'no renderer errors');
 console.log('E2E PLACES PASSED');
