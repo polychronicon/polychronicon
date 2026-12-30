@@ -387,6 +387,12 @@ describe('a new connection moves no card that has a place', () => {
     expect(at(after, 'c2')).toEqual(at(before, 'c2'));
   });
 
+  it('also with auto-arrange on, for a card with a pin between two dates that clash', () => {
+    const p = arranged(zoomed(timeline({ c0: null, c1: 1223, c2: null, c3: 1223, c4: 1207 }, ['c3>c4', 'c2>c4', 'c0>c1', 'c1>c3']), 0.5, 'true'));
+    const on = { ...p, view: { ...p.view, autoLayout: true }, manual: { ...p.manual, c2: { ...p.manual.c2, pinned: true } } };
+    expect(at(layoutOf(change(on, (q) => ops.connect(q, 'c3', 'c2'))), 'c2')).toEqual(at(layoutOf(on), 'c2'));
+  });
+
   it('a card without a place yet gets the one where it stood', () => {
     const p = arranged(timeline({ a: 1000, b: null }));
     delete p.manual.b; // as when its file came before timeline.json
