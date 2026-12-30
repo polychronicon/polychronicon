@@ -168,6 +168,7 @@ await at('date-month').selectOption(late);
 await type('date-day', '77');
 await card('road').click();
 await type('date-year', '3350');
+await fit(); // with its date the road left the row before the first date, and its edge lies outside the view
 await line('road', 'feast'); // 3350 → 3250
 await win.mouse.up();
 await settle();
