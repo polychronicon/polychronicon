@@ -5,7 +5,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base } from './testFolder.mjs';
+import { base, inView } from './testFolder.mjs';
 
 const shots = path.join(base, 'shots');
 await fs.rm(base, { recursive: true, force: true });
@@ -442,7 +442,7 @@ await reset();
   await fit();
 }
 for (const name of ['Free placement', 'Auto-arrange']) {
-  await win.getByLabel(name).check();
+  await inView(win, () => win.getByRole('menuitemcheckbox', { name, exact: true }).check());
   await settle(500);
   await fit();
   const was = await places();
@@ -453,7 +453,7 @@ for (const name of ['Free placement', 'Auto-arrange']) {
   await win.keyboard.press('Control+z');
   await settle();
   assert.deepEqual(await linksNow(), first, name);
-  await win.getByLabel(name).uncheck();
+  await inView(win, () => win.getByRole('menuitemcheckbox', { name, exact: true }).uncheck());
   await settle(500);
 }
 step('the wheel can turn while the point is held, and it works in free placement and with auto-arrange');

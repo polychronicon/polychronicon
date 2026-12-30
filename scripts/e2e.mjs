@@ -455,7 +455,7 @@ await win.waitForTimeout(400);
   };
   for (const selected of [false, true]) {
     for (const mode of ['compact', 'true']) {
-      await win.getByTestId(`scale-${mode}`).click();
+      await choose(win, `scale-${mode}`);
       await win.keyboard.press('f');
       await win.waitForTimeout(300);
       if (selected) {
@@ -858,7 +858,7 @@ const creation = await win.evaluate(() => [...document.querySelectorAll('.card')
 const last = await win.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => !c.querySelector('.card-date.undated'))
   .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).at(-1).dataset.entryId);
 const fitted = async (mode) => {
-  await win.getByTestId(`scale-${mode}`).click();
+  await choose(win, `scale-${mode}`);
   await win.keyboard.press('f');
   await win.waitForTimeout(300);
 };
@@ -874,7 +874,7 @@ for (const mode of ['compact', 'true']) {
   await win.keyboard.press('Escape');
   let switched = 0;
   for (const { name } of scales) {
-    await win.getByTestId(`scale-${mode}`).click();
+    await choose(win, `scale-${mode}`);
     await toMiddle(held, -60);
     const note = (await openScales()).find((s) => s.name === name).trueOnly;
     const says = await jumpCentres(name, mode);
@@ -905,7 +905,7 @@ for (const mode of ['compact', 'true']) {
   await fitted(mode);
   await openScales();
   await jump('Decades');
-  await win.getByTestId(`scale-${mode}`).click();
+  await choose(win, `scale-${mode}`);
   for (let again = 0; again < 2; again++) {
     await toMiddle(creation, -520);
     assert.ok(await emptyMiddle(), `${mode}: no card is across the middle`);
@@ -950,7 +950,7 @@ const room = async (mode) => {
   return { said, left: Number(said.match(/(\d+) lines? still bends?/)?.[1] ?? 0) };
 };
 for (const mode of ['compact', 'true']) {
-  await win.getByTestId(`scale-${mode}`).click();
+  await choose(win, `scale-${mode}`);
   await win.keyboard.press('f');
   await win.waitForTimeout(300);
   await toMiddle(held, -60);
