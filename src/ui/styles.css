@@ -202,6 +202,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 .connect-reason { position: absolute; max-width: 280px; padding: 6px 9px; border-radius: 8px; background: #3a1f1c; border: 1px solid var(--danger); color: #f3c7bf; font-size: 12.5px; pointer-events: none; }
 .zoom-badge { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.cm-check { display: inline-block; width: 16px; }
+.cm-note { color: var(--muted); font-size: 11px; }
 
 /* ---------------------------------------------------------------- inspector */
 .inspector { width: 340px; flex: none; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; display: flex; flex-direction: column; }

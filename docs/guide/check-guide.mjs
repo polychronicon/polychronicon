@@ -297,12 +297,17 @@ const parts = {
       a = await box(elves); await t.drag([a.x + 50, a.y + 20], [a.x + 250, a.y + 60]); await win.mouse.up(); await settle(300); is('…a card stays where it is put', Math.round((await box(elves)).x), Math.round(a.x + 200)); is('…without a sign', await signs(), 0);
       a = await box(elves); const years = () => win.locator('.axis').first().innerHTML(); const line = await years(); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, -100); await settle(300); is('…scrolling stretches the time axis', (await years()) !== line); is('…and leaves the cards', (await box(elves)).x, a.x);
       await id('line-toggle').click(); is('Hide line', await win.locator('.axis').count(), 0); is('…becomes Show line', await id('line-toggle').innerText(), 'Show line'); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, 40); await settle(200); is('…and scrolling makes everything smaller', (await box(elves)).width < a.width); await id('line-toggle').click();
-      await win.getByRole('button', { name: 'Re-arrange' }).click(); await settle(200); await key('Control+z'); await settle(200); await id('free-toggle').uncheck(); await settle(200); await win.getByRole('button', { name: 'Compact' }).click(); await key('f'); await settle(300); is('without free placement the cards are back at their dates', Math.round((await box(elves)).x), Math.round((await box('The Coming of Man')).x));
+      await win.getByRole('button', { name: 'Re-arrange' }).click(); await settle(200); await key('Control+z'); await settle(200); await id('free-toggle').uncheck(); await settle(200); await id('scale-compact').click(); await key('f'); await settle(300); is('without free placement the cards are back at their dates', Math.round((await box(elves)).x), Math.round((await box('The Coming of Man')).x));
       // copies, with the stand-in clipboard
       await card('The Decline of the Elves').click(); const n = await win.locator('.card').count(); await key('Control+c'); await settle(150); await key('Control+v'); await settle(200); await key('Control+d'); await settle(300); is('copy, paste and duplicate cards', await win.locator('.card').count(), n + 2);
       // delete and undo
       await inList(t, 'The First Crown'); await key('Delete'); await settle(150); is('delete says how to get it back', await t.toast(), '.trash'); await settle(1100); is('the file is in .trash', !!(await t.file('.trash', 'crown'))); await key('Control+z'); await settle(300); is('undo brings the card back', await card('The First Crown').count(), 1);
       is('Timeline toolbar', (await bar.innerText()).replace(/\s+/g, ' '), 'Auto-arrange Free placement Re-arrange Compact True scale Axis top Middle Bottom Fit');
+      // last, because a jump changes the zoom
+      const jumpTo = async (name) => { await id('scale-badge').click(); await id(`jump-${name}`).click(); await settle(200); };
+      await jumpTo('Centuries'); is('the box at the bottom left jumps to a scale', (await badge()).startsWith('Centuries'));
+      await jumpTo('Days'); is('a scale that the compact view can’t show switches to the true scale', await badge(), 'Days');
+      await id('scale-compact').click(); await key('f'); await settle(200);
     } catch (e) { await t.stopped(e); }
     return t.close();
   },

@@ -742,4 +742,138 @@ assert.deepEqual(over, [], 'words on the axis over each other');
 step('days and the date before them are written beside each other, not over each other');
 assert.deepEqual(errors, []);
 await app.close();
+// ---------------------------------------------------------------- jumping straight to a scale
+env.POLYCHRONICON_TEST_DIR = path.join(base, 'Jump World');
+env.POLYCHRONICON_USER_DATA = path.join(base, 'jump userdata');
+({ app, win, errors } = await launch());
+await win.getByTestId('new-sample').click();
+await win.waitForTimeout(500);
+const scaleBadge = win.getByTestId('scale-badge');
+const menu = win.getByTestId('context-menu');
+const openScales = async () => {
+  await scaleBadge.click();
+  await menu.waitFor();
+  return menu.locator('[role=menuitem]').evaluateAll((rows) => rows.map((r) => ({
+    name: r.dataset.testid.slice(5), present: r.getAttribute('aria-current') === 'true', trueOnly: !!r.querySelector('.cm-note'),
+  })));
+};
+const jump = async (name) => {
+  await win.getByTestId(`jump-${name}`).click();
+  await win.waitForTimeout(250);
+  return (await scaleBadge.innerText()).trim();
+};
+const cardBoxes = () => win.evaluate(() => [...document.querySelectorAll('.card')].map((c) => {
+  const r = c.getBoundingClientRect();
+  return { id: c.dataset.entryId, x: r.left, y: r.top, w: r.width };
+}));
+// A card is put `beside` pixels right of the middle of the view, by dragging the empty timeline sideways
+const toMiddle = async (id, beside) => {
+  const t = await win.getByTestId('timeline').boundingBox();
+  const at = (await cardBoxes()).find((c) => c.id === id);
+  const by = t.x + t.width / 2 + beside - at.x;
+  const [x, y] = [t.x + t.width / 2, t.y + t.height - 60];
+  await win.mouse.move(x, y);
+  await win.mouse.down();
+  await win.mouse.move(x + by, y, { steps: 5 });
+  await win.mouse.up();
+  await win.waitForTimeout(150);
+};
+// a card with a date, about in the middle of the story
+const held = await win.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => !c.querySelector('.card-date.undated'))
+  .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[2].dataset.entryId);
+const atHeld = async () => (await cardBoxes()).find((c) => c.id === held);
+const near = (got, want, what) => assert.ok(Math.abs(got - want) < 1.5, `${what}: ${got} instead of ${want}`);
+const middleX = async () => { const t = await win.getByTestId('timeline').boundingBox(); return t.x + t.width / 2; };
+
+for (const mode of ['compact', 'true']) {
+  await win.getByTestId(`scale-${mode}`).click();
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+  const scales = await openScales();
+  assert.deepEqual(scales.map((s) => s.name), ['Days', 'Months', 'Years', '2 years', '5 years', 'Decades', 'Centuries', 'Millennia']);
+  assert.equal(scales.filter((s) => s.present).map((s) => s.name).join(), (await scaleBadge.innerText()).split(' · ')[0], 'the present scale is ticked');
+  assert.equal(scales.some((s) => s.trueOnly), mode === 'compact', `${mode}: what only the true scale shows is named`);
+  if (mode === 'compact') await win.screenshot({ path: `${shots}/scale-menu-compact.png` });
+  await win.keyboard.press('Escape');
+  let switched = 0;
+  for (const { name } of scales) {
+    await win.getByTestId(`scale-${mode}`).click();
+    await toMiddle(held, -60); // the middle is on the card
+    const was = await atHeld();
+    const note = (await openScales()).find((s) => s.name === name).trueOnly;
+    const says = await jump(name);
+    switched += note ? 1 : 0;
+    assert.equal(says, `${name}${mode === 'compact' && !note ? ' · compact' : ''}`, `${mode}: the badge after a jump to ${name}`);
+    near((await atHeld()).x, was.x, `${mode}, ${name}: the card in the middle stays there`);
+    assert.equal((await openScales()).find((s) => s.present).name, name);
+    await win.keyboard.press('Escape');
+  }
+  step(`${mode}: a jump to each of ${scales.length} scales${switched ? `, ${switched} of them in the true scale` : ''}, and the middle stays`);
+
+  // a selected card that is off the middle stays where it is
+  await win.getByTestId(`scale-${mode}`).click();
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+  await win.locator(`.card[data-entry-id="${held}"]`).click();
+  for (const { name } of scales) {
+    const was = await atHeld();
+    await openScales();
+    await jump(name);
+    const is = await atHeld();
+    near(is.x, was.x, `${mode}, ${name}: the selected card stays`);
+    near(is.y, was.y, `${mode}, ${name}: the selected card stays in its row`);
+  }
+  await win.locator('[data-testid=timeline]').click({ position: { x: 20, y: 60 } });
+  step(`${mode}: a selected card stays where it is`);
+}
+
+// with no card across the middle, the date there stays. In the true scale every date is where the first and the last card put it
+const ends = await win.evaluate(() => {
+  const dated = [...document.querySelectorAll('.card')].filter((c) => !c.querySelector('.card-date.undated'))
+    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+  return [dated[0].dataset.entryId, dated[2].dataset.entryId]; // not the last: cards that are close stand beside their date
+});
+await win.getByTestId('scale-true').click();
+await win.keyboard.press('f');
+await win.waitForTimeout(300);
+const beside = async () => {
+  const [a, b] = ends.map((id) => cardBoxes().then((all) => all.find((c) => c.id === id).x));
+  return { a: await a, b: await b, mid: await middleX() };
+};
+assert.equal(await win.locator('.card.selected').count(), 0, 'nothing is selected');
+for (const name of ['Years', 'Decades', 'Centuries']) {
+  await toMiddle(ends[0], 40);
+  const was = await beside();
+  await openScales();
+  await jump(name);
+  const is = await beside();
+  near(is.a, is.mid - ((was.mid - was.a) / (was.b - was.a)) * (is.b - is.a), `${name}: the date in the empty middle stays there`);
+}
+step('with no card in the middle, the date there stays');
+
+// in a small window the menu is all in view
+await win.setViewportSize({ width: 900, height: 600 });
+await openScales();
+const inside = await menu.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
+assert.ok(inside, 'the menu is inside the window');
+await win.screenshot({ path: `${shots}/scale-menu.png` });
+await win.keyboard.press('Escape');
+await win.setViewportSize({ width: 1440, height: 880 });
+
+// free placement: the cards stand still, and only the line of years changes
+await win.getByTestId('scale-true').click();
+await win.getByTestId('free-toggle').check();
+await win.waitForTimeout(300);
+const before1 = await cardBoxes();
+const words = () => win.locator('.axis .tick-label').allInnerTexts().then((t) => t.join());
+await openScales();
+await jump('Centuries');
+const centuries = await words();
+await openScales();
+assert.equal(await jump('Months'), 'Months');
+assert.notEqual(await words(), centuries, 'the line changed');
+assert.deepEqual(await cardBoxes(), before1, 'the cards stand still');
+step('free placement: a jump stretches the line, and the cards stand still');
+assert.deepEqual(errors, [], 'no renderer errors');
+await app.close();
 console.log('E2E PASSED');

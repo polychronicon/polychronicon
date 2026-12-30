@@ -49,7 +49,7 @@ async function reveal(title) {
     const dy = cy < tb.y + 140 || cy > tb.y + tb.height - 140 ? tb.y + tb.height / 2 - cy : 0;
     if (!dx && !dy) return;
     const sx = tb.x + 30;
-    const sy = tb.y + tb.height - 30;
+    const sy = tb.y + tb.height - 60; // above the badge with the scale, which is a button
     await win.mouse.move(sx, sy);
     await win.mouse.down();
     await win.mouse.move(sx + dx, sy + dy, { steps: 6 });

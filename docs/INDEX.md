@@ -324,6 +324,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `docs/handover/2026-12-29-quick-zoom.md`
 *   **The drawing starts at the earliest date.** A layout effect in `App.tsx` moves the view along when dates change (`keepInPlace`), not on zoom or on switching the scale: those move it themselves.
     Which labels the axis writes is `labelsShown` (`cal/ticks.ts`). Open points for the author and faults left: `docs/handover/2026-12-29-compact-view.md`
+*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `zoomForScale` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). Point 9 adds an item to it. A selected card, or one across the middle, stays; where the compact
+    scale can't show a scale, the view goes to the true scale. `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet, and for cards that are drawn wrong far out in the true scale
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
@@ -438,7 +440,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (692 since free placement) | `--dir src` is missing |
+| Far more unit tests than expected (700 since the jump to a scale) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |

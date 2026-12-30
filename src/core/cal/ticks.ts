@@ -59,6 +59,50 @@ export function chooseTickScale(eng: CalendarEngine, pxPerDay: number): TickScal
   return { unit: 'year', step: 1e12, description: 'Aeons' };
 }
 
+/** A scale that the badge can name, with the pixels per day on the screen at which it has its closest marks. */
+export interface ScaleStop {
+  name: string;
+  from: number;
+  to: number;
+}
+
+/** The scales of a calendar between `min` and `max` pixels per day, from the closest to the widest. */
+export function scalesOf(eng: CalendarEngine, min: number, max: number): ScaleStop[] {
+  const out: (ScaleStop & { step: number })[] = [];
+  // asked of chooseTickScale, so that the list can't differ from what the axis does
+  for (let px = max, above = max; px >= min; above = px, px /= 1.01) {
+    const { description: name, step } = chooseTickScale(eng, px);
+    const last = out[out.length - 1];
+    if (last?.name !== name) {
+      if (name) out.push({ name, step, from: px, to: above });
+    } else if (last.step === step) last.from = px; // "Decades" also has marks every 20 and 50 years: a jump goes to every 10
+  }
+  return out.map(({ name, from, to }) => ({ name, from, to }));
+}
+
+/** The pixels per day on the screen that a jump to a scale aims at: well inside it. */
+export const scaleAim = ({ from, to }: ScaleStop) => Math.min(Math.sqrt(from * to), from * 1.5);
+
+/**
+ * The zoom between `min` and `max` at which a place on the line has the scale `stop`. `at` gives the pixels per day on the screen at
+ * that place for a zoom, and never falls when the zoom grows. In the compact scale a stretch between two dates has a narrowest and a
+ * widest width: null means that no zoom gives this scale there.
+ */
+export function zoomForScale(at: (zoom: number) => number, stop: ScaleStop, min: number, max: number): number | null {
+  const [lowest, highest] = [at(min), at(max)];
+  if (highest < stop.from || lowest >= stop.to) return null;
+  // the largest zoom that is not past the aim: where a stretch stays as narrow as it can be, the rest is not zoomed out for nothing
+  const aim = Math.max(scaleAim(stop), lowest);
+  if (highest <= aim) return max;
+  let [lo, hi] = [min, max];
+  for (let i = 0; i < 50; i++) {
+    const mid = Math.sqrt(lo * hi);
+    if (at(mid) <= aim * (1 + 1e-9)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /** Ticks covering [fromDay, toDay] of the shared day count, in calendar `id`. */
 export function generateTicks(sys: CalSystem, id: string, fromDay: number, toDay: number, scale: TickScale, max = 400): Tick[] {
   const eng = sys.engine(id);

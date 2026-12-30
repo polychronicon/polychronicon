@@ -2,7 +2,7 @@ import { kbd } from './platform';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type MenuItem =
-  | { label: string; hint?: string; disabled?: boolean; danger?: boolean; onSelect: () => void; testId?: string }
+  | { label: string; hint?: string; disabled?: boolean; danger?: boolean; checked?: boolean; note?: string; onSelect: () => void; testId?: string }
   | { separator: true }
   | { header: string }
   | { title: string; row: { label: string; on?: boolean; onSelect: () => void }[] };
@@ -111,6 +111,7 @@ export function ContextMenu({ x, y, items, onClose }: MenuState & { onClose: () 
           <button
             key={i}
             role="menuitem"
+            aria-current={it.checked || undefined}
             className={`cm-item ${it.danger ? 'danger' : ''} ${active === i ? 'active' : ''}`}
             disabled={it.disabled}
             onPointerEnter={() => !byKeys.current && setActive(i)}
@@ -124,7 +125,11 @@ export function ContextMenu({ x, y, items, onClose }: MenuState & { onClose: () 
             }}
             data-testid={it.testId}
           >
-            <span>{it.label}</span>
+            <span>
+              {it.checked !== undefined && <span className="cm-check">{it.checked ? '✓' : ''}</span>}
+              {it.label}
+            </span>
+            {it.note && <span className="cm-note">{it.note}</span>}
             {it.hint && <kbd>{kbd(it.hint)}</kbd>}
           </button>
         );

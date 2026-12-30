@@ -58,6 +58,8 @@ interface Props {
   onMoveMany: (moves: Move[]) => void;
   /** `zoom` gets the pixels per day as they are now, and returns the new ones */
   onZoomTime: (zoom: (pxPerDay: number) => number, screenX: number) => void;
+  /** the badge with the scale was clicked; `scale` is what it says */
+  onScaleMenu: (scale: string, client: { x: number; y: number }) => void;
   onCreateAt: (x: number, y: number) => void;
   onCreateFromDrop: (source: string, title: string, type: EntryType, x: number, y: number) => void;
   onContextMenu: (target: ContextTarget, client: { x: number; y: number }, world: { x: number; y: number }) => void;
@@ -69,8 +71,8 @@ interface Props {
 }
 
 const TYPE_LABEL: Record<Entry['type'], string> = { scene: 'Scene', lore: 'Lore', map: 'Map' };
-const MIN_PX = 1e-7;
-const MAX_PX = 300;
+export const MIN_PX = 1e-7;
+export const MAX_PX = 300;
 
 /**
  * What is being dragged. `cx` and `cy` say where the pointer is in the window. Where that is on the timeline is worked out when it is
@@ -777,9 +779,23 @@ export function Timeline(props: Props) {
         />
       )}
 
-      {!hideLine && <div className="zoom-badge" title={kbd("Scroll to zoom time · Ctrl+scroll to zoom the view · Shift+scroll to move sideways")}>
-        {layout.hasDates ? `${scaleInfo.description}${ts.mode === 'compact' ? ' · compact' : ''}` : 'Order only'}
-      </div>}
+      {!hideLine && (
+        <button
+          className="zoom-badge"
+          title={kbd(`${layout.hasDates ? 'Click to jump to another scale · ' : ''}Scroll to zoom time · Ctrl+scroll to zoom the view · Shift+scroll to move sideways`)}
+          aria-haspopup="menu"
+          data-testid="scale-badge"
+          // the timeline behind it would take the button for a drag of the view, or make a card
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            if (layout.hasDates) props.onScaleMenu(scaleInfo.description, { x: r.left, y: r.top });
+          }}
+        >
+          {layout.hasDates ? `${scaleInfo.description}${ts.mode === 'compact' ? ' · compact' : ''}` : 'Order only'}
+        </button>
+      )}
     </div>
   );
 }

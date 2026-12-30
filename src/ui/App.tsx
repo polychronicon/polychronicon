@@ -24,7 +24,7 @@ import { type ExportRequest, ExportWindow } from './Export';
 import { HistoryWindow } from './History';
 import { Inspector } from './Inspector';
 import { type Settings, useSettings } from './settings';
-import { AXIS_EDGE, type ContextTarget, type Move, type Selection, selectedIds, selectEntries, Timeline, type Viewport } from './Timeline';
+import { AXIS_EDGE, type ContextTarget, MAX_PX, MIN_PX, type Move, type Selection, selectedIds, selectEntries, Timeline, type Viewport } from './Timeline';
 import { type CommitOptions, useProject } from './useProject';
 import { kbd, withCtrl } from './platform';
 import { between } from './range';
@@ -36,6 +36,7 @@ import { axisRoom } from '../core/cal/eraSpans';
 import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
+import { scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
 import { dateLabel } from './dateLabel';
 import { type LinkApi, LinkContext } from './editor/links';
 import { TagTypeManager } from './TagTypes';
@@ -809,6 +810,74 @@ function Workspace({
     [store, holdDay, layoutFor],
   );
 
+  /**
+   * What a jump to another scale holds on to: a selected card that is in view, or else a card that stands across the middle, or else
+   * the date at the middle. A card counts for more than the date under it: where the compact scale shortens, one pixel can be years.
+   * `at` gives the pixels per day on the screen there, for a scale mode and a zoom. In free placement the cards stand still anyway.
+   */
+  const scaleAnchor = (p: Project) => {
+    const v = newest.current;
+    const l = layoutFor(p, p.view.pxPerDay, p.view.autoLayout, axisHalf);
+    const { w, h } = canvas.current;
+    const inView = (id: string) => {
+      const q = l.pos.get(id);
+      return !!q && v.x + (q.x + CARD_W) * v.scale > 0 && v.x + q.x * v.scale < w && v.y + (q.y + CARD_H) * v.scale > 0 && v.y + q.y * v.scale < h;
+    };
+    const off = (id: string) => Math.abs((l.pos.get(id)!.y + CARD_H / 2) * v.scale + v.y - h / 2);
+    const across = [...l.pos]
+      .filter(([, q]) => v.x + q.x * v.scale <= w / 2 && v.x + (q.x + CARD_W) * v.scale >= w / 2)
+      .map(([id]) => id)
+      .filter(inView)
+      .sort((a, b) => off(a) - off(b));
+    const card = p.view.free ? undefined : ([...ids].reverse().find(inView) ?? across[0]);
+    const x = card ? l.pos.get(card)!.x : (w / 2 - v.x) / v.scale - (p.view.free ? (p.view.lineAt ?? 0) : 0);
+    // a card stands over what comes after its date, so a selected one takes the scale of that stretch
+    const day = l.scale.xToDay(x) + (card ? 1e-6 : 0);
+    const at = (scaleMode: Project['view']['scaleMode']) => (px: number) =>
+      layoutFor({ ...p, view: { ...p.view, scaleMode } }, px).scale.localPx(day) * v.scale;
+    return { v, l, card, at };
+  };
+  /** Straight to a scale. Where the compact scale can't show it, the line goes to the true scale. */
+  const jumpToScale = (stop: ScaleStop) => {
+    const p = store.latest();
+    if (!p) return;
+    const { v, l, card, at } = scaleAnchor(p);
+    let mode = p.view.scaleMode;
+    let px = mode === 'compact' ? zoomForScale(at(mode), stop, MIN_PX, MAX_PX) : null;
+    if (px === null) {
+      mode = 'true';
+      px = Math.min(MAX_PX, Math.max(MIN_PX, scaleAim(stop) / v.scale));
+    }
+    const to = layoutFor({ ...p, view: { ...p.view, scaleMode: mode } }, px, p.view.autoLayout, axisHalf);
+    let lineAt = p.view.lineAt;
+    const was = card ? l.pos.get(card) : undefined;
+    const now = card ? to.pos.get(card) : undefined;
+    if (was && now) setViewport((q) => ({ ...q, x: q.x + (was.x - now.x) * q.scale, y: q.y + (was.y - now.y) * q.scale }));
+    else lineAt = holdDay(p, l.scale, to.scale, canvas.current.w / 2);
+    store.update((q) => ({ ...q, view: { ...withLine(q, px, lineAt).view, scaleMode: mode } }), { noUndo: true });
+  };
+  const openScaleMenu = (present: string, client: { x: number; y: number }) => {
+    const p = store.latest();
+    if (!p) return;
+    const sys = systemOf(p);
+    const { v, at } = scaleAnchor(p);
+    // what the stretch at that place can show, from its narrowest to its widest
+    const compact = p.view.scaleMode === 'compact' ? [at('compact')(MIN_PX), at('compact')(MAX_PX)] : null;
+    setMenu({
+      ...client,
+      items: [
+        { header: 'Jump to a scale' },
+        ...scalesOf(sys.engine(sys.pick(p.view.calendar))!, MIN_PX * v.scale, MAX_PX * v.scale).map((stop) => ({
+          label: stop.name[0].toUpperCase() + stop.name.slice(1),
+          checked: stop.name === present,
+          note: compact && (compact[1] < stop.from || compact[0] >= stop.to) ? 'in true scale' : undefined,
+          testId: `jump-${stop.name}`,
+          onSelect: () => jumpToScale(stop),
+        })),
+      ],
+    });
+  };
+
   /** the window with the versions of the project, or of one entry */
   const [history, setHistory] = useState<{ entry?: string } | null>(null);
   const openHistory = (entry?: string) => {
@@ -1327,6 +1396,7 @@ function Workspace({
             onConnect={(s, t) => apply((p) => ops.connect(p, s, t))}
             onMoveMany={moveMany}
             onZoomTime={onZoomTime}
+            onScaleMenu={openScaleMenu}
             onCreateAt={addAt}
             onCreateFromDrop={createFromDrop}
             onContextMenu={(t, c, w) => void openContextMenu(t, c, w)}
