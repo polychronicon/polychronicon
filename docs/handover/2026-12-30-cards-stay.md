@@ -33,6 +33,7 @@ Decided by the author: with auto-arrange off, a connection that is made or remov
 connections. Now `keepRoom` (`places.ts`) writes that room down the first time it would change, as `room`: a list of [entry before, entry after, number of cards]. Once there, it is the only room by hand; a new card adds its own.
 Without the field all is as before, and auto-arrange does not read it.
 Once there it is kept up with auto-arrange on too. An end that is gone or lost its date hands its line to another card of that date. A line that means nothing (`isRoom`, unknown cards) asks for no room and stays.
+Ends are handed on already when the list is first written, each stretch stands in it once, and where the connections that are left then give the same room, nothing is written.
 Typing does not get this far (`sameCards`): with 1,000 cards and 3,000 connections a letter cost 3.0 ms in `keepPlaces` before and 3.4 ms with it, on one computer.
 
 The list is in `timeline.json`. A version that is restored brings its own line (`withItsLine`): also one from before the list, which gets none. "Compare" names the list only where the years would stand elsewhere with it.
