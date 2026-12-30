@@ -5,7 +5,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 
 | | Change | Kind | Status |
 |---|---|---|---|
-| 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Design approved |
+| 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Done, three questions open |
 | 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Done, two questions open |
 | 3 | An era can have an end | New | Done |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
@@ -17,7 +17,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | To do |
 | 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Design approved |
-| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Design approved |
+| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | First part done |
 
 ## For all points
 
