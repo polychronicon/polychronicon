@@ -1,13 +1,13 @@
 // Starting a new calendar: from a template, as a copy, or step by step.
 
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { blankDef, duplicateDef, era, festivalDays, month, moon, rule, TEMPLATES, week } from '../../core/cal/templates';
 import type { CalendarDef, Structure, YearItem } from '../../core/cal/types';
 import { Field, ListInput, NumInput, readNumber, Seg, TextInput, Toggle } from './fields';
-import { KeptContext, KeptIn } from './kept';
+import { KeptContext, KeptIn, STEPS } from './kept';
 
-/** `then` after a question, when something is in the fields that can't be used */
-type Leave = (say: string, then: () => void) => void;
+/** `then` after a question, when something is in the fields that can't be used. `creating`: the steps end, so that they are not finished is no reason to ask. */
+type Leave = (say: string, then: () => void, creating?: boolean) => void;
 
 export function NewCalendar({ calendars, onCreate, onCancel, leave }: { calendars: CalendarDef[]; onCreate: (d: CalendarDef) => void; onCancel?: () => void; leave: Leave }) {
   const [wizard, setWizard] = useState(false);
@@ -96,6 +96,17 @@ function Wizard({ onCreate, onCancel, leave }: { onCreate: (d: CalendarDef) => v
   const steps = stepsOf(shape);
   const label = steps[step];
 
+  // What was typed here is nowhere else: as soon as something differs from the start, leaving asks.
+  const all = JSON.stringify([name, shape, months, days, names, extra, extraInWeek, leap, leapEvery, leapMonth, cycleLen, cyclePos, weekLen, weekNames, weekReset, eraName, eraAbbr, yearZero, before, moonCount, moonCycle, units]);
+  const [start] = useState(all);
+  const changed = all !== start;
+  const keep = kept?.keep;
+  const forget = kept?.forget;
+  useEffect(() => {
+    keep?.(STEPS, changed ? { text: name, why: `The new calendar “${name.trim() || 'Untitled'}” is not finished.`, counts: '', go: () => {}, whole: true } : null);
+  }, [keep, changed, name]);
+  useEffect(() => () => forget?.((id) => id === STEPS), [forget]);
+
   const build = (): CalendarDef => {
     if (shape === 'count') {
       const parsed = units.map((u, i) => {
@@ -157,7 +168,7 @@ function Wizard({ onCreate, onCancel, leave }: { onCreate: (d: CalendarDef) => v
               onChange={(v) => {
                 setShape(v);
                 setStep(0);
-                kept?.forget((id) => id.startsWith('new ') && !stepsOf(v).some((s) => id.startsWith(`new ${s} `))); // of steps that are not there now
+                kept?.forget((id) => id !== STEPS && id.startsWith('new ') && !stepsOf(v).some((s) => id.startsWith(`new ${s} `))); // of steps that are not there now
               }}
               testId="wz-shape"
             />
@@ -286,7 +297,7 @@ function Wizard({ onCreate, onCancel, leave }: { onCreate: (d: CalendarDef) => v
             Next
           </button>
         ) : (
-          <button className="primary" onClick={() => leave('Create without them', () => onCreate(build()))} type="button" data-testid="wz-create">
+          <button className="primary" onClick={() => leave('Create without them', () => onCreate(build()), true)} type="button" data-testid="wz-create">
             Create calendar
           </button>
         )}

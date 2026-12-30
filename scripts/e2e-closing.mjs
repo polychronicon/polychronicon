@@ -950,6 +950,92 @@ step('the app is gone from the screen while it asks: it can still be closed, say
   assert.deepEqual((await calendar()).structure.items, []);
   step('texts that can’t be used stand in the same one question, and a calendar with a fault can be saved');
 
+  // the steps of a new calendar: untouched they ask nothing, and what was typed in them does not go without a word
+  const steps = async () => {
+    await openEditor();
+    await at('cal-new').click();
+    await at('tpl-wizard').click();
+  };
+  const unfinished = async (name) => {
+    await at('kept-question').waitFor();
+    assert.match(await at('kept-question').innerText(), new RegExp(`The new calendar “${name}” is not finished\\.`));
+  };
+  await open();
+  await reopenProject();
+  await steps();
+  await at('wz-next').click();
+  await gone(closeWindow);
+  await open();
+  await reopenProject();
+  await steps();
+  await at('wz-name').fill('Harbour'); // not left
+  await closeWindow();
+  await unfinished('Harbour');
+  await at('kept-back').click();
+  assert.equal(await at('wz-name').inputValue(), 'Harbour');
+  await at('wz-shape').getByText('No years: a running count').click();
+  await at('cal-cancel').click();
+  await unfinished('Harbour');
+  await at('kept-back').click();
+  await at('cal-done').click();
+  await unfinished('Harbour');
+  await at('kept-back').click();
+  await closeProjectNow();
+  await unfinished('Harbour');
+  await at('kept-leave').click();
+  await at('open-project').waitFor();
+  await reopenProject();
+  await steps();
+  await at('wz-name').fill('Harbour');
+  while (!(await at('wz-create').count())) await at('wz-next').click();
+  await at('wz-create').click(); // no question: this is the end of the steps
+  await at('cal-item').filter({ hasText: 'Harbour' }).waitFor();
+  await at('cal-new').click();
+  await at('tpl-wizard').click();
+  await at('wz-name').fill('Second');
+  await closeWindow();
+  await question().waitFor(); // now the editor has changes too: one question
+  assert.match(await question().innerText(), /The new calendar “Second” is not finished\./);
+  await gone(() => at('draft-drop').click());
+  step('what was typed in the steps of a new calendar is asked about, in the same question; untouched steps ask nothing');
+
+  // the calendars can't be applied: nothing closes, the editor keeps the changes
+  const saveThatFails = () =>
+    at('draft-save').evaluate((b) => {
+      const now = Date.now;
+      Date.now = () => {
+        throw new Error('made for the test');
+      };
+      b.click();
+      setTimeout(() => (Date.now = now), 200);
+    });
+  const leftOpen = async () => {
+    await at('toasts').getByText(/left open.*made for the test/).first().waitFor();
+    await win.waitForTimeout(1500);
+    assert.deepEqual([await windows(), await editor().count(), await at('open-project').count(), await at('cf-name').inputValue()], [1, 1, 0, 'Does not apply']);
+  };
+  await open();
+  await reopenProject();
+  await openEditor();
+  await rename('Does not apply');
+  await closeWindow();
+  await question().waitFor();
+  await saveThatFails();
+  await leftOpen();
+  await closeProjectNow();
+  await question().waitFor();
+  await saveThatFails();
+  await leftOpen();
+  await closeProjectNow();
+  await at('draft-drop').click();
+  await at('open-project').waitFor();
+  await reopenProject();
+  await openEditor();
+  await rename('Does not apply');
+  await closeWindow();
+  await gone(() => at('draft-drop').click());
+  step('calendars that can’t be applied leave the window and the project open, with a message; without them still closes');
+
   // a save that failed is made up for before the question comes up
   const crown = async () => {
     const names = await fs.readdir(path.join(dir, 'entries'));

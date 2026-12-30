@@ -71,6 +71,8 @@ export interface Question {
 const inTrash = (name: string) => `.trash/${new Date().toISOString().replace(/[:.]/g, '-')}--${name}`;
 const nameIn = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const NOT_SHOWN = 'The app could not ask which version of an entry to keep.';
+/** closing stops when what a window inside the app holds can't be taken over */
+const notApplied = (err: unknown) => `The project was left open, because the changes to the calendars could not be applied: ${reasonOf(messageOf(err))}.`;
 const messageOf = (err: unknown) => (err instanceof Error && err.message ? err.message : String(err));
 /** without what Electron puts before an error of the main process */
 const reasonOf = (message: string) => message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '').replace(/\.$/, '');
@@ -465,8 +467,15 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
       const ask = draft.current;
       if (!ask) return state();
       waitForWriter(true);
+      const stay = { unsaved: false, name: '', stay: true };
       return askDraft(ask)
-        .then((go) => (go ? state(go) : { unsaved: false, name: '', stay: true }))
+        .then((go) => (go ? state(go) : stay))
+        .catch((err: unknown) => {
+          // without an answer of its own the window would close, as for a page that does not answer
+          console.error(err);
+          tell.current(notApplied(err));
+          return stay;
+        })
         .finally(() => waitForWriter(false));
     });
   }, [saveEverything, leave, hasUnsaved, fail, goOn, waitForWriter, askDraft]);
@@ -647,7 +656,12 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     }
     const knew = failed.current; // the badge said that saving does not work
     let choice: 'save' | 'discard' | 'cancel' = 'save';
-    go?.();
+    try {
+      go?.();
+    } catch (err) {
+      console.error(err);
+      throw new Error(notApplied(err));
+    }
     if (hasUnsaved()) {
       mine.boxes.add('project');
       choice = await api.askUnsaved(mine.project!.name).finally(() => mine.boxes.delete('project'));

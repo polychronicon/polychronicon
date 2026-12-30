@@ -13,7 +13,7 @@ import type { Project } from '../../core/model';
 import { useModal } from '../useModal';
 import type { Leaving } from '../useProject';
 import { YearInput } from './fields';
-import { AskKept, KeptIn, KeptProvider, type KeptText, useKept } from './kept';
+import { AskKept, KeptIn, KeptProvider, type KeptText, STEPS, useKept } from './kept';
 import { MatchingSection } from './Matching';
 import { NewCalendar } from './NewCalendar';
 import { Relationships } from './Relationships';
@@ -91,9 +91,9 @@ export function CalendarEditor({ project, initial, onApply, onClose, onLeaving }
 
   const kept = useKept();
   const [asking, setAsking] = useState<{ list: KeptText[]; say: string; then: () => void } | null>(null);
-  /** `then`, after a question when a field in this part of the editor holds something that can't be saved. `say`: the button that goes on */
-  const leave = (part: string, say: string, then: () => void) => {
-    const list = Object.entries(kept.texts).flatMap(([id, text]) => (id.startsWith(part) ? [text] : []));
+  /** `then`, after a question when a field in this part of the editor holds something that can't be saved. `say`: the button that goes on. `but`: no reason to ask */
+  const leave = (part: string, say: string, then: () => void, but?: string) => {
+    const list = Object.entries(kept.texts).flatMap(([id, text]) => (id.startsWith(part) && id !== but ? [text] : []));
     const go = () => (kept.forget((id) => id.startsWith(part)), then());
     if (list.length) setAsking({ list, say, then: go });
     else go();
@@ -250,7 +250,7 @@ export function CalendarEditor({ project, initial, onApply, onClose, onLeaving }
             </nav>
             {sel === 'new' || !def || !sectionProps ? (
               <div className="cal-main wide">
-                <NewCalendar calendars={cals} onCreate={create} leave={(say, then) => leave('new ', say, then)} />
+                <NewCalendar calendars={cals} onCreate={create} leave={(say, then, creating) => leave('new ', say, then, creating ? STEPS : undefined)} />
               </div>
             ) : (
               <>
@@ -407,7 +407,7 @@ function AskDraft({ changes, faults, texts, onSave, onDrop, onBack }: { changes:
         {faults && <p className="error small">{faults}</p>}
         {texts.length > 0 && (
           <>
-            <p className="small">{texts.length === 1 ? 'What is in one field can’t be saved, and is gone either way:' : `What is in ${texts.length} fields can’t be saved, and is gone either way:`}</p>
+            <p className="small">This can’t be saved, and is gone either way:</p>
             <ul className="kept-list">
               {texts.slice(0, 6).map((x, i) => (
                 <li key={i}>

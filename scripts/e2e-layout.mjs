@@ -530,6 +530,11 @@ for (const shape of ['Months with set lengths', 'Months follow a moon', 'Moon mo
     await at('wz-next').click();
   }
   await at('cal-item').first().click();
+  // the steps count as begun with another shape than they start with, and leaving them asks
+  if (await at('kept-question').count()) {
+    await look(`leaving the steps, ${shape}`, '.modal');
+    await at('kept-leave').click();
+  }
 }
 await at('cal-tab-relations').click();
 await at('rel-table').waitFor();
@@ -576,6 +581,11 @@ await at('tpl-count').click();
 await at('cal-section-year').click();
 await win.locator('.cal-main td input').first().fill(word(40));
 await look('a calendar that counts days', '.cal-main');
+await at('project-menu').dispatchEvent('click'); // the editor covers the toolbar
+await at('close-project').dispatchEvent('click');
+await at('draft-question').waitFor();
+await look('closing with changes in the calendar window', '.modal');
+await at('draft-back').click();
 await at('cal-done').click();
 await at('calendar-editor').waitFor({ state: 'detached' });
 await card('winter').click();
