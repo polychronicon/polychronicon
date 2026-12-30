@@ -254,6 +254,35 @@ await pick('three');
 assert.deepEqual([await at('date-year').inputValue(), await at('date-year-1').inputValue()], ['3300', 'soon']);
 step('words go to another calendar and back, and a date that can’t be read gets empty fields for a second one');
 
+// Calendars without a match share no days: a date keeps its words there, although all of it can be read
+await pick('one');
+await at('date-year').fill('305');
+await at('date-month').selectOption(months[0]);
+await at('date-day').fill('3');
+await at('date-day').press('Tab');
+await save();
+const written = (await file('one')).split('tags:')[1].split('created:')[0];
+const fields = async () => [await at('date-year').inputValue(), await at('date-month').inputValue(), await at('date-day').inputValue()];
+const unchanged = ['305', months[0], '3'];
+await at('date-calendar').selectOption(second.id);
+await settle();
+assert.deepEqual(await fields(), unchanged, 'the words stay in a calendar that is not matched');
+assert.match((await reasons()).join(), /no month called/, 'and what that calendar does not have is a mistake');
+await shot('not-matched');
+await win.locator('.toolbar button', { hasText: 'Undo' }).click();
+await settle();
+assert.equal(await at('date-calendar').inputValue(), first.id, 'one step of undo');
+assert.deepEqual(await fields(), unchanged);
+await at('date-calendar').selectOption(second.id);
+await at('date-calendar').selectOption(first.id);
+await settle();
+await save();
+assert.equal((await file('one')).split('tags:')[1].split('created:')[0], written, 'there and back');
+await at('date-add-calendar').click();
+await settle();
+assert.equal(await at('date-year-1').inputValue(), '', 'nothing to convert with: empty fields');
+step('a date keeps its words in a calendar that is not matched, and a second date is not made up');
+
 // 7. The calendar editor: a fault does not stop "Done"
 const editor = at('calendar-editor');
 const openEditor = async () => {

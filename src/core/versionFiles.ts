@@ -85,6 +85,11 @@ export interface OfEntry {
   text: string;
   /** null: not known */
   main: string | null;
+  /**
+   * A project.json of then, with every calendar that a version with this text had under this main one, each as the last of them had it, and
+   * the matches of those. Null: not known.
+   */
+  project: string | null;
 }
 
 // ---- how much is gone ----------------------------------------------------------

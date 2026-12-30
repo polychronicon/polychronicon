@@ -166,6 +166,16 @@ describe('the versions in the folder', () => {
     expect(await whole(id)).toEqual(files);
   });
 
+  it('every text of an entry with every calendar of the versions under that main one, each as the last of them had it', async () => {
+    const with_ = (calendars: string[], matches: string[][] = []) =>
+      world({ a: 'same' }, { 'project.json': JSON.stringify({ calendars: calendars.map((x) => ({ id: x[0], name: x })), matches: matches.map(([id, a, b]) => ({ id, a, b })) }) });
+    await addVersion(root, with_(['m', 'x1', 'y1'], [['mx', 'm', 'x'], ['my', 'm', 'y']]), at(1));
+    await addVersion(root, with_(['m', 'y2']), at(2));
+    const [only, ...more] = await versionsOfEntry(root, 'a');
+    expect([more, only.main]).toEqual([[], 'm']);
+    const then = JSON.parse(only.project!);
+    expect([then.calendars.map((c: { name: string }) => c.name), then.matches.map((m: { id: string }) => m.id)]).toEqual([['m', 'y2', 'x1'], ['mx']]);
+  });
   it('every text of an entry with the main calendar of its time, once for each', async () => {
     const under = (main: string, body: string, more: Files = {}) => world({ a: body }, { 'project.json': JSON.stringify({ calendars: [{ id: main }] }), ...more });
     await addVersion(root, under('one', 'first'), at(1));

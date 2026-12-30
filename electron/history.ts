@@ -142,28 +142,52 @@ export async function readStored(root: string, names: string[]): Promise<Record<
   return out;
 }
 
+/** what a project.json says about calendars */
+interface Then {
+  calendars: { id: string }[];
+  matches?: { id: string; a: string; b: string }[];
+}
+
+/** `all`, with the calendars of `older` that it does not have, and their matches. */
+function withOlder(all: Then, older: Then): Then {
+  const more = older.calendars.filter((c) => !all.calendars.some((x) => x.id === c.id));
+  if (!more.length) return all;
+  const matches = (older.matches ?? []).filter((m) => more.some((c) => c.id === m.a || c.id === m.b) && !all.matches?.some((x) => x.id === m.id));
+  return { ...all, calendars: [...all.calendars, ...more], matches: [...(all.matches ?? []), ...matches] };
+}
+
 /**
- * The main calendars under which the texts of one entry were kept, by the name of the text, those of later versions first. A version that
- * can't be read says nothing.
+ * The main calendars under which the texts of one entry were kept, by the name of the text, those of later versions first, each with the
+ * calendars of that time. A version that can't be read says nothing.
  */
-async function mainsOfEntry(root: string, id: string): Promise<Map<string, Set<string>>> {
+async function mainsOfEntry(root: string, id: string): Promise<Map<string, Map<string, Then>>> {
   const { version } = reader(root, (x) => isStored(x) && (pathOf(x) === 'project.json' || isOfEntry(x, id)));
-  const projects = new Map<string, Promise<string | null>>();
-  const mainOf = (name: string) => {
+  const projects = new Map<string, Promise<Then | null>>();
+  const read = (name: string) => {
     if (!projects.has(name))
-      projects.set(name, readStored(root, [name]).then((x) => JSON.parse(x[name]!).calendars[0].id as string).catch(() => null));
+      projects.set(name, readStored(root, [name]).then((x) => {
+        const all = JSON.parse(x[name]!) as Then;
+        return typeof all.calendars[0].id === 'string' ? all : null;
+      }).catch(() => null));
     return projects.get(name)!;
   };
   const ids = await versionFiles(root).catch(() => []);
-  const found: [string[], string][] = [];
+  const found: [string[], Then][] = [];
   await each(ids.map((_, i) => i), async (i) => {
     const names = (await version(ids[i]).catch(() => null))?.names;
     const project = names?.['project.json'];
-    const main = project ? await mainOf(project) : null;
-    if (main) found[i] = [Object.values(names!).filter((x) => x.startsWith('entries/') && isOfEntry(x, id)), main];
+    const then = project ? await read(project) : null;
+    if (then) found[i] = [Object.values(names!).filter((x) => x.startsWith('entries/') && isOfEntry(x, id)), then];
   });
-  const out = new Map<string, Set<string>>();
-  found.forEach(([names, main]) => names.forEach((x) => out.set(x, (out.get(x) ?? new Set()).add(main))));
+  const out = new Map<string, Map<string, Then>>();
+  found.forEach(([names, then]) =>
+    names.forEach((x) => {
+      const mains = out.get(x) ?? new Map<string, Then>();
+      const main = then.calendars[0].id;
+      const all = mains.get(main);
+      out.set(x, mains.set(main, all ? withOlder(all, then) : then));
+    }),
+  );
   return out;
 }
 
@@ -174,5 +198,9 @@ async function mainsOfEntry(root: string, id: string): Promise<Map<string, Set<s
 export async function versionsOfEntry(root: string, id: string): Promise<OfEntry[]> {
   const all = await readStored(root, (await namesIn(root, 'entries')).filter((x) => isStored(x) && isOfEntry(x, id)));
   const mains = await mainsOfEntry(root, id);
-  return Object.entries(all).flatMap(([name, text]) => (text === null ? [] : [...(mains.get(name) ?? [null])].map((main) => ({ name, text, main }))));
+  return Object.entries(all).flatMap<OfEntry>(([name, text]) => {
+    if (text === null) return [];
+    const under = [...(mains.get(name) ?? [])];
+    return under.length ? under.map(([main, then]) => ({ name, text, main, project: JSON.stringify(then) })) : [{ name, text, main: null, project: null }];
+  });
 }

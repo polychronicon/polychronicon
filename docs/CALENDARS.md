@@ -25,6 +25,9 @@ Matches are worked through outwards from the main calendar. The first match that
 places it (●). Every further match is a check (✓ agrees, ✗ disagrees by N days). A calendar without a
 match is flagged *not matched* and sits at a placeholder position.
 
+A date that the writer moves to another calendar is converted only when both calendars are placed. Otherwise, and
+when one of them has a fault, its words stay, and what the new calendar cannot read is shown as a mistake.
+
 ## How a year is built
 
 | Option | What it does |
