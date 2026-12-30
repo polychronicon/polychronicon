@@ -573,3 +573,22 @@ describe('the room on the line in the files', () => {
     expect(arrangeFree(written())).not.toHaveProperty('room');
   });
 });
+
+describe('the first time the room is written down, an end that goes', () => {
+  const project = () => arranged(timeline({ c0: 1190, c1: null, c2: null, c3: 1200, c4: 1200, c5: 1200 }, ['c0>c2', 'c4>c5', 'c1>c4', 'c2>c1', 'c2>c4']));
+  const years = (p: Project) => layoutOf(p).scale.segments.map((s) => Math.round(s.x1 - s.x0));
+  const ways: [string, (p: Project) => Project][] = [
+    ['deleted', (p) => ok(ops.deleteEntry(p, 'c4')).project],
+    ['hidden', (p) => ({ ...p, entries: { ...p.entries, c4: { ...p.entries.c4, hidden: true } } })],
+    ['without its date', (p) => ok(ops.setTags(p, 'c4', [])).project],
+  ];
+
+  it.each(ways)('is handed to another card of its date: %s', (_, go) => {
+    const p = project();
+    expect(p.room).toBeUndefined();
+    const after = keepPlaces(p, go(p));
+    expect(years(after)).toEqual(years(p));
+    // where the connections that are left ask for the same room, nothing needs to be written
+    if (after.room) expect(after.room).toEqual([['c0', expect.stringMatching(/^c[35]$/), 3]]); // once
+  });
+});

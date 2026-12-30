@@ -103,28 +103,33 @@ function keepRoom(was: Project, now: Project): Project {
   const [g, day] = [graphOf(now), dayOfFn(now)];
   const needs = roomNeeds(g, topoOrder(g), day);
   const added = needs.filter((n) => !was.entries[n.card]).map((n) => n.room);
-  if (kept) {
-    // an end that lost its date, or is gone: another card of that date holds the room
-    const dayWas = dayOfFn(was);
-    const holder = (id: string) => {
-      const d = day(id) === null || !g.preds.has(id) ? dayWas(id) : null;
-      return d === null ? id : (g.ids.find((x) => day(x) === d) ?? id);
-    };
-    const room = kept.map((line): Room => (isRoom(line) ? [holder(line[0]), holder(line[1]), line[2]] : line));
-    for (const [a, b, n] of added) {
-      const at = room.findIndex((line) => isRoom(line) && line[0] === a && line[1] === b);
-      if (at < 0) room.push([a, b, n]);
-      else if (room[at][2] < n) room[at] = [a, b, n];
+  const [before, dayWas] = [graphOf(was), dayOfFn(was)];
+  const asWas = kept ?? roomNeeds(before, topoOrder(before), dayWas).map((n) => n.room);
+  // an end that lost its date, is hidden or is gone: another card of that date holds the room
+  const holder = (id: string) => {
+    const d = day(id) === null || !g.preds.has(id) ? dayWas(id) : null;
+    return d === null ? id : (g.ids.find((x) => day(x) === d) ?? id);
+  };
+  // each stretch once, with the most room that is asked for it
+  const room: Room[] = [];
+  for (const line of [...asWas, ...added]) {
+    if (!isRoom(line)) {
+      room.push(line);
+      continue;
     }
-    return JSON.stringify(room) === JSON.stringify(kept) ? now : { ...now, room };
+    const [a, b, n] = [holder(line[0]), holder(line[1]), line[2]];
+    const at = room.findIndex((x) => isRoom(x) && x[0] === a && x[1] === b);
+    if (at < 0) room.push([a, b, n]);
+    else if (room[at][2] < n) room[at] = [a, b, n];
   }
-  const before = graphOf(was);
-  // both with the dates of now, so that a change of dates alone writes nothing down
-  const expected = roomWidths(roomNeeds(before, topoOrder(before), day).map((n) => n.room), day);
+  if (kept) return JSON.stringify(room) === JSON.stringify(kept) ? now : { ...now, room };
+  // Both with the dates of now, so that a change of dates alone writes nothing down; but not where a date stays and only its card goes.
+  const handedOn = before.ids.some((id) => holder(id) !== id);
+  const expected = handedOn ? roomWidths(room, day) : roomWidths(roomNeeds(before, topoOrder(before), day).map((n) => n.room), day);
   for (const [key, width] of roomWidths(added, day)) expected.set(key, Math.max(width, expected.get(key) ?? 0));
   const computed = roomWidths(needs.map((n) => n.room), day);
   if (computed.size === expected.size && [...computed].every(([key, width]) => expected.get(key) === width)) return now;
-  return { ...now, room: [...roomNeeds(before, topoOrder(before), dayOfFn(was)).map((n) => n.room), ...added] };
+  return { ...now, room };
 }
 
 function keepManual(was: Project, now: Project): Project {
