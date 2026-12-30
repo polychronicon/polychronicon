@@ -241,6 +241,8 @@ counts.
 *   A restore goes through `store.restore`, which keeps the present first and changes nothing when that fails. It counts `restored`, which makes the
     page of a novel anew: that page holds its own text and order.
 *   In a test, the time of the recorder moves on when `Date.now` in the window is replaced (`later` in `scripts/e2e-history.mjs`).
+*   **A save can come while a version is being written:** `Recorder.keep` must not put its older state over it. In a test, wait for the words to be in the file before
+    deleting them, and for the version before opening the window: a fixed time is not enough. `docs/handover/2026-12-30-version-before-deletion.md`
 
 ### Exporting
 

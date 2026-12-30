@@ -77,8 +77,11 @@ export class Recorder {
   async keep(files: Files, why: Why, name?: string): Promise<void> {
     await this.running;
     const state = { files: forHistory(files), at: this.outside.now() };
+    const before = this.prev;
     await this.add({ ...state, why, name });
-    [this.high, this.prev, this.last, this.changed] = [state, state, state.at, true];
+    // a save that came while it was written is newer than this state: what it brought must still count when it is deleted
+    if (this.prev === before) this.high = this.prev = state;
+    [this.last, this.changed] = [state.at, true];
   }
 
   /** Before the app closes: also try again what failed. Null: there is nothing to wait for. Never ends with an error. */
