@@ -11,7 +11,7 @@ import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
 import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, type Link, type ManualPos, type Project } from '../core/model';
-import { checkConnect } from '../core/ops';
+import { checkConnect, putBetween } from '../core/ops';
 import type { Settings } from './settings';
 import { useAsset } from './useAsset';
 
@@ -57,6 +57,8 @@ interface Props {
   onSelect: (s: Selection) => void;
   onOpen: (id: string) => void;
   onConnect: (source: string, target: string) => void;
+  /** the point of a connection was dropped onto a card */
+  onPutBetween: (linkId: string, id: string) => void;
   onMoveMany: (moves: Move[]) => void;
   /** `zoom` gets the pixels per day as they are now, and returns the new ones */
   onZoomTime: (zoom: (pxPerDay: number) => number, screenX: number) => void;
@@ -87,6 +89,8 @@ type Drag = { cx: number; cy: number; startX: number; startY: number; moved: boo
   /** `grab`: where the pointer holds the card `anchor`, from its corner */
   | { kind: 'cards'; anchor: string; ids: string[]; grab: { x: number; y: number }; collapseTo: string | null }
   | { kind: 'connect'; source: string; hover: string | null; valid: boolean; reason?: string }
+  /** the point of the connection `link` is dragged, to put a card in its middle */
+  | { kind: 'between'; link: Link; hover: string | null; valid: boolean; reason?: string }
 );
 
 export function Timeline(props: Props) {
@@ -190,6 +194,7 @@ export function Timeline(props: Props) {
     return el?.getAttribute('data-link-id') ?? null;
   };
 
+  const isLine = (d: Drag | null) => d?.kind === 'connect' || d?.kind === 'between';
   const cancelConnect = () => {
     suppressMenuUntil.current = Date.now() + 1500;
     setDrag(null);
@@ -247,9 +252,27 @@ export function Timeline(props: Props) {
     const c = hover ? checkConnect(project, d.source, hover) : null;
     return { hover, valid: !!c?.ok, reason: !c ? undefined : c.ok ? (orderReason(project, d.source, hover!) ?? undefined) : c.reason };
   };
+  // The pointer is taken only once it moves, or a click on the point would not arrive there.
+  const onPointerDownDot = (e: React.PointerEvent, link: Link) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    if (prompt) setPrompt(null);
+    setDrag({ kind: 'between', cx: e.clientX, cy: e.clientY, startX: e.clientX, startY: e.clientY, moved: false, link, hover: null, valid: false });
+  };
+  /** the card under the dragged point, other than the two ends; whether it can go in the middle, and why not or what will be wrong */
+  const middleAt = (d: Drag & { kind: 'between' }, cx: number, cy: number) => {
+    const under = entryUnder(cx, cy);
+    const hover = under === d.link.source || under === d.link.target ? null : under;
+    if (!hover) return { hover, valid: false, reason: undefined };
+    const r = putBetween(project, d.link.id, hover);
+    if (!r.ok) return { hover, valid: false, reason: r.reason };
+    const wrong = [orderReason(r.project, d.link.source, hover), orderReason(r.project, hover, d.link.target)].filter(Boolean);
+    return { hover, valid: true, reason: [...new Set(wrong)].join(' ') || undefined };
+  };
   // the wheel moves other cards under the pointer
   useLayoutEffect(() => {
     if (drag?.kind === 'connect' && drag.moved) setDrag({ ...drag, ...aimedAt(drag, drag.cx, drag.cy) });
+    if (drag?.kind === 'between' && drag.moved) setDrag({ ...drag, ...middleAt(drag, drag.cx, drag.cy) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewport, layout]);
 
@@ -272,7 +295,7 @@ export function Timeline(props: Props) {
     const d = dragRef.current;
     if (!d) return;
     // Right button pressed while holding a connection: drop the line, no menu.
-    if (d.kind === 'connect' && (e.buttons & 2) === 2) {
+    if (isLine(d) && (e.buttons & 2) === 2) {
       cancelConnect();
       return;
     }
@@ -298,11 +321,14 @@ export function Timeline(props: Props) {
       setDrag({ ...d, ...at, grab, moved });
     } else if (d.kind === 'connect') {
       setDrag({ ...d, ...at, ...aimedAt(d, e.clientX, e.clientY), moved: true });
+    } else if (d.kind === 'between' && (d.moved || far > 4)) {
+      if (!d.moved) host.current!.setPointerCapture?.(e.pointerId);
+      setDrag({ ...d, ...at, ...middleAt(d, e.clientX, e.clientY), moved: true });
     }
   };
 
   const onMouseDown = (e: React.MouseEvent) => {
-    if (e.button === 2 && dragRef.current?.kind === 'connect') cancelConnect();
+    if (e.button === 2 && isLine(dragRef.current)) cancelConnect();
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
@@ -333,6 +359,9 @@ export function Timeline(props: Props) {
         const w = toWorld(e.clientX, e.clientY);
         setPrompt({ source: d.source, wx: w.x, wy: w.y });
       }
+    } else if (d.kind === 'between' && d.moved) {
+      const id = entryUnder(e.clientX, e.clientY);
+      if (id && id !== d.link.source && id !== d.link.target) props.onPutBetween(d.link.id, id);
     }
     setDrag(null);
   };
@@ -343,7 +372,7 @@ export function Timeline(props: Props) {
       suppressMenuUntil.current = 0;
       return;
     }
-    if (dragRef.current?.kind === 'connect') {
+    if (isLine(dragRef.current)) {
       cancelConnect();
       suppressMenuUntil.current = 0;
       return;
@@ -576,9 +605,11 @@ export function Timeline(props: Props) {
   };
   const tinted = layout.hasDates && !!cal.def.eraTint && !hideLine;
 
-  const cursorClass = drag?.kind === 'pan' && drag.moved ? 'grabbing' : drag?.kind === 'connect' ? 'connecting' : drag?.kind === 'box' ? 'boxing' : '';
+  const between = drag?.kind === 'between' && drag.moved ? drag : null;
+  const titleOf = (id: string) => project.entries[id]?.title || 'Untitled';
+  const cursorClass = drag?.kind === 'pan' && drag.moved ? 'grabbing' : drag?.kind === 'connect' || between ? 'connecting' : drag?.kind === 'box' ? 'boxing' : '';
   const box = drag?.kind === 'box' && drag.moved ? boxOf(drag) : null;
-  const aim = drag?.kind === 'connect' ? toWorld(drag.cx, drag.cy) : null;
+  const aim = drag?.kind === 'connect' || between ? toWorld(drag!.kind === 'connect' ? drag!.cx : between!.cx, drag!.kind === 'connect' ? drag!.cy : between!.cy) : null;
   const promptSource = prompt ? project.entries[prompt.source] : null;
 
   return (
@@ -664,7 +695,7 @@ export function Timeline(props: Props) {
           {lines.links.map(({ l, d }) => {
             const selected = selection?.kind === 'link' && selection.id === l.id;
             return (
-              <g key={l.id} className={`edge ${selected ? 'selected' : ''} ${hoverLink === l.id ? 'hover' : ''}`}>
+              <g key={l.id} className={`edge ${selected ? 'selected' : ''} ${hoverLink === l.id ? 'hover' : ''} ${between?.link.id === l.id && between.hover && between.valid ? 'going' : ''}`}>
                 <path
                   d={d}
                   className="edge-hit"
@@ -684,6 +715,16 @@ export function Timeline(props: Props) {
             if (!s) return null;
             const { d } = lineTo(s, aim.x, aim.y);
             return <path d={d} className={`edge-line pending ${drag.hover ? (!drag.valid ? 'bad' : drag.reason ? 'late' : 'ok') : ''}`} />;
+          })()}
+          {between && aim && (() => {
+            const s = posOf(between.link.source);
+            const t = posOf(between.link.target);
+            const m = between.hover ? posOf(between.hover) : undefined;
+            if (!s || !t) return null;
+            // over a card, the two lines that there will be; elsewhere, from both ends to the pointer
+            const ds = m ? [lineBetween(s, m, [], 0).d, lineBetween(m, t, [], 0).d] : [lineTo(s, aim.x, aim.y).d, `M ${aim.x} ${aim.y} L ${t.x} ${t.y + CARD_H / 2}`];
+            const state = m ? (!between.valid ? 'bad' : between.reason ? 'late' : 'ok') : '';
+            return ds.map((d, i) => <path key={i} d={d} className={`edge-line pending ${state}`} data-testid="between-line" />);
           })()}
           {prompt && (() => {
             const s = posOf(prompt.source);
@@ -724,7 +765,8 @@ export function Timeline(props: Props) {
               zoom={viewport.scale}
               x={mx}
               y={my}
-              hovered={hoverLink === l.id}
+              hovered={hoverLink === l.id && !between}
+              onGrab={(e) => onPointerDownDot(e, l)}
               editing={editingLink === l.id}
               onHover={(h) => setHoverLink((cur) => (h ? l.id : cur === l.id ? null : cur))}
               onEdit={() => {
@@ -753,7 +795,9 @@ export function Timeline(props: Props) {
           const wrong = props.signs.card(e.id).filter((m) => m.kind !== 'place' || !dragged);
           const why = [reasonsOf(wrong), dragged && p.wrong ? whyWrongPlace(project, e.id, p.wrong) : ''].filter(Boolean).join('\n');
           const connectState =
-            drag?.kind === 'connect' && drag.hover === e.id ? (drag.valid ? 'drop-ok' : 'drop-bad') : drag?.kind === 'connect' && drag.source === e.id ? 'drop-src' : '';
+            (drag?.kind === 'connect' || between) && (drag as { hover: string | null }).hover === e.id
+              ? (drag as { valid: boolean }).valid ? 'drop-ok' : 'drop-bad'
+              : (drag?.kind === 'connect' && drag.source === e.id) || between?.link.source === e.id || between?.link.target === e.id ? 'drop-src' : '';
           return (
             <Card
               key={e.id}
@@ -785,6 +829,21 @@ export function Timeline(props: Props) {
       {drag?.kind === 'connect' && aim && drag.hover && drag.reason && (
         <div className={`connect-reason ${drag.valid ? 'late' : ''}`} style={{ left: viewport.x + aim.x * viewport.scale + 14, top: viewport.y + aim.y * viewport.scale + 14 }}>
           {drag.reason}
+        </div>
+      )}
+
+      {between && aim && (
+        <div className={`connect-reason ${between.hover && !between.valid ? '' : between.reason ? 'late' : 'plan'}`} data-testid="between-label" style={{ left: viewport.x + aim.x * viewport.scale + 14, top: viewport.y + aim.y * viewport.scale + 14 }}>
+          {!between.hover ? (
+            `Drop on a card to put it between “${titleOf(between.link.source)}” and “${titleOf(between.link.target)}”.`
+          ) : !between.valid ? (
+            between.reason
+          ) : (
+            <>
+              <div>{[between.link.source, between.hover, between.link.target].map((id) => `“${titleOf(id)}”`).join(' → ')}</div>
+              {between.reason && <div>{between.reason}</div>}
+            </>
+          )}
         </div>
       )}
 
@@ -942,6 +1001,7 @@ function LinkDot(props: {
   sourceTitle: string;
   targetTitle: string;
   onHover: (h: boolean) => void;
+  onGrab: (e: React.PointerEvent) => void;
   onEdit: () => void;
   onDone: (note: string) => void;
   onDelete: () => void;
@@ -954,7 +1014,7 @@ function LinkDot(props: {
     <div className="link-dot-wrap" style={{ left: x, top: y, transform: `scale(${1 / props.zoom})` }} data-link-dot={link.id} data-link-id={link.id}>
       <button
         className={`link-dot ${props.why ? 'wrong' : has ? 'filled' : 'empty'}`}
-        onPointerDown={(e) => e.button === 0 && e.stopPropagation()}
+        onPointerDown={props.onGrab}
         onPointerEnter={() => props.onHover(true)}
         onPointerLeave={() => props.onHover(false)}
         onClick={(e) => {

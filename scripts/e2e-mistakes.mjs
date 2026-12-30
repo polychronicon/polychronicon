@@ -228,6 +228,19 @@ await open();
 await fit();
 assert.equal(await card('mid').count(), 0, 'it is hidden');
 assert.match(await at('bridge-sign').getByTestId('sign').getAttribute('aria-label'), /^“The siege” \(3300\) comes before “The wedding”/);
+// the dashed line has no connection of its own: its sign can't be dragged, and dragging it moves nothing
+{
+  const from = await at('bridge-sign').boundingBox();
+  const to = await card('feast').boundingBox();
+  const view = await win.locator('.world').getAttribute('style');
+  await win.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(to.x + 24, to.y + 14, { steps: 8 });
+  assert.equal(await at('between-label').count(), 0);
+  await win.mouse.up();
+  await settle();
+  assert.deepEqual([await win.locator('.world').getAttribute('style'), await at('toasts').innerText()], [view, '']);
+}
 await at('bridge-sign').click();
 await settle();
 assert.equal(await win.locator('.inspector').getByTestId('reason').count(), 1, 'a click on it gives the reason');
@@ -287,6 +300,162 @@ await win.locator('[data-testid="mistake"][data-kind="calendar"]').getByTestId('
 await at('calendar-editor').waitFor();
 await at('cal-cancel').click();
 step('a calendar with a fault has a sign, and so have the cards that have no place because of it');
+
+// 10. The point of a connection, dragged onto a card, puts that card in its middle
+await app.close();
+const mid = path.join(base, 'Middle');
+await fs.cp(dir, mid, { recursive: true });
+await fs.rm(path.join(mid, 'entries'), { recursive: true });
+await fs.rm(path.join(mid, 'novels'), { recursive: true });
+await fs.mkdir(path.join(mid, 'entries'));
+for (const [id, title, year] of [['one', 'One', 3200], ['two', 'Two', 3208], ['three', 'Three', 3216], ['late', 'Late', 3224], ['before', 'Before', null]]) await fs.writeFile(path.join(mid, 'entries', `${id}--${id}.md`), entry(id, title, year));
+all.calendars = [calendar]; // the one without the fault
+await fs.writeFile(path.join(mid, 'project.json'), JSON.stringify({ ...all, meant: undefined }, null, 2) + '\n');
+const first = [{ id: 'm1', source: 'one', target: 'three', note: 'because of the letter' }, { id: 'm2', source: 'before', target: 'one', note: '' }];
+await fs.writeFile(path.join(mid, 'timeline.json'), JSON.stringify({ format: 'polychronicon-project', version: 3, links: first, manual: {} }, null, 2) + '\n');
+const linksNow = async () => {
+  await save();
+  return JSON.parse(await fs.readFile(path.join(mid, 'timeline.json'), 'utf8')).links;
+};
+const pairs = async () => (await linksNow()).map((l) => `${l.source}>${l.target}`).sort();
+const places = () => win.$$eval('.card', (els) => els.map((e) => `${e.dataset.entryId} ${e.style.left} ${e.style.top}`).sort());
+await launch(mid);
+await at('open-project').click();
+await win.waitForSelector('.card');
+await settle(500);
+await fit();
+const dot = win.locator('[data-link-dot="m1"] button');
+const label = at('between-label');
+/** takes the point of the connection from One to Three and holds it over a card, or over an empty spot */
+const drag = async (to) => {
+  const d = await dot.boundingBox();
+  await win.mouse.move(d.x + d.width / 2, d.y + d.height / 2);
+  await win.mouse.down();
+  const b = to && (await card(to).boundingBox());
+  const tl = await at('timeline').boundingBox();
+  await win.mouse.move(b ? b.x + 24 : tl.x + 40, b ? b.y + 14 : tl.y + 40, { steps: 8 });
+  await settle(100);
+};
+const drop = async () => {
+  await win.mouse.up();
+  await settle();
+};
+// a card that is moved by hand, down only: from then on every card has its place in the file
+const l = await card('late').boundingBox();
+await win.mouse.move(l.x + 60, l.y + 20);
+await win.mouse.down();
+await win.mouse.move(l.x + 60, l.y + 140, { steps: 6 });
+await win.mouse.up();
+await settle();
+assert.ok((await card('late').boundingBox()).y - l.y > 80, 'the card was moved: every card can be seen');
+const stood = await places();
+
+await drag(null);
+assert.equal(await label.innerText(), 'Drop on a card to put it between “One” and “Three”.');
+await drop();
+assert.equal(await at('drop-prompt').count(), 0);
+await drag('two');
+assert.equal(await label.innerText(), '“One” → “Two” → “Three”');
+assert.deepEqual([await at('between-line').count(), await win.locator('.card.drop-ok').count(), await win.locator('.card.drop-src').count()], [2, 1, 2]);
+await shot('middle');
+await win.keyboard.press('Escape');
+assert.equal(await label.count(), 0);
+await drop();
+await drag('two');
+await win.mouse.down({ button: 'right' });
+await win.mouse.up({ button: 'right' });
+await drop();
+assert.equal(await at('context-menu').count(), 0);
+for (const end of ['one', 'three']) {
+  await drag(end);
+  assert.match(await label.innerText(), /^Drop on a card/);
+  await drop();
+}
+await drag('before');
+assert.match(await label.innerText(), /would close a circle/);
+assert.equal(await win.locator('.card.drop-bad').count(), 1);
+await drop();
+assert.match(await at('toasts').innerText(), /would close a circle/);
+assert.deepEqual(await linksNow(), first, 'nothing changed');
+step('the point of a connection shows over which card it is; Escape, the right button, an empty spot, an end of the line and a circle change nothing');
+
+await drag('two');
+await drop();
+assert.deepEqual(await linksNow(), [{ ...first[0], target: 'two' }, first[1], { id: (await linksNow())[2].id, source: 'two', target: 'three', note: '' }]);
+assert.deepEqual([await places(), await count()], [stood, 0], 'no card moves');
+await win.keyboard.press('Control+z');
+await settle();
+assert.deepEqual(await linksNow(), first, 'one undo puts it all back');
+await drag('late');
+assert.match(await win.locator('.connect-reason.late').innerText(), /^“One” → “Late” → “Three”\s+“Late” \(3224\) comes before “Three” \(3216\), but its date is later\.$/);
+await shot('middle-late');
+await drop();
+assert.deepEqual(await pairs(), ['before>one', 'late>three', 'one>late']);
+assert.deepEqual([await win.locator('.link-dot.wrong').count(), await count()], [1, 1]);
+await win.keyboard.press('Control+z');
+await settle();
+assert.deepEqual([await linksNow(), await count()], [first, 0]);
+step('dropped on a card it connects both halves, also against the dates, with the sign; one undo puts it back');
+
+// the point does what it did: a click writes the note, the right button has its menu, and the triangle can be dragged too
+await dot.click();
+await at('timeline').locator('.link-card.editing textarea').waitFor();
+await win.keyboard.press('Escape');
+await dot.click({ button: 'right' });
+await at('context-menu').getByText('Insert entry here').waitFor();
+await win.keyboard.press('Escape');
+await drag('late');
+await drop();
+const wrongDot = win.locator('.link-dot-wrap:has(.link-dot.wrong)');
+const wrongId = await wrongDot.getAttribute('data-link-dot');
+const w = await wrongDot.locator('button').boundingBox();
+const t = await card('two').boundingBox();
+await win.mouse.move(w.x + w.width / 2, w.y + w.height / 2);
+await win.mouse.down();
+await win.mouse.move(t.x + 24, t.y + 14, { steps: 8 });
+await drop();
+assert.ok((await linksNow()).some((l) => l.id === wrongId && l.target === 'two'));
+step('a click and the menu of the point work as before, and a triangle can be dragged like a dot');
+
+// the wheel turns while the point is held, and it works in free placement and with auto-arrange
+const reset = async () => {
+  await win.keyboard.press('Control+z');
+  await settle();
+  await win.keyboard.press('Control+z');
+  await settle();
+  assert.deepEqual(await linksNow(), first);
+};
+await reset();
+{
+  const d = await dot.boundingBox();
+  const b = await card('two').boundingBox();
+  await win.mouse.move(d.x + d.width / 2, d.y + d.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(b.x + 24 - 300, b.y + 14, { steps: 8 });
+  assert.match(await label.innerText(), /^Drop on a card/);
+  await win.mouse.wheel(300, 0); // sideways
+  await settle();
+  assert.equal(await label.innerText(), '“One” → “Two” → “Three”', 'the card that came under the pointer');
+  await win.keyboard.press('Escape');
+  await win.mouse.up();
+  await fit();
+}
+for (const name of ['Free placement', 'Auto-arrange']) {
+  await win.getByLabel(name).check();
+  await settle(500);
+  await fit();
+  const was = await places();
+  await drag('two');
+  await drop();
+  assert.deepEqual(await pairs(), ['before>one', 'one>two', 'two>three'], name);
+  if (name === 'Free placement') assert.deepEqual(await places(), was, 'no card moves in free placement');
+  await win.keyboard.press('Control+z');
+  await settle();
+  assert.deepEqual(await linksNow(), first, name);
+  await win.getByLabel(name).uncheck();
+  await settle(500);
+}
+step('the wheel can turn while the point is held, and it works in free placement and with auto-arrange');
 
 await app.close();
 assert.deepEqual(errors, [], 'no renderer errors');

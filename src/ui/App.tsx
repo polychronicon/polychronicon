@@ -1458,6 +1458,7 @@ function Workspace({
             onSelect={setSelection}
             onOpen={(id) => openEntry(id)}
             onConnect={(s, t) => apply((p) => ops.connect(p, s, t))}
+            onPutBetween={(link, id) => apply((p) => ops.putBetween(p, link, id))}
             onMoveMany={moveMany}
             onZoomTime={onZoomTime}
             onScaleMenu={openScaleMenu}

@@ -104,6 +104,8 @@ Do not ask these again, and do not undo them.
 *   **30 December 2026, who chooses the place of a card** (points 1 and 13): by hand is the standard, auto-arrange is off in every project until the writer turns it on, and a card can stand off its date with a sign and
     "Back to its date". In free placement a card can stand anywhere, its places are kept apart, and the wheel stretches only the line of years. All answers of the author: `docs/designs/free-placement.md`. Not seen by
     the author yet: eight small choices of the first part and twelve of free placement, in `docs/handover/2026-12-30-free-placement.md`
+*   **30 December 2026, a card in the middle of a connection** (point 11; built): the point of a connection is dragged onto a card. Five small choices, not seen by the
+    author yet: `docs/handover/2026-12-30-card-in-the-middle.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.
@@ -280,6 +282,8 @@ counts.
     handed over, when the panel shows another entry. H "Changed after step 6"
 *   **Clear such a field with `useWhenNew`, never in an effect.** An effect comes after the first drawing, and what is typed in
     between is saved in the wrong entry. `docs/handover/2026-12-26-missing-file.md`
+*   **The point of a connection takes the pointer only when it moves** (`between` in `Timeline.tsx`): taken at once, a click on it no longer opens the
+    note. What it does when dropped is `putBetween` in `core/ops.ts`. `docs/handover/2026-12-30-card-in-the-middle.md`
 
 ### How it looks
 

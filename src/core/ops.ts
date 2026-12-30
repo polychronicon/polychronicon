@@ -124,6 +124,30 @@ export function connect(p: Project, source: string, target: string, note = ''): 
   return { ok: true, project: { ...p, links: [...p.links, link] }, id: link.id };
 }
 
+/**
+ * Put the entry `id` in the middle of a connection, which goes from A to B: then A leads to it, and it leads to B. The old connection
+ * becomes the one from A, with all that it holds; where that one is there already, its note gets the old one below it.
+ */
+export function putBetween(p: Project, linkId: string, id: string): OpResult {
+  const old = p.links.find((l) => l.id === linkId);
+  if (!old) return { ok: false, reason: 'That connection no longer exists.' };
+  const { source, target } = old;
+  if (id === source || id === target) return { ok: true, project: p };
+  const rest = { ...p, links: p.links.filter((l) => l !== old) };
+  const has = (a: string, b: string) => rest.links.find((l) => l.source === a && l.target === b);
+  const first = has(source, id);
+  const second = has(id, target);
+  // the old connection is left out: the two new ones take its place
+  for (const [there, a, b] of [[first, source, id], [second, id, target]] as const) {
+    const c: Check = there ? { ok: true } : checkConnect(rest, a, b);
+    if (!c.ok) return c;
+  }
+  const note = [first?.note, old.note].filter((n) => n?.trim()).join('\n\n');
+  const links = p.links.flatMap((l) => (l === old ? (first ? [] : [{ ...old, target: id }]) : l === first && old.note.trim() ? [{ ...l, note }] : [l]));
+  if (!second) links.push({ id: makeId('l'), source: id, target, note: '' });
+  return { ok: true, project: { ...p, links } };
+}
+
 export function disconnect(p: Project, linkId: string): OpResult {
   return { ok: true, project: { ...p, links: p.links.filter((l) => l.id !== linkId) } };
 }
