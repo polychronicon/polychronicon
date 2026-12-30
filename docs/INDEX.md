@@ -110,7 +110,7 @@ Do not ask these again, and do not undo them.
 *   **30 December 2026, a card in the middle of a connection** (point 11; built): the point of a connection is dragged onto a card. Five small choices, not seen by the
     author yet: `docs/handover/2026-12-30-card-in-the-middle.md`
 *   **30 December 2026, the View menu** (built): the choices of placement and of scale are in one menu "View" of the toolbar, which stays open while things are chosen and closes with
-    a jump. What is something the writer does stays in the toolbar. The choices made on the way, not seen by the author yet: `docs/handover/2026-12-30-view-menu.md`
+    a jump. What is something the writer does stays in the toolbar. The choices made on the way, which are decided: `docs/handover/2026-12-30-view-menu.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.

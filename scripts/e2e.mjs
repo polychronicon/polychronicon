@@ -6,7 +6,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base } from './testFolder.mjs';
+import { base, choose, inView } from './testFolder.mjs';
 
 const shots = process.env.E2E_SHOTS ?? path.join(base, 'shots');
 const projectDir = path.join(base, 'Sample World');
@@ -286,16 +286,16 @@ await win.waitForTimeout(250);
 const after = await badge.innerText();
 step(`time zoom: ${before} → ${after}`);
 await win.screenshot({ path: `${shots}/03-zoomed.png` });
-await win.getByTestId('scale-true').click();
+await choose(win, 'scale-true');
 await win.keyboard.press('f');
 await win.waitForTimeout(300);
 await win.screenshot({ path: `${shots}/03b-true-scale.png` });
-await win.getByTestId('scale-compact').click();
+await choose(win, 'scale-compact');
 await win.keyboard.press('f');
 await win.waitForTimeout(300);
 
 // Cards are placed by hand: drag one down two lanes
-assert.equal(await win.getByTestId('auto-toggle').isChecked(), false, 'auto-arrange is off in a new project');
+await inView(win, async () => assert.equal(await win.getByTestId('auto-toggle').isChecked(), false, 'auto-arrange is off in a new project'));
 await reveal('Meanwhile, the council');
 const mc = card(win, 'Meanwhile, the council');
 const mb = await mc.boundingBox();
@@ -350,6 +350,7 @@ const addAnd = async (second) => {
   await win.locator(council).click();
   await win.waitForTimeout(150);
   const n = await entryCount();
+  if (second.inMenu) await win.getByTestId('view-menu').click();
   await win.evaluate(({ key, click }) => {
     document.querySelector('[data-testid=add-entry]').click();
     if (key) window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
@@ -365,15 +366,16 @@ for (const [what, second, added, sees] of [
   ['N', { key: 'n' }, 2, '[data-testid=tl-row]:has-text("Next")'],
   ['a type', { click: '[data-testid=entry-inspector] .segmented button:nth-child(2)' }, 1, `${council}:has-text("Lore")`],
   ['Re-arrange', { click: '[title^="Put every card back"]' }, 1, council],
-  ['Auto-arrange', { click: '[data-testid=auto-toggle]' }, 1, '[data-testid=auto-toggle]:checked'],
+  ['Auto-arrange', { click: '[data-testid=auto-toggle]', inMenu: true }, 1, '[data-testid=auto-toggle][aria-checked=true]'],
   ['Follow auto-arrange', { click: '[data-testid=follow-auto]' }, 1, '.card:has-text("Meanwhile, the council") .pin'],
-  ['Axis top', { click: '[data-testid=align-top]' }, 1, '[data-testid=align-top].on'],
-  ['True scale', { click: '[data-testid=scale-true]' }, 1, '[data-testid=scale-true].on'],
+  ['Axis top', { click: '[data-testid=align-top]', inMenu: true }, 1, '[data-testid=align-top][aria-checked=true]'],
+  ['True scale', { click: '[data-testid=scale-true]', inMenu: true }, 1, '[data-testid=scale-true][aria-checked=true]'],
   ['Delete', { key: 'Delete' }, 0, null],
 ]) {
   const n = await addAnd(second);
   if (n !== added) dropped.push(`${what}: ${n} instead of ${added} more entries`);
   if (sees ? !(await win.locator(sees).count()) : await win.locator(council).count()) dropped.push(`${what}: did not do its own work`);
+  if (second.inMenu) await win.keyboard.press('Escape');
 }
 assert.deepEqual(dropped, [], 'a command dropped the change just before it');
 const all = await entryCount();
@@ -501,7 +503,7 @@ await win.waitForTimeout(400);
       }
     }
   }
-  await win.getByTestId('scale-compact').click();
+  await choose(win, 'scale-compact');
   await win.keyboard.press('f');
   await win.waitForTimeout(300);
 }
@@ -559,7 +561,7 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
     return (await boxes()).sort((a, b) => off(a) - off(b))[0];
   };
   const press = async (mode) => {
-    await win.getByTestId(`scale-${mode}`).click();
+    await choose(win, `scale-${mode}`);
     await win.waitForTimeout(200);
   };
   const centred = async (was, what) => {
@@ -669,7 +671,7 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
 
   for (const align of ['top', 'middle', 'bottom']) {
     const where = `axis at the ${align}`;
-    await win.getByTestId(`align-${align}`).click();
+    await choose(win, `align-${align}`);
     await win.keyboard.press('f');
     await win.waitForTimeout(300);
 
@@ -709,7 +711,7 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
   }
   for (const align of ['top', 'middle', 'bottom']) {
     const where = `axis at the ${align}`;
-    await win.getByTestId(`align-${align}`).click();
+    await choose(win, `align-${align}`);
     await win.keyboard.press('f');
     await win.waitForTimeout(300);
     await zoom(-300);
@@ -726,7 +728,7 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
     if (align === 'bottom') near(lowest.y, lowest.h - AXIS, `${where}, dragged up to the end: the axis in its place`);
     else near(lowest.bottom, lowest.h - EDGE, `${where}, dragged up to the end: the lowest card`);
   }
-  await win.getByTestId('align-middle').click();
+  await choose(win, 'align-middle');
   await win.keyboard.press('f');
   await win.waitForTimeout(300);
 }
@@ -975,7 +977,7 @@ for (const mode of ['compact', 'true']) {
   await win.locator('[data-testid=timeline]').click({ position: { x: 20, y: 60 } });
   step(`${mode}: room for the lines (${bentBefore} bent before, ${left} after)`);
 }
-await win.getByTestId('scale-true').click();
+await choose(win, 'scale-true');
 await win.keyboard.press('f');
 await win.waitForTimeout(300);
 
@@ -989,8 +991,8 @@ await win.keyboard.press('Escape');
 await win.setViewportSize({ width: 1440, height: 880 });
 
 // free placement: the cards stand still, and only the line of years changes
-await win.getByTestId('scale-true').click();
-await win.getByTestId('free-toggle').check();
+await choose(win, 'scale-true');
+await inView(win, () => win.getByTestId('free-toggle').check());
 await win.waitForTimeout(300);
 await openScales();
 assert.ok(await win.getByTestId('room-for-lines').isDisabled(), 'in free placement no zoom moves the cards');
@@ -1101,7 +1103,7 @@ env.POLYCHRONICON_USER_DATA = path.join(base, 'limit userdata');
   assert.ok((await drawn())[2] - narrow[2] > 0.5, 'the first step in moves the cards at once');
   step('a project that was saved further out stays so, until the writer zooms in');
 
-  await win.getByTestId('scale-true').click();
+  await choose(win, 'scale-true');
   await wheel(300, 10);
   const far = await pxNow();
   await wheel(300);
