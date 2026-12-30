@@ -553,16 +553,15 @@ export function Timeline(props: Props) {
   const centerDay = ts.xToDay((size.w / 2 - lineX) / vs);
   const scaleInfo = chooseTickScale(cal, ts.localPx(centerDay) * vs);
 
-  // Thin out labels that would overlap (each other, or the "undated" markers).
+  // Thin out labels that would overlap each other. All stand on the counted stretch: the first and the last can reach past its
+  // end, and the "undated" markers make way for them.
   const countedFrom = lineX + datedRange.from * vs;
   const countedTo = lineX + datedRange.to * vs;
-  const clear = ticks.filter((t) => {
-    const sx = dayToScreen(t.day);
-    const half = (t.label.length * 6.5) / 2;
-    return (countedTo === Infinity || sx + half < countedTo - 4) && (countedFrom === -Infinity || sx - half > countedFrom + 4);
-  });
-  const shown = labelsShown(clear.map((t) => ({ x: dayToScreen(t.day), text: t.label, major: t.major, lead: t.lead })));
-  const written = new Set(clear.filter((_, i) => shown[i]));
+  const shown = labelsShown(ticks.map((t) => ({ x: dayToScreen(t.day), text: t.label, major: t.major, lead: t.lead })));
+  const written = new Set(ticks.filter((_, i) => shown[i]));
+  const reach = [...written].map((t) => ({ x: dayToScreen(t.day), half: (t.label.length * 6.5) / 2 + 4 }));
+  const labelsFrom = Math.min(Infinity, ...reach.map((l) => l.x - l.half));
+  const labelsTo = Math.max(-Infinity, ...reach.map((l) => l.x + l.half));
   const tickEls = ticks.map((t, i) => {
     const sx = dayToScreen(t.day);
     return (
@@ -652,8 +651,8 @@ export function Timeline(props: Props) {
           const a = Math.max(0, Math.min(size.w, lineX + datedRange.from * vs));
           const b = Math.max(0, Math.min(size.w, lineX + datedRange.to * vs));
           const ly = labelBelow ? axisY + 22 : axisY - 13;
-          const la = Math.min(a, lineX + datedRange.leftLabel * vs);
-          const lb = Math.max(b, lineX + datedRange.rightLabel * vs);
+          const la = Math.min(a, lineX + datedRange.leftLabel * vs, labelsFrom);
+          const lb = Math.max(b, lineX + datedRange.rightLabel * vs, labelsTo);
           return (
             <>
               {a > 0 && <line x1={0} x2={a} y1={axisY} y2={axisY} className="axis-line undated" />}

@@ -17,3 +17,20 @@ next to each other as cards that follow by order do (`STEP_PX`). The code is `lo
 *   **"Re-arrange" by hand** leaves a loose card that has a place where it is (`held` in `layout.ts`), as before. So an old pile stays.
 *   With auto-arrange off, a date that is added before the first one does not take the saved row along: it stays where it was, and is then no longer before the first date.
 *   In a project without any date, the first date given to one card leaves the saved places of the others where they are around it: newer ones are then right of the first date.
+
+## The first and the last year on the axis
+
+With cards without a date before the first date, its year was not written: a label had to fit inside the counted stretch, which ends 16 pixels past the date (`Timeline.tsx`). The same held for the
+last date with an undated card after it. Now a label of the counted stretch can reach past its end, and "← undated" or "undated →" stands further out when the two would lie on each other.
+The check is part 12 of `e2e-places`: both ends, both scales, far in and far out, the three places of the axis.
+
+## Choices, not seen by the author yet
+
+Each with the other ways.
+
+1.  **One row, however long.** Other: wrap after some cards into a block of several rows; or a button that folds the loose cards away.
+2.  **The long row and "Fit" are left as they are** (see "Limits"). Picked to be done next, in `App.tsx`: opening and "Fit" begin at the first date, with the newest loose cards beside it. Other: they zoom out
+    until all shows, which makes 200 cards unreadably small; or leave it.
+3.  **A new card with auto-arrange off goes to the left end.** Other: a row further from the line, at the right end; or move the others along, which breaks the rule that nothing moves by itself.
+4.  **"Re-arrange" by hand keeps loose cards that have a place.** Other: it puts all of them in the row, except pinned ones.
+5.  **The sample and projects from 1.0.1 keep their places.** Other: none that keeps the rule, as far as projects from 1.0.1 go.
