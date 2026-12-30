@@ -364,6 +364,17 @@ describe('a calendar that a restored date needs and that is gone', () => {
     const p: Project = { ...now(), calendars: [cal('two'), cal('u')], matches: [match('m1', 'two', 'u')] };
     expect(restoreSome(p, version(), only('a')).project.matches).toEqual(p.matches);
   });
+  it('one that has the name of another calendar gets a name of its own', () => {
+    const p: Project = { ...now(), calendars: [cal('two'), { ...cal('u'), name: ' Old ' }, { ...cal('v'), name: 'OLD (restored)' }] };
+    const { project, came } = restoreSome(p, version(), only('a'));
+    expect([project.calendars.map((c) => c.name), came]).toEqual([['TWO', ' Old ', 'OLD (restored)', 'OLD (restored 2)'], ['OLD (restored 2)']]);
+    // two that come back at once are told apart as well
+    const then = version();
+    const twins = { ...then, calendars: then.calendars.map((c) => (c.id === 'x' ? { ...c, name: 'OLD' } : c)) };
+    expect(restoreSome(now(), twins, only('a', 'b')).came).toEqual(['OLD', 'OLD (restored)']);
+    // a row of the list says the name of then, also when the calendar has come back under another one
+    expect(datesReadAs(project, { ...entry('a'), tags: [{ type: 'year', value: '1' }] }, 'old', then.calendars)).toBe('dates in OLD');
+  });
   it('a match by an entry comes back only when that entry is there with both dates', () => {
     const then = version();
     const byEntry: CalendarMatch = { id: 'me', kind: 'event', a: 'two', b: 'old', entry: 'c' };
