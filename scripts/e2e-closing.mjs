@@ -1052,11 +1052,18 @@ step('the app is gone from the screen while it asks: it can still be closed, say
   await at('new-sample').click();
   await win.waitForSelector('.card');
   await win.waitForTimeout(1200);
-  const file = await crown();
-  await fs.chmod(file, 0o444); // the file can't be written over
+  // as in part 10: the project can't be turned into its files for a while
+  await win.evaluate(() => {
+    const was = JSON.stringify;
+    window.__mend = () => (JSON.stringify = was);
+    JSON.stringify = (x, ...rest) => {
+      if (x?.format === 'polychronicon-project') throw new Error('made for the test');
+      return was(x, ...rest);
+    };
+  });
   await retitle('The First Crown (not yet)');
   await win.waitForFunction(() => document.querySelector('[data-testid="save-state"]').textContent === 'Save failed');
-  await fs.chmod(file, 0o666);
+  await win.evaluate(() => window.__mend());
   await openEditor();
   await rename('Asked after saving');
   await closeWindow();
