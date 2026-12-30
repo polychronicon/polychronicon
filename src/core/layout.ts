@@ -543,9 +543,9 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   function place(id: string): number {
     const at = own.get(id)!;
     if (dateX.has(id)) return offDate(id) ? at : dateX.get(id)!;
-    // Beside a card that had to make room, on the same side of it as in time. By hand, one that was put before that card stays there,
+    // Beside a card that had to make room, on the same side of it as in time. One put there by hand or pinned, before that card, stays,
     // also where it has no sign because the dates around it clash.
-    const preds = wrong.has(id) ? [] : graph.preds.get(id)!.filter((p) => !offDate(p) && (autoLayout || at >= own.get(p)! - 0.5) && (tight.has(id) || autoArranged(id) || xs.get(p)! > own.get(p)!));
+    const preds = wrong.has(id) ? [] : graph.preds.get(id)!.filter((p) => !offDate(p) && ((autoLayout && !manual[id]?.pinned) || at >= own.get(p)! - 0.5) && (tight.has(id) || autoArranged(id) || xs.get(p)! > own.get(p)!));
     return Math.max(autoArranged(id) ? autoX.get(id)! : at, ...preds.map((p) => xs.get(p)! + MIN_ORDER_GAP));
   }
 
