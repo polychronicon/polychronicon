@@ -445,6 +445,85 @@ describe('pinned cards with auto-arrange on', () => {
   });
 });
 
+describe('the room on the line', () => {
+  /** b and c have no dates; b stands beyond the last date, so the line has room for one card between the dates */
+  const project = () => arranged(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>c', 'c>d']));
+  const years = (p: Project) => layoutOf(p).scale.segments.map((s) => Math.round(s.x1 - s.x0));
+  const places = (p: Project, but: string) => Object.entries(rows(layoutOf(p))).filter(([id]) => id !== but);
+
+  it('stays when a connection is made, or removed again', () => {
+    const p = drop(project(), 'b', 3000);
+    const joined = change(change(p, (q) => ops.connect(q, 'a', 'b')), (q) => ops.connect(q, 'b', 'c'));
+    expect(years(joined)).toEqual(years(p));
+    expect(places(joined, 'b')).toEqual(places(p, 'b'));
+    const link = joined.links.find((l) => l.source === 'b')!.id;
+    expect(years(keepPlaces(joined, { ...joined, links: joined.links.filter((l) => l.id !== link) }))).toEqual(years(p));
+  });
+
+  it('stays when a card in it is deleted', () => {
+    const p = arranged(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>b', 'b>c', 'c>d']));
+    expect(years(keepPlaces(p, ok(ops.deleteEntry(p, 'b')).project))).toEqual(years(p));
+  });
+
+  it('is made for a new card between two dates', () => {
+    const p = arranged(timeline({ a: 1000, c: 1002, d: 1003 }, ['a>c', 'c>d']));
+    const r = ok(ops.putBetween(p, p.links[0].id, 'a'));
+    expect(keepPlaces(p, r.project)).not.toHaveProperty('room');
+    const next = change(p, (q) => ops.addNext(q, 'a'));
+    expect(years(next)).not.toEqual(years(p));
+  });
+
+  it('is not written down where nothing would move, and not used with auto-arrange on', () => {
+    const p = project();
+    expect(change(p, (q) => ops.connect(q, 'c', 'b'))).not.toHaveProperty('room');
+    const joined = change(drop(p, 'b', 3000), (q) => ops.connect(q, 'a', 'b'));
+    const between = change(joined, (q) => ops.connect(q, 'b', 'c'));
+    const on = (q: Project) => ({ ...q, view: { ...q.view, autoLayout: true } });
+    expect(years(on(between))).not.toEqual(years(between));
+  });
+});
+
+describe('the room on the line, once written down', () => {
+  const years = (p: Project) => layoutOf(p).scale.segments.map((s) => Math.round(s.x1 - s.x0));
+  const auto = (p: Project, autoLayout: boolean) => keepPlaces(p, { ...p, view: { ...p.view, autoLayout } });
+  const room = (p: Project) => (p as { room?: unknown[] }).room!;
+  /** b stands between a and c, and then loses its connection to a, which writes the room down */
+  const written = () => {
+    const p = arranged(timeline({ a: 1000, b: null, c: 1002, d: 1003, e: 1000 }, ['a>b', 'b>c', 'c>d']));
+    return keepPlaces(p, { ...p, links: p.links.filter((l) => l.source !== 'a') });
+  };
+
+  it('turning auto-arrange on and off again gives exactly the same line', () => {
+    const p = written();
+    expect(auto(auto(p, true), false).view.autoLayout).toBe(false);
+    expect(layoutOf(auto(auto(p, true), false)).scale.segments).toEqual(layoutOf(p).scale.segments);
+  });
+
+  it('is kept up with auto-arrange on: a new card gets its room, and another card of a date takes over', () => {
+    const start = written();
+    expect(JSON.stringify(room(start))).toContain('"a"');
+    let p = change(auto(start, true), (q) => ops.addNext(q, 'c'));
+    expect(room(p).length).toBeGreaterThan(room(start).length);
+    p = keepPlaces(p, ok(ops.deleteEntry(p, 'a')).project);
+    expect(JSON.stringify(room(p))).toContain('"e"');
+  });
+
+  it('a line that means nothing gives no room, no error, and stays', () => {
+    const p = written();
+    const bad = [['nobody', 'c', 1], ['a', 'c', -1], ['a', 'c', 1e9], ['a', 'c', 'two'], null, 'x'];
+    const q = { ...p, room: [...room(p), ...bad] } as Project;
+    expect(years(q)).toEqual(years(p));
+    expect(room(change(q, (r) => ops.addNext(r, 'd'))).slice(0, room(q).length)).toEqual(room(q));
+  });
+
+  it('a date that moves past the others and back gives the same line', () => {
+    const p = written();
+    const there = setYear(p, 'a', 1500);
+    expect(years(there)).not.toEqual(years(p));
+    expect(years(setYear(there, 'a', 1000))).toEqual(years(p));
+  });
+});
+
 describe('timeline.json is not there yet', () => {
   const late = (auto?: boolean) => {
     const files = serializeProject(sampleProject());

@@ -25,3 +25,14 @@ Decided by the author: neither card changes row, and the card at its own place l
 `NodePos.stepped` says which card stepped aside. Drawing that one underneath is still to be built (`Timeline.tsx`), so until then the order of the drawing is that of the layout.
 
 With auto-arrange on this holds for pinned cards: they keep their row and choose it before the others, and a card without a pin takes another row. Decided by the author too.
+
+## The room on the line (not finished)
+
+Decided by the author: with auto-arrange off, a connection that is made or removed, or a card put in the middle of one, moves no year. The compact view worked out the room for cards without a date from the
+connections. Now `keepRoom` (`places.ts`) writes that room down the first time it would change, as `room`: a list of [entry before, entry after, number of cards]. Once there, it is the only room by hand; a new card adds its own.
+Without the field all is as before, and auto-arrange does not read it.
+Once there it is kept up with auto-arrange on too. An end that is gone or lost its date hands its line to another card of that date. A line that means nothing (`isRoom`, unknown cards) asks for no room and stays.
+Typing does not get this far (`sameCards`): with 1,000 cards and 3,000 connections a letter cost 3.0 ms in `keepPlaces` before and 3.4 ms with it, on one computer.
+
+Still to do: `room` in `Project` (`model.ts`; then drop `Kept`), in `timeline.json` (`format.ts`), in restoring and comparing versions (`restore.ts`), and "Re-arrange" has to drop it (`App.tsx`). Until it
+is saved, "any changes in any order" in `places.test.ts` fails when a project is opened again, and this must not be merged.

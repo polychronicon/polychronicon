@@ -4,16 +4,26 @@
 // place, and keeps the others where they are when dates come, go or change.
 
 import { buildGraph } from './graph';
-import { CARD_H, CARD_W, type LayoutInput, type LayoutResult, layoutTimeline, mirrorLane, type NodePos, placeAt, placeX, ROW_H, STEP_PX, yToLane, zoomToFit } from './layout';
+import { CARD_H, CARD_W, isRoom, type LayoutInput, type LayoutResult, layoutTimeline, mirrorLane, type NodePos, placeAt, placeX, type Room, roomNeeds, roomWidths, ROW_H, STEP_PX, yToLane, zoomToFit } from './layout';
 import { type FreePos, isTimeTag, type ManualPos, type Project } from './model';
 import { dayOfFn } from './ops';
+import { topoOrder } from './graph';
 import { timelineView } from './visibility';
+
+/** `room` moves into `Project` with its saving. */
+type Kept = Project & { room?: Room[] };
+
+/** The entries and connections that the timeline is drawn from. */
+function graphOf(p: Project) {
+  const v = timelineView(p);
+  return buildGraph(v.visible, [...v.links, ...v.bridges.map((b) => ({ id: b.id, source: b.source, target: b.target, note: '' }))]);
+}
 
 /** The layout of a project without free placement. Hidden entries are left out; the cards around them stay in order through bridges. */
 export function layoutOf(p: Project, opts: Partial<LayoutInput> = {}): LayoutResult {
-  const v = timelineView(p);
   return layoutTimeline({
-    graph: buildGraph(v.visible, [...v.links, ...v.bridges.map((b) => ({ id: b.id, source: b.source, target: b.target, note: '' }))]),
+    graph: graphOf(p),
+    room: (p as Kept).room,
     dayOf: dayOfFn(p),
     pxPerDay: p.view.pxPerDay,
     autoLayout: p.view.autoLayout,
@@ -67,7 +77,50 @@ function whereTheyStand(p: Project, manual: Project['manual']): Project['manual'
  */
 export function keepPlaces(was: Project, now: Project, axisHalf?: number): Project {
   if (waits(now)) return now;
-  return keepFree(was, keepManual(was, now), axisHalf);
+  return keepFree(was, keepManual(was, keepRoom(was, now)), axisHalf);
+}
+
+/** Do the same cards show, with the same dates and connections? Typing does. */
+function sameCards(was: Project, now: Project): boolean {
+  if (was.links !== now.links || datesDiffer(was, now)) return false;
+  if (was.entries === now.entries) return true;
+  const ids = Object.keys(now.entries);
+  return ids.length === Object.keys(was.entries).length && ids.every((id) => !!was.entries[id] && !was.entries[id].hidden === !now.entries[id].hidden);
+}
+
+/**
+ * With auto-arrange off, a connection that is made or removed, or a card that is hidden or deleted, changes no room on the line, or cards
+ * and years would move. The room is written down the first time it would. A new card gets its room, as ever. Once written down, it is
+ * kept up also with auto-arrange on, which does not read it.
+ */
+function keepRoom(was: Project, now: Project): Project {
+  const kept = (now as Kept).room;
+  if (waits(was) || (now.view.autoLayout && !kept) || (kept && !Array.isArray(kept)) || sameCards(was, now)) return now;
+  const [g, day] = [graphOf(now), dayOfFn(now)];
+  const needs = roomNeeds(g, topoOrder(g), day);
+  const added = needs.filter((n) => !was.entries[n.card]).map((n) => n.room);
+  if (kept) {
+    // an end that lost its date, or is gone: another card of that date holds the room
+    const dayWas = dayOfFn(was);
+    const holder = (id: string) => {
+      const d = day(id) === null || !g.preds.has(id) ? dayWas(id) : null;
+      return d === null ? id : (g.ids.find((x) => day(x) === d) ?? id);
+    };
+    const room = kept.map((line): Room => (isRoom(line) ? [holder(line[0]), holder(line[1]), line[2]] : line));
+    for (const [a, b, n] of added) {
+      const at = room.findIndex((line) => isRoom(line) && line[0] === a && line[1] === b);
+      if (at < 0) room.push([a, b, n]);
+      else if (room[at][2] < n) room[at] = [a, b, n];
+    }
+    return JSON.stringify(room) === JSON.stringify(kept) ? now : ({ ...now, room } as Kept);
+  }
+  const before = graphOf(was);
+  // both with the dates of now, so that a change of dates alone writes nothing down
+  const expected = roomWidths(roomNeeds(before, topoOrder(before), day).map((n) => n.room), day);
+  for (const [key, width] of roomWidths(added, day)) expected.set(key, Math.max(width, expected.get(key) ?? 0));
+  const computed = roomWidths(needs.map((n) => n.room), day);
+  if (computed.size === expected.size && [...computed].every(([key, width]) => expected.get(key) === width)) return now;
+  return { ...now, room: [...roomNeeds(before, topoOrder(before), dayOfFn(was)).map((n) => n.room), ...added] } as Kept;
 }
 
 function keepManual(was: Project, now: Project): Project {

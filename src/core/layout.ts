@@ -30,6 +30,9 @@ export type ScaleMode = 'compact' | 'true';
 export const MAX_GAP_PX = 520;
 export const MIN_DATED_GAP_PX = CARD_W + H_GAP;
 
+/** Room on the line: the dated entries at both ends of a stretch, and for how many cards without a date it is made. */
+export type Room = [from: string, to: string, cards: number];
+
 export interface Segment {
   d0: number;
   d1: number;
@@ -172,6 +175,8 @@ export interface LayoutInput {
   xOnly?: boolean;
   /** cards without a date that stood on the right side of the cards they are connected with: one that no longer does goes there */
   stoodRight?: Set<string>;
+  /** by hand: the room on the line as it was when connections last changed. Without it, it is worked out from the connections */
+  room?: Room[];
 }
 
 export interface LayoutResult {
@@ -305,44 +310,57 @@ function computeX(input: LayoutInput, order: string[], scale: TimeScale): { xs: 
 
 /**
  * Room needed between two consecutive dates so that undated entries strung between
- * them get a card's width each (compact scale only). Keyed "fromDay|toDay".
+ * them get a card's width each (compact scale only): for each of those, the dated entries around it and how many cards share the stretch.
  */
-function undatedRoom(graph: Graph, order: string[], dayOf: (id: string) => number | null): Map<string, number> {
-  const fwd = new Map<string, { day: number | null; steps: number }>();
+export function roomNeeds(graph: Graph, order: string[], dayOf: (id: string) => number | null): { card: string; room: Room }[] {
+  const fwd = new Map<string, { day: number | null; steps: number; by?: string }>();
   for (const id of order) {
     const d = dayOf(id);
-    if (d !== null) { fwd.set(id, { day: d, steps: 0 }); continue; }
-    let best = { day: null as number | null, steps: 0 };
+    if (d !== null) { fwd.set(id, { day: d, steps: 0, by: id }); continue; }
+    let best: { day: number | null; steps: number; by?: string } = { day: null, steps: 0 };
     for (const p of graph.preds.get(id)!) {
       const f = fwd.get(p)!;
       if (f.day === null) continue;
-      if (best.day === null || f.day > best.day || (f.day === best.day && f.steps + 1 > best.steps)) best = { day: f.day, steps: f.steps + 1 };
+      if (best.day === null || f.day > best.day || (f.day === best.day && f.steps + 1 > best.steps)) best = { day: f.day, steps: f.steps + 1, by: f.by };
     }
     fwd.set(id, best);
   }
-  const bwd = new Map<string, { day: number | null; steps: number }>();
+  const bwd = new Map<string, { day: number | null; steps: number; by?: string }>();
   for (let i = order.length - 1; i >= 0; i--) {
     const id = order[i];
     const d = dayOf(id);
-    if (d !== null) { bwd.set(id, { day: d, steps: 0 }); continue; }
-    let best = { day: null as number | null, steps: 0 };
+    if (d !== null) { bwd.set(id, { day: d, steps: 0, by: id }); continue; }
+    let best: { day: number | null; steps: number; by?: string } = { day: null, steps: 0 };
     const from = fwd.get(id)!.day ?? -Infinity;
     for (const s of graph.succs.get(id)!) {
       const b = bwd.get(s)!;
       if (b.day === null || b.day < from) continue; // between two dates that clash there is no room to make
-      if (best.day === null || b.day < best.day || (b.day === best.day && b.steps + 1 > best.steps)) best = { day: b.day, steps: b.steps + 1 };
+      if (best.day === null || b.day < best.day || (b.day === best.day && b.steps + 1 > best.steps)) best = { day: b.day, steps: b.steps + 1, by: b.by };
     }
     bwd.set(id, best);
   }
-  const room = new Map<string, number>();
-  for (const id of order) {
+  return order.flatMap((id) => {
     const f = fwd.get(id)!;
     const b = bwd.get(id)!;
-    if (dayOf(id) !== null || f.day === null || b.day === null) continue;
-    const key = `${f.day}|${b.day}`;
-    room.set(key, Math.max(room.get(key) ?? 0, (f.steps + b.steps) * (CARD_W + H_GAP)));
+    if (dayOf(id) !== null || f.day === null || b.day === null || f.day >= b.day) return [];
+    return [{ card: id, room: [f.by!, b.by!, f.steps + b.steps] as Room }];
+  });
+}
+
+/** Is this a line of the room? A file can hold anything: what is not, asks for nothing. */
+export const isRoom = (line: unknown): line is Room =>
+  Array.isArray(line) && typeof line[0] === 'string' && typeof line[1] === 'string' && Number.isInteger(line[2]) && line[2] > 0 && line[2] <= 10_000;
+
+/** The width of each stretch between two dates that `room` asks for. Keyed "fromDay|toDay". One whose ends have no dates in order asks for none. */
+export function roomWidths(room: Room[], dayOf: (id: string) => number | null): Map<string, number> {
+  const widths = new Map<string, number>();
+  for (const [from, to, cards] of room.filter(isRoom)) {
+    const [a, b] = [dayOf(from), dayOf(to)];
+    if (a === null || b === null || a >= b) continue;
+    const key = `${a}|${b}`;
+    widths.set(key, Math.max(widths.get(key) ?? 0, cards * (CARD_W + H_GAP)));
   }
-  return room;
+  return widths;
 }
 
 export type AxisAlign = 'top' | 'middle' | 'bottom';
@@ -496,7 +514,8 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   const align: AxisAlign = input.axisAlign ?? 'middle';
   const order = topoOrder(graph);
   const days = graph.ids.map(dayOf).filter((d): d is number => d !== null);
-  const scale = makeTimeScale(days, pxPerDay, input.scaleMode ?? 'compact', undatedRoom(graph, order, dayOf));
+  const room = (!autoLayout && !input.asBefore && Array.isArray(input.room) && input.room) || roomNeeds(graph, order, dayOf).map((n) => n.room);
+  const scale = makeTimeScale(days, pxPerDay, input.scaleMode ?? 'compact', roomWidths(room, dayOf));
   const axisHalf = input.axisHalf ?? AXIS_HALF;
   const originDay = scale.originDay;
   const hasDates = days.length > 0;
