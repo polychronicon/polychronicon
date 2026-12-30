@@ -48,4 +48,5 @@ Decided while building. Each has the pick first, then the other way and what it 
 
 *   Unit tests in `zoomLimit.test.ts`, among them 300 random projects; a part at the end of `scripts/e2e.mjs`; two checks in the
     part "timeline" of the guide's check.
-*   Not tried: a real wheel or trackpad, a very large project (each step out lays the cards out up to about 25 times), a Mac.
+*   Not tried: a real wheel or trackpad, a very large project, a Mac. A step out that reaches the limit
+    lays the cards out up to about 25 times, once; a step out at the limit or beyond it, 4 times.

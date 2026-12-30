@@ -37,8 +37,10 @@ export function zoomStep(input: ZoomInput, now: number, zoom: (px: number) => nu
   const want = zoom(now);
   const at = narrowest(input);
   if (!at(want) || at(input.max)) return want;
+  // at the limit or beyond it: known without looking for it, which would take many layouts for each step of a trackpad
+  if (want <= now && at(now)) return now;
   const limit = limitOf(input, at);
-  return want > now ? zoom(limit) : Math.min(now, Math.max(want, limit));
+  return want > now ? zoom(limit) : Math.max(want, limit); // `now` is further in than the limit here
 }
 
 /**

@@ -45,6 +45,16 @@ describe('the limit of zooming out in the compact scale', () => {
     expect(zoomStep(i, beyond, into) / limit).toBeCloseTo(1.2, 2);
   });
 
+  it('does not look for the limit again for a step out at it or beyond it', () => {
+    const px = far(i, 1, 200, out);
+    for (const at of [px, limit / 1000, 1e-7]) { // the last: the smallest zoom there is, where a step out is no step
+      let calls = 0;
+      const counted: ZoomInput = { ...i, layoutAt: (z) => (calls++, i.layoutAt(z)) };
+      expect(zoomStep(counted, at, out)).toBe(at);
+      expect(calls).toBeLessThanOrEqual(5);
+    }
+  });
+
   it('has no limit without two dates, or when the dates are too close for any zoom to part them', () => {
     for (const years of [{ a: null, b: null }, { a: 5, b: null }, { a: 5, b: 5 }]) {
       const none = input(timeline(years));
