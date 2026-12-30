@@ -246,6 +246,8 @@ const parts = {
       is('the strip shows the eras', await id('era-span').locator('text').allTextContents(), ['Age of Embers', 'Age of Men']);
       await card('Mira finds the letter').click(); await settle(200);
       await t.height(720); await key('f'); await settle(300);
+      // "Fit" zooms this world out until no stretch is shortened: the picture shows the zigzag, so zoom back in, at the first card
+      const one = await card('The Creation of the World').boundingBox(); await win.mouse.move(one.x + 1, one.y - 60); await win.mouse.wheel(0, -1436); await settle(300);
       await picture('timeline', { marks: [
         [id('mode-write'), 1], [id('add-entry'), 2], [id('auto-toggle'), 3], [id('toggle-entry-list'), 4, 'right'], [id('view-calendar'), 5], [id('project-menu'), 6],
         [win.getByText('500', { exact: true }), 7, 'right'], [card('The Coming of Man'), 8, 'corner'], [win.locator('.link-dot.filled').first(), 9], [id('entry-title'), 10, 'left'],
@@ -258,11 +260,16 @@ const parts = {
       const axis = async () => (await win.locator('.axis').innerText().catch(() => '')) || (await win.locator('.axis text').allTextContents()).join(' ');
       const x0 = await axis(); for (let i = 0; i < 14; i++) await win.mouse.wheel(0, -120); await settle(200); is('scrolling zooms through time (the axis changes)', (await axis()) !== x0); for (let i = 0; i < 14; i++) await win.mouse.wheel(0, 120); await settle(200);
       const box = async (x) => card(x).boundingBox();
+      const apart = async () => (await box('The gates close')).x - (await box('The Creation of the World')).x;
+      for (let i = 0; i < 30; i++) await win.mouse.wheel(0, 200); await settle(300); const short = await apart(); await win.mouse.wheel(0, -120); await settle(200); is('zooming out stops at the shortest stretches: the first step back in moves the cards', (await apart()) > short + 0.5);
+      for (let i = 0; i < 20; i++) await win.mouse.wheel(0, -200); await settle(300); const long = await apart(); await key('f'); await settle(300); is('in the compact view Fit zooms out through time', (await apart()) < long - 100);
       let a = await box('Mira finds the letter'); await win.keyboard.down('Control'); await win.mouse.wheel(0, -60); await win.keyboard.up('Control'); await settle(200); is('Ctrl+scroll zooms the view', (await box('Mira finds the letter')).width > a.width);
       a = await box('Mira finds the letter'); await win.keyboard.down('Shift'); await win.mouse.wheel(0, 200); await win.keyboard.up('Shift'); await settle(200); is('Shift+scroll moves sideways', (await box('Mira finds the letter')).x !== a.x);
       await key('f'); await settle(300); a = await box('The Coming of Man'); await t.drag([tl.x + 700, tl.y + 80], [tl.x + 500, tl.y + 80]); await win.mouse.up(); await settle(200); is('dragging empty space moves the view', (await box('The Coming of Man')).x < a.x - 100);
       await key('f'); await settle(300); const first = await box('The Creation of the World'); is('F goes back to the start of the story', first.x > tl.x && first.x < tl.x + 200);
       for (const x of ['top', 'bottom', 'middle']) { await id(`align-${x}`).click(); await settle(100); }
+      // zoomed out as far as "Fit" left it, no stretch is shortened
+      await win.mouse.move(tl.x + tl.width / 2, tl.y + 80); await win.mouse.wheel(0, -1436); await settle(300);
       await id('scale-true').click(); await settle(200); is('True scale', (await badge()).includes('compact'), false); await id('scale-compact').click(); await settle(200);
       is('Compact says how much time a shortened stretch covers', await win.locator('.break-label').allTextContents().then((x) => x.join(' ')), '≈');
       await card('The First Crown').click(); await key('f'); await settle(300); await card('The Creation of the World').click(); const stays = (await box('The First Crown')).x; await key('Delete'); await settle(300); is('a date that goes does not move the cards in view', Math.abs((await box('The First Crown')).x - stays) < 1); await key('Control+z'); await settle(300);
@@ -295,7 +302,7 @@ const parts = {
       a = await box('The Decline of the Elves'); await t.drag([a.x + 50, a.y + 20], [a.x + 50, a.y + 190]); await win.mouse.up(); await settle(300); is('a dragged card stops following auto-arrange', await card('The Decline of the Elves').innerText(), '📌'); is('…and the box says so', await id('follow-auto').isChecked(), false); await id('follow-auto').check(); await settle(200); is('ticking it again lets go of the pin', (await card('The Decline of the Elves').innerText()).includes('📌'), false); await id('auto-toggle').uncheck(); await settle(300);
       // free placement
       await key('f'); await settle(200); const stood = (await box(elves)).x; await id('free-toggle').check(); await settle(300); is('free placement: the cards start where they stand', Math.round((await box(elves)).x), Math.round(stood)); is('…and auto-arrange is grey', await id('auto-toggle').isDisabled(), true);
-      a = await box(elves); await t.drag([a.x + 50, a.y + 20], [a.x + 250, a.y + 60]); await win.mouse.up(); await settle(300); is('…a card stays where it is put', Math.round((await box(elves)).x), Math.round(a.x + 200)); is('…without a sign', await signs(), 0);
+      a = await box(elves); await t.drag([a.x + 50, a.y + 20], [a.x + 250, a.y + 60]); await win.mouse.up(); await settle(300); is('…a card stays where it is put', Math.abs((await box(elves)).x - a.x - 200) < 1); is('…without a sign', await signs(), 0);
       a = await box(elves); const years = () => win.locator('.axis').first().innerHTML(); const line = await years(); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, -100); await settle(300); is('…scrolling stretches the time axis', (await years()) !== line); is('…and leaves the cards', (await box(elves)).x, a.x);
       await id('line-toggle').click(); is('Hide line', await win.locator('.axis').count(), 0); is('…becomes Show line', await id('line-toggle').innerText(), 'Show line'); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, 40); await settle(200); is('…and scrolling makes everything smaller', (await box(elves)).width < a.width); await id('line-toggle').click();
       await win.getByRole('button', { name: 'Re-arrange' }).click(); await settle(200); await key('Control+z'); await settle(200); await id('free-toggle').uncheck(); await settle(200); await id('scale-compact').click(); await key('f'); await settle(300); is('without free placement the cards are back at their dates', Math.round((await box(elves)).x), Math.round((await box('The Coming of Man')).x));
