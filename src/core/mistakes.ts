@@ -7,14 +7,14 @@ import type { CalendarEngine } from './cal/engine';
 import { faultsOf } from './cal/checks';
 import { dateLabel, shownDate } from './cal/dateLabel';
 import { type CalSystem, type ReadDate, type ResolvedDate, systemOf } from './cal/system';
-import type { LocalDate } from './dates';
+import { type LocalDate, splitDate } from './dates';
 import { type Nearest, nearestDates } from './graph';
 import type { NodePos } from './layout';
 import { type Entry, isTimeTag, type Meant, type Project, type Tag } from './model';
 import { dayOfFn, graphOf, nameOfFn } from './ops';
 
 /** 'damaged': a file that can't be read. That can't be meant. */
-export type MistakeKind = 'damaged' | 'date' | 'disagree' | 'match' | 'order' | 'place' | 'calendar';
+export type MistakeKind = 'damaged' | 'date' | 'double' | 'disagree' | 'match' | 'order' | 'place' | 'calendar';
 
 export interface Mistake extends Meant {
   kind: MistakeKind;
@@ -58,6 +58,24 @@ export function wrongWith(sys: CalSystem, d: ReadDate): string[] {
   if (!eng.inUse(Math.floor(d.date.local))) out.push(`${eng.name} was not in use then.`);
   const era = eng.isCount ? null : aboutEra(eng, d.date).wrong;
   return era ? [...out, era] : out;
+}
+
+const PLURAL: Record<string, string> = { era: 'eras', year: 'years', month: 'months', day: 'days', hour: 'hours', minute: 'minutes', count: 'counts' };
+const listOf = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
+/** Two years in one date, or two of another part that there can be only one of. Each is named. */
+function doubled(eng: CalendarEngine | undefined, tags: Tag[]): string[] {
+  const { read, extra } = splitDate(tags);
+  return Object.keys(PLURAL).flatMap((type) => {
+    const more = extra.filter((t) => t.type === type).map((t) => `“${t.value}”`);
+    if (!more.length) return [];
+    const first = read.find((t) => t.type === type)?.value.trim();
+    if (!first) return [`This date also holds the ${type === 'era' ? 'era' : type} ${listOf(more)}, which does not count.`];
+    const n = more.length + 1;
+    // in a count of days a year counts for nothing, the first one neither
+    const counts = !eng || (eng.isCount ? ['count', 'hour', 'minute'].includes(type) : type !== 'count');
+    return [`This date has ${n === 2 ? 'two' : n} ${PLURAL[type]}: ${listOf([`“${first}”`, ...more])}.${counts ? ' The first one counts.' : ''}`];
+  });
 }
 
 const TIME_ORDER = ['year', 'era', 'month', 'day', 'hour', 'minute', 'count'];
@@ -110,6 +128,8 @@ function find(p: Project): Found[] {
     if (!e.tags.some(isTimeTag)) continue;
     const { date, dates } = sys.resolve(e.tags);
     for (const d of dates) {
+      const twice = doubled(sys.engine(d.calendar), d.tags);
+      if (twice.length) out.push({ kind: 'double', on: [e.id], part: d.calendar, words: wordsOf(d.tags), reason: twice.join(' '), cards: [e.id], links: [] });
       if (d.problems.some((x) => x.code === 'calendar')) cards.set(d.calendar, [...(cards.get(d.calendar) ?? []), e.id]);
       const wrong = wrongWith(sys, d);
       if (!wrong.length) continue;
