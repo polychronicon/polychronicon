@@ -16,7 +16,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 9 | A view that zooms in until no line has to bend more than normal | New | Done |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done |
-| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | First of three parts done, four questions open |
+| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Two of three parts done, seven questions open |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done, four questions open |
 
 ## For all points
