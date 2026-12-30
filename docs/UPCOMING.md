@@ -9,11 +9,11 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Done, two questions open |
 | 3 | An era can have an end | New | Done |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
-| 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | Done, last change being built |
+| 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | Done |
 | 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, three questions open |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | Done |
-| 9 | A view that zooms in until no line has to bend more than normal | New | To do |
+| 9 | A view that zooms in until no line has to bend more than normal | New | Done |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | To do |
 | 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Design approved |
