@@ -5,6 +5,7 @@ import { mistakesOf } from './mistakes';
 import type { Entry, Project } from './model';
 import { newEntry, newProject } from './model';
 import * as ops from './ops';
+import { arrangeByHand, keepPlaces, layoutOf } from './places';
 import { differencesBetween, projectThen, restoreAll, restoreSome, textOf } from './restore';
 import { forHistory, storedName, sumOf } from './versionFiles';
 
@@ -167,5 +168,44 @@ describe('all of it back', () => {
     expect(back.view).toEqual(now.view);
     expect(back.entries.c).toBe(now.entries.c); // the same, so its file stays as it is
     expect(parseProject(serializeProject(back)).links).toEqual(p.links);
+  });
+});
+
+describe('the room on the line', () => {
+  const years = (p: Project) => layoutOf(p).scale.segments.map((s) => Math.round(s.x1 - s.x0));
+  /** `before`: no list yet. `after`: b lost its connection to a, and the list keeps the room for it. */
+  const two = () => {
+    const p: Project = { ...newProject('R'), entries: Object.fromEntries([entry('a', undefined, 1000), entry('b'), entry('c', undefined, 1002), entry('d', undefined, 1003)].map((e) => [e.id, e])) };
+    let q = p;
+    for (const [x, y] of [['a', 'b'], ['b', 'c'], ['c', 'd']]) q = ok(ops.connect(q, x, y));
+    const before = arrangeByHand(q);
+    return { before, after: keepPlaces(before, { ...before, links: before.links.filter((l) => l.source !== 'a') }) };
+  };
+  const timelineOnly = { entries: [], novels: [], timeline: true };
+
+  it('a version from before the list gives the line that it had', () => {
+    const { before, after } = two();
+    const then = kept(before);
+    const computed = { ...after, room: undefined };
+    expect(years(computed)).not.toEqual(years(then)); // or this would show nothing
+    for (const restored of [restoreAll(after, then), restoreSome(after, then, timelineOnly).project]) {
+      const now = keepPlaces(after, restored);
+      expect(now.room).toBeUndefined();
+      expect(years(now)).toEqual(years(then));
+    }
+  });
+
+  it('a version with the list brings it back', () => {
+    const { before, after } = two();
+    for (const restored of [restoreAll(before, kept(after)), restoreSome(before, kept(after), timelineOnly).project]) expect(keepPlaces(before, restored).room).toEqual(after.room);
+  });
+
+  it('is named in a comparison only where the years stand elsewhere', () => {
+    const { after } = two();
+    const without = { ...after, room: undefined };
+    expect(names(after, without)).toEqual(['timeline changed']);
+    const d = differencesBetween(after, without)[0];
+    expect(textOf(d, after, without)).toContain('Room on the line: 2 between A and C');
+    expect(names(after, { ...after, room: [...after.room!, ['nobody', 'c', 1]] })).toEqual([]);
   });
 });

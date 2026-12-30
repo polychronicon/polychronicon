@@ -184,6 +184,8 @@ export interface Project {
   manual: Record<string, ManualPos>;
   /** The places in free placement: the top left corner of each card, in px. Missing until the writer first turns that on. */
   free?: Record<string, FreePos>;
+  /** The room on the line by hand, as it was when connections last would have changed it (`keepRoom` in places.ts). Missing until then. */
+  room?: Room[];
   /** The mistakes that the writer said are on purpose: `setMeant` in mistakes.ts. Missing when there is none. */
   meant?: Meant[];
   /** what the files hold and the app can't show; missing when there is nothing. See aside.ts. */
@@ -201,6 +203,9 @@ export interface Meant {
   part?: string;
   words: string[];
 }
+
+/** Room on the line: the dated entries at both ends of a stretch, and for how many cards without a date it is made. */
+export type Room = [from: string, to: string, cards: number];
 
 export interface FreePos {
   x: number;

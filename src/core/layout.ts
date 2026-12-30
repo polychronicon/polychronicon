@@ -8,7 +8,7 @@
 
 import type { Graph } from './graph';
 import { nearestDates, topoOrder } from './graph';
-import type { ManualPos } from './model';
+import type { ManualPos, Room } from './model';
 
 export const CARD_W = 200;
 export const CARD_H = 72;
@@ -29,9 +29,6 @@ export const MIN_ORDER_GAP = 36;
 export type ScaleMode = 'compact' | 'true';
 export const MAX_GAP_PX = 520;
 export const MIN_DATED_GAP_PX = CARD_W + H_GAP;
-
-/** Room on the line: the dated entries at both ends of a stretch, and for how many cards without a date it is made. */
-export type Room = [from: string, to: string, cards: number];
 
 export interface Segment {
   d0: number;

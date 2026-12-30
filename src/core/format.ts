@@ -23,7 +23,7 @@ import { defaultWorkspace, ENTRY_TYPES, readType, type WorkspaceState } from './
 import { isFormat, isOldFormat } from './oldName';
 import { takeOverPlaces } from './places';
 import { isBlank } from './synced';
-import { type Aside, type Meant, type Entry, FORMAT_ID, FORMAT_VERSION, type Link, makeId, type FreePos, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
+import { type Aside, type Meant, type Entry, FORMAT_ID, FORMAT_VERSION, type Link, makeId, type FreePos, type Room, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
 
 export const PROJECT_FILE = 'project.json';
 export const TIMELINE_FILE = 'timeline.json';
@@ -287,7 +287,7 @@ export function serializeProject(p: Project): Record<string, string> {
       2,
     ) + '\n';
   files[TIMELINE_FILE] =
-    JSON.stringify({ format: FORMAT_ID, version: FORMAT_VERSION, links, manual, ...(free ? { free } : {}) }, null, 2) + '\n';
+    JSON.stringify({ format: FORMAT_ID, version: FORMAT_VERSION, links, manual, ...(free ? { free } : {}), ...(p.room ? { room: p.room } : {}) }, null, 2) + '\n';
   for (const e of Object.values(p.entries)) files[entryPath(e)] = serializeEntry(e);
   for (const n of p.novels) files[novelPath(n)] = serializeNovel(n);
   return files;
@@ -408,6 +408,7 @@ export function parseProject(files: Record<string, string>): Project {
     links: links.shown,
     manual: Object.fromEntries(manual.shown),
     ...(free ? { free: Object.fromEntries(free.shown) } : {}),
+    ...(Array.isArray(tl.room) ? { room: tl.room as Room[] } : {}), // a line that means nothing asks for nothing (`isRoom`), and stays
     ...(meant.length ? { meant } : {}),
     ...(aside.links.length || aside.manual.length || aside.free || aside.tabs || aside.noTimeline ? { aside } : {}),
     novels,

@@ -8,9 +8,10 @@ import type { CalendarDef, CalendarMatch, DateParts, Structure } from './cal/typ
 import { sameContent } from './conflicts';
 import { parseProject, serializeProject } from './format';
 import { docToMarkdown, markdownToDoc } from './markdown';
+import { isRoom } from './layout';
 import type { Entry, Link, Novel, NovelItem, Project } from './model';
 import { checkConnect } from './ops';
-import { placeFreely } from './places';
+import { layoutOf, placeFreely, withItsLine } from './places';
 import { type Files, forHistory, storedName, sumOf } from './versionFiles';
 
 /** `gone`: it was there then, and is not now. `new`: the other way round. */
@@ -104,6 +105,14 @@ const timelineOf = (p: Project) => ({
   freely: !!p.view.free,
 });
 
+/** Would the years stand elsewhere in `p` with the room on the line that `other` has written down? */
+function roomApart(p: Project, other: Project): boolean {
+  if (!p.room && !other.room) return false;
+  const line = (room: Project['room']) =>
+    layoutOf({ ...p, room, view: { ...p.view, scaleMode: 'compact', autoLayout: other.view.autoLayout } }, { pxPerDay: other.view.pxPerDay }).scale.segments.map((s) => s.x1 - s.x0);
+  return !same(line(p.room), line(other.room));
+}
+
 /** `missing`: paths of files that are not known of `then`, so nothing is said about them */
 export function differencesBetween(then: Project, now: Project, missing: string[] = []): Difference[] {
   const out: Difference[] = [];
@@ -119,7 +128,7 @@ export function differencesBetween(then: Project, now: Project, missing: string[
   compare<Novel>('novel', byId(then), byId(now), (a, b) => a.name === b.name && same(a.contents, b.contents), (n) => n.name);
   const order = { gone: 0, changed: 1, new: 2 };
   out.sort((a, b) => (a.kind === b.kind ? order[a.how] - order[b.how] || a.title.localeCompare(b.title) : a.kind === 'entry' ? -1 : 1));
-  if (!same(timelineOf(then), timelineOf(now))) out.push({ kind: 'timeline', id: '', title: 'Connections and places on the timeline', how: 'changed' });
+  if (!same(timelineOf(then), timelineOf(now)) || roomApart(then, now)) out.push({ kind: 'timeline', id: '', title: 'Connections and places on the timeline', how: 'changed' });
   if (!same(settingsOf(then), settingsOf(now))) out.push({ kind: 'settings', id: '', title: 'Name, calendars, tag types and categories', how: 'changed' });
   if (!missing.length) return out;
   const unknown = new Set(missing.map((x) => (x === 'timeline.json' ? 'timeline ' : x === 'project.json' ? 'settings ' : `${x.startsWith('novels/') ? 'novel' : 'entry'} ${idOfPath(x)}`)));
@@ -162,6 +171,7 @@ export function textOf(d: Difference, p: Project, other: Project): string | null
       ...links.map((l) => `${title(l.source)} → ${title(l.target)}${l.note.trim() ? ` · ${l.note.replace(/\s+/g, ' ').trim()}` : ''}`),
       ...places.sort().map((id) => `Place of its own: ${title(id)}${other.manual[id] ? ', somewhere else' : ''}`),
       ...free.sort().map((id) => `Free place: ${title(id)}${other.free?.[id] ? ', somewhere else' : ''}`),
+      ...(!roomApart(p, other) ? [] : p.room ? p.room.filter(isRoom).map(([a, b, n]) => `Room on the line: ${n} between ${title(a)} and ${title(b)}`) : ['Room on the line: as the connections ask']),
     ]);
   }
   return paragraphs(Object.entries(settingsToRead(p)).flatMap(([k, v]) => linesOf(v, { name: 'Name', calendars: 'Calendar', matches: 'Match', tagTypes: 'Tag types', tagColors: 'Colour of a tag type', typeDefaults: 'New entries', categories: 'Categories' }[k]!)));
@@ -254,9 +264,10 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
     refused += added.refused;
     const placesOf = <T>(before: Record<string, T>, present: Record<string, T> = {}) =>
       Object.fromEntries([...Object.entries(before), ...Object.entries(present).filter(([id]) => isNew(id))].filter(([id]) => p.entries[id]));
-    const { free: _, ...rest } = added.project;
+    const { free: _, room: __, ...rest } = added.project;
     p = {
       ...rest,
+      ...(then.room ? { room: then.room } : {}),
       manual: placesOf(then.manual, p.manual),
       ...(then.free ? { free: placesOf(then.free, p.free) } : {}),
       view: { ...placeFreely(p, !!then.view.free).view, autoLayout: then.view.autoLayout },
@@ -287,7 +298,7 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
       ...novels.filter((n) => !now.novels.some((x) => x.id === n.id)),
     ],
   };
-  return { project: p, refused };
+  return { project: chosen.timeline ? withItsLine(p) : p, refused };
 }
 
 /** Everything as it was then, except which view and tabs are open and how the timeline is looked at. */
@@ -295,5 +306,5 @@ export function restoreAll(now: Project, then: Project): Project {
   const updated = new Date().toISOString();
   const entries = Object.fromEntries(Object.values(then.entries).map((e) => [e.id, now.entries[e.id] && sameContent(e, now.entries[e.id]) ? now.entries[e.id] : { ...e, updated }]));
   const { meant: _, ...all } = then;
-  return withCalendars({ ...all, entries, ...(now.meant ? { meant: now.meant } : {}), view: { ...now.view, autoLayout: then.view.autoLayout } });
+  return withItsLine(withCalendars({ ...all, entries, ...(now.meant ? { meant: now.meant } : {}), view: { ...now.view, autoLayout: then.view.autoLayout } }));
 }

@@ -735,10 +735,15 @@ function Workspace({
   const rearrange = () =>
     store.update((p) => {
       if (freely) return arrangeFree(p, axisHalf);
-      const auto = layoutFor(p, p.view.pxPerDay, true, axisHalf);
+      const { room: _, ...rest } = p; // the room on the line is worked out anew
+      const auto = layoutFor(rest, p.view.pxPerDay, true, axisHalf);
       const manual = { ...p.manual }; // a hidden card keeps its place
-      for (const [id, q] of auto.pos) manual[id] = { ...toSpot(q.own, q.y, !!p.manual[id]?.pinned), ...(q.wrong?.kind === 'date' ? { offDate: true } : {}) };
-      return { ...p, manual };
+      for (const [id, q] of auto.pos) {
+        // by the line that there will be, which can be another one than on the screen
+        const spot: ManualPos = { ...placeAt(auto.scale, q.own), lane: clampLane(yToLane(q.y, axisHalf), align) };
+        manual[id] = { ...spot, ...(p.manual[id]?.pinned ? { pinned: true } : {}), ...(q.wrong?.kind === 'date' ? { offDate: true } : {}) };
+      }
+      return { ...rest, manual };
     });
   /** Free placement on or off. The card nearest to the middle of the view stays where it is on the screen. */
   const setFreely = (on: boolean) => {

@@ -5,7 +5,7 @@ import { openProject, parseProject, savedByOlderVersion, serializeProject } from
 import { CARD_W, type LayoutResult, MIN_ORDER_GAP, placeAt, STEP_PX, zoomToFit } from './layout';
 import { newEntry, newProject, type Project, type Tag } from './model';
 import * as ops from './ops';
-import { arrangeByHand, backToPlace, keepPlaces, layoutOf } from './places';
+import { arrangeByHand, arrangeFree, backToPlace, keepPlaces, layoutOf } from './places';
 import { sampleProject } from './sample';
 import { numbers, randomTimeline, timeline } from './testTimeline';
 import { timelineView } from './visibility';
@@ -551,5 +551,25 @@ describe('timeline.json is not there yet', () => {
       const b = layoutOf(p).pos;
       for (const [k, q] of a) if (k !== id) expect([Math.round(b.get(k)!.x), b.get(k)!.lane], k).toEqual([Math.round(q.x), q.lane]);
     }
+  });
+});
+
+describe('the room on the line in the files', () => {
+  const written = () => {
+    const p = arranged(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>b', 'b>c', 'c>d']));
+    return keepPlaces(p, { ...p, links: p.links.filter((l) => l.source !== 'a') });
+  };
+
+  it('is saved and read, also a line that means nothing and an empty list', () => {
+    const p = written();
+    for (const room of [p.room!, [...p.room!, ['nobody'] as never], []]) expect(parseProject(serializeProject({ ...p, room })).room).toEqual(room);
+  });
+
+  it('is not in the files of a project that never needed it', () => {
+    expect(serializeProject(arranged(timeline({ a: 1000 })))['timeline.json']).not.toContain('room');
+  });
+
+  it('is worked out anew by "Re-arrange" in free placement', () => {
+    expect(arrangeFree(written())).not.toHaveProperty('room');
   });
 });

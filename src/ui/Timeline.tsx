@@ -808,6 +808,7 @@ export function Timeline(props: Props) {
               y={p.y}
               why={why}
               pinned={!!layout.pos.get(e.id)?.pinned && project.view.autoLayout}
+              stepped={!!layout.pos.get(e.id)?.stepped}
               selected={sel.has(e.id)}
               extraClass={connectState}
               dragging={dragged}
@@ -947,6 +948,8 @@ function Card(props: {
   x: number;
   y: number;
   selected: boolean;
+  /** it stepped aside from its place, and lies under a card that stands at its own */
+  stepped?: boolean;
   pinned: boolean;
   /** what is wrong with its date or its place; '' for nothing */
   why: string;
@@ -962,7 +965,7 @@ function Card(props: {
   const label = shownDate(sys, props.project.view.calendar, e.tags);
   return (
     <div
-      className={`card type-${e.type} ${props.selected ? 'selected' : ''} ${props.dragging ? 'dragging' : ''} ${img ? 'has-image' : ''} ${props.extraClass}`}
+      className={`card type-${e.type} ${props.stepped ? 'stepped' : ''} ${props.selected ? 'selected' : ''} ${props.dragging ? 'dragging' : ''} ${img ? 'has-image' : ''} ${props.extraClass}`}
       style={{ left: props.x, top: props.y, width: CARD_W, height: CARD_H, backgroundImage: img ? `url("${img}")` : undefined }}
       data-entry-id={e.id}
       onPointerDown={props.onPointerDown}

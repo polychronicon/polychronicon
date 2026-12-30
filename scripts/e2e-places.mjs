@@ -569,5 +569,92 @@ await app.close();
   await app.close();
 }
 
+// 10. A small step that covers a card placed by hand: neither changes its row, and the card at its own place lies on top
+const over = path.join(base, 'Over');
+await fs.mkdir(path.join(over, 'entries'), { recursive: true });
+for (const [k, y] of Object.entries({ a: 1000, b: null, c: 1000 })) await fs.writeFile(path.join(over, 'entries', `card-${k}--${k}.md`), entry(k, y));
+const sampleSettings = await json(bare, 'project.json');
+await fs.writeFile(path.join(over, 'project.json'), JSON.stringify(sampleSettings, null, 2) + '\n');
+const connections = (links, manual, more = {}) =>
+  fs.writeFile(path.join(over, 'timeline.json'), JSON.stringify({ format: 'polychronicon-project', version: 3, links: links.map((l) => ({ id: l, source: l[0], target: l[1], note: '' })), manual, ...more }, null, 2) + '\n');
+const open = async () => {
+  await launch(over);
+  await at('open-project').click();
+  await win.waitForSelector('.card');
+  await settle(900);
+};
+// the app says where the date is: its places are read back after a change
+await connections([], {});
+await open();
+await card('Card b').click();
+await at('entry-title').fill('Card b, by hand');
+await save();
+const day = (await json(over, 'timeline.json')).manual.a.tDay;
+await app.close();
+await connections(['ac'], { a: { tDay: day, lane: 0 }, c: { tDay: day, lane: 1 }, b: { tDay: day, dx: 214, lane: 1 } });
+await open();
+const [under, top] = [await card('Card c').boundingBox(), await card('Card b').boundingBox()];
+assert.equal((await spot('Card c'))[1], (await spot('Card b'))[1], 'both keep their row');
+assert.ok(under.x + under.width > top.x + 8, 'and they overlap');
+const shared = [top.x + (under.x + under.width - top.x) / 2, top.y + top.height / 2];
+const seenAt = () => win.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('.card')?.dataset.entryId, shared);
+const chosen = () => win.$$eval('.card.selected', (els) => els.map((e) => e.dataset.entryId));
+assert.equal(await seenAt(), 'b', 'the card at its own place lies on top');
+await win.screenshot({ path: `${shots}/03-one-under-another.png` });
+await win.mouse.click(...shared);
+await settle();
+assert.deepEqual(await chosen(), ['b'], 'a click there chooses the card that is seen');
+await win.keyboard.press('Escape');
+await card('Card c').click({ position: { x: 20, y: 20 } });
+await settle();
+assert.equal(await seenAt(), 'c', 'a selected card lies over all');
+await win.locator('.timeline').click({ position: { x: 30, y: 30 } });
+await settle();
+assert.equal(await seenAt(), 'b');
+await win.mouse.click(...shared, { button: 'right' });
+await settle();
+assert.deepEqual(await chosen(), ['b'], 'and so does a right click');
+await win.keyboard.press('Escape');
+await win.locator('.timeline').click({ position: { x: 30, y: 30 } });
+await settle();
+const handle = await card('Card a').locator('.handle.out').boundingBox();
+await win.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+await win.mouse.down();
+await win.mouse.move(...shared, { steps: 8 });
+await win.mouse.up();
+await settle();
+await save();
+assert.ok((await json(over, 'timeline.json')).links.some((l) => l.source === 'a' && l.target === 'b'), 'a connection that is dropped there goes to it');
+await win.keyboard.press('Control+z');
+await settle();
+const before = await standing();
+await win.mouse.move(...shared);
+await win.mouse.down();
+await win.mouse.move(shared[0], shared[1] + 100, { steps: 8 });
+assert.equal(await win.locator('.card.dragging').getAttribute('data-entry-id'), 'b', 'and a drag takes it');
+await win.mouse.up();
+await settle();
+assert.deepEqual(without(await standing(), 'b'), without(before, 'b'));
+await app.close();
+step('a small step over a card placed by hand changes no row; the card at its place lies on top, and takes the click, the menu, a connection and the drag');
+
+// 11. “Re-arrange” works out the room on the line anew, and the cards stand by the line that there is then
+await fs.writeFile(path.join(over, 'entries', 'card-d--d.md'), entry('d', 1010));
+await fs.writeFile(path.join(over, 'entries', 'card-e--e.md'), entry('e', null)); // without a date, between the two
+await connections(['ae', 'ed'], {}, { room: [['a', 'd', 8]] });
+await open();
+const wide = await standing();
+await win.getByRole('button', { name: 'Re-arrange' }).click();
+await settle();
+const anew = await standing();
+assert.ok(anew.d[0] < wide.d[0] - 100, 'the line has the room that the connections ask for');
+await save();
+assert.equal('room' in (await json(over, 'timeline.json')), false);
+await at('auto-toggle').check();
+await settle();
+assert.deepEqual(await standing(), anew, 'as auto-arrange has them');
+await app.close();
+step('“Re-arrange” works out the room on the line anew');
+
 assert.deepEqual(errors, [], 'no renderer errors');
 console.log('E2E PLACES PASSED');

@@ -4,14 +4,11 @@
 // place, and keeps the others where they are when dates come, go or change.
 
 import { buildGraph } from './graph';
-import { CARD_H, CARD_W, isRoom, type LayoutInput, type LayoutResult, layoutTimeline, mirrorLane, type NodePos, placeAt, placeX, type Room, roomNeeds, roomWidths, ROW_H, STEP_PX, yToLane, zoomToFit } from './layout';
-import { type FreePos, isTimeTag, type ManualPos, type Project } from './model';
+import { CARD_H, CARD_W, isRoom, type LayoutInput, type LayoutResult, layoutTimeline, mirrorLane, type NodePos, placeAt, placeX, roomNeeds, roomWidths, ROW_H, STEP_PX, yToLane, zoomToFit } from './layout';
+import { type FreePos, isTimeTag, type ManualPos, type Project, type Room } from './model';
 import { dayOfFn } from './ops';
 import { topoOrder } from './graph';
 import { timelineView } from './visibility';
-
-/** `room` moves into `Project` with its saving. */
-type Kept = Project & { room?: Room[] };
 
 /** The entries and connections that the timeline is drawn from. */
 function graphOf(p: Project) {
@@ -23,7 +20,7 @@ function graphOf(p: Project) {
 export function layoutOf(p: Project, opts: Partial<LayoutInput> = {}): LayoutResult {
   return layoutTimeline({
     graph: graphOf(p),
-    room: (p as Kept).room,
+    room: p.room,
     dayOf: dayOfFn(p),
     pxPerDay: p.view.pxPerDay,
     autoLayout: p.view.autoLayout,
@@ -88,14 +85,21 @@ function sameCards(was: Project, now: Project): boolean {
   return ids.length === Object.keys(was.entries).length && ids.every((id) => !!was.entries[id] && !was.entries[id].hidden === !now.entries[id].hidden);
 }
 
+const given = new WeakSet<Project>();
+/** A project that brings its line with it, as an earlier version that is restored: no room is written down for what changed. */
+export function withItsLine(p: Project): Project {
+  given.add(p);
+  return p;
+}
+
 /**
  * With auto-arrange off, a connection that is made or removed, or a card that is hidden or deleted, changes no room on the line, or cards
  * and years would move. The room is written down the first time it would. A new card gets its room, as ever. Once written down, it is
  * kept up also with auto-arrange on, which does not read it.
  */
 function keepRoom(was: Project, now: Project): Project {
-  const kept = (now as Kept).room;
-  if (waits(was) || (now.view.autoLayout && !kept) || (kept && !Array.isArray(kept)) || sameCards(was, now)) return now;
+  const kept = now.room;
+  if (given.has(now) || waits(was) || (now.view.autoLayout && !kept) || (kept && !Array.isArray(kept)) || sameCards(was, now)) return now;
   const [g, day] = [graphOf(now), dayOfFn(now)];
   const needs = roomNeeds(g, topoOrder(g), day);
   const added = needs.filter((n) => !was.entries[n.card]).map((n) => n.room);
@@ -112,7 +116,7 @@ function keepRoom(was: Project, now: Project): Project {
       if (at < 0) room.push([a, b, n]);
       else if (room[at][2] < n) room[at] = [a, b, n];
     }
-    return JSON.stringify(room) === JSON.stringify(kept) ? now : ({ ...now, room } as Kept);
+    return JSON.stringify(room) === JSON.stringify(kept) ? now : { ...now, room };
   }
   const before = graphOf(was);
   // both with the dates of now, so that a change of dates alone writes nothing down
@@ -120,7 +124,7 @@ function keepRoom(was: Project, now: Project): Project {
   for (const [key, width] of roomWidths(added, day)) expected.set(key, Math.max(width, expected.get(key) ?? 0));
   const computed = roomWidths(needs.map((n) => n.room), day);
   if (computed.size === expected.size && [...computed].every(([key, width]) => expected.get(key) === width)) return now;
-  return { ...now, room: [...roomNeeds(before, topoOrder(before), dayOfFn(was)).map((n) => n.room), ...added] } as Kept;
+  return { ...now, room: [...roomNeeds(before, topoOrder(before), dayOfFn(was)).map((n) => n.room), ...added] };
 }
 
 function keepManual(was: Project, now: Project): Project {
@@ -220,11 +224,12 @@ export function placeFreely(p: Project, on: boolean): Project {
   return { ...p, view: on ? { ...view, free: true } : view };
 }
 
-/** Free places as auto-arrange would have the cards. The places of the other way stay. */
+/** Free places as auto-arrange would have the cards. The places of the other way stay. The room on the line is worked out anew. */
 export function arrangeFree(p: Project, axisHalf?: number): Project {
   const { lineAt: _, ...view } = p.view;
-  const { pos } = layoutOf({ ...p, manual: {} }, { autoLayout: true, axisHalf });
-  return { ...p, view, free: { ...p.free, ...Object.fromEntries([...pos].map(([id, q]) => [id, { x: Math.round(q.x), y: Math.round(q.y) }])) } };
+  const { room: __, ...rest } = p;
+  const { pos } = layoutOf({ ...rest, manual: {} }, { autoLayout: true, axisHalf });
+  return { ...rest, view, free: { ...p.free, ...Object.fromEntries([...pos].map(([id, q]) => [id, { x: Math.round(q.x), y: Math.round(q.y) }])) } };
 }
 
 /** The places after a change of dates: each card stays where it is among the others. */
