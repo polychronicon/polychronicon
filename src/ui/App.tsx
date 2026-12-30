@@ -755,15 +755,10 @@ function Workspace({
     },
     [setViewport],
   );
+  /** The other scale, at the same zoom. The view goes where a jump would: to the nearest card. */
   const setScaleMode = (mode: Project['view']['scaleMode']) => {
     const p = store.latest();
-    if (!p) return;
-    // the scales the cards are placed with, before and after: hidden entries and the room for undated ones count
-    const from = layoutFor(p).scale;
-    const to = layoutFor({ ...p, view: { ...p.view, scaleMode: mode } }).scale;
-    const cx = canvas.current.w / 2;
-    const lineAt = holdDay(p, from, to, cx);
-    store.update((q) => ({ ...q, view: { ...withLine(q, q.view.pxPerDay, lineAt).view, scaleMode: mode } }), { noUndo: true });
+    if (p && p.view.scaleMode !== mode) zoomTo(p, mode, p.view.pxPerDay);
   };
   /** show every date in another calendar; the previous one is remembered for swapping back */
   const setViewCalendar = (id: string) =>
@@ -811,49 +806,56 @@ function Workspace({
   );
 
   /**
-   * What a jump to another scale holds on to: a selected card that is in view, or else a card that stands across the middle, or else
-   * the date at the middle. A card counts for more than the date under it: where the compact scale shortens, one pixel can be years.
-   * `at` gives the pixels per day on the screen there, for a scale mode and a zoom. In free placement the cards stand still anyway.
+   * What a jump to another scale holds on to: the card whose middle is nearest to the middle of the timeline, in view or not, so that
+   * a jump never ends on an empty stretch. In free placement the cards stand still, and the line holds the date at the middle. `at`
+   * gives the pixels per day on the screen at that card as it will stand, for a scale mode and a zoom: what the badge will read there.
    */
   const scaleAnchor = (p: Project) => {
     const v = newest.current;
     const l = layoutFor(p, p.view.pxPerDay, p.view.autoLayout, axisHalf);
     const { w, h } = canvas.current;
-    const inView = (id: string) => {
-      const q = l.pos.get(id);
-      return !!q && v.x + (q.x + CARD_W) * v.scale > 0 && v.x + q.x * v.scale < w && v.y + (q.y + CARD_H) * v.scale > 0 && v.y + q.y * v.scale < h;
+    const off = (q: { x: number; y: number }) => Math.hypot((q.x + CARD_W / 2) * v.scale + v.x - w / 2, (q.y + CARD_H / 2) * v.scale + v.y - h / 2);
+    const card = p.view.free ? undefined : [...l.pos].sort(([, a], [, b]) => off(a) - off(b))[0]?.[0];
+    const day = l.scale.xToDay((w / 2 - v.x) / v.scale - (p.view.free ? (p.view.lineAt ?? 0) : 0));
+    const at = (scaleMode: Project['view']['scaleMode']) => (px: number) => {
+      const to = layoutFor({ ...p, view: { ...p.view, scaleMode } }, px);
+      const q = card ? to.pos.get(card) : undefined;
+      return to.scale.localPx(q ? to.scale.xToDay(q.x + CARD_W / 2) : day) * v.scale;
     };
-    const off = (id: string) => Math.abs((l.pos.get(id)!.y + CARD_H / 2) * v.scale + v.y - h / 2);
-    const across = [...l.pos]
-      .filter(([, q]) => v.x + q.x * v.scale <= w / 2 && v.x + (q.x + CARD_W) * v.scale >= w / 2)
-      .map(([id]) => id)
-      .filter(inView)
-      .sort((a, b) => off(a) - off(b));
-    const card = p.view.free ? undefined : ([...ids].reverse().find(inView) ?? across[0]);
-    const x = card ? l.pos.get(card)!.x : (w / 2 - v.x) / v.scale - (p.view.free ? (p.view.lineAt ?? 0) : 0);
-    // a card stands over what comes after its date, so a selected one takes the scale of that stretch
-    const day = l.scale.xToDay(x) + (card ? 1e-6 : 0);
-    const at = (scaleMode: Project['view']['scaleMode']) => (px: number) =>
-      layoutFor({ ...p, view: { ...p.view, scaleMode } }, px).scale.localPx(day) * v.scale;
     return { v, l, card, at };
   };
   /** Straight to a scale. Where the compact scale can't show it, the line goes to the true scale. */
   const jumpToScale = (stop: ScaleStop) => {
     const p = store.latest();
     if (!p) return;
-    const { v, l, card, at } = scaleAnchor(p);
+    const { v, at } = scaleAnchor(p);
     let mode = p.view.scaleMode;
     let px = mode === 'compact' ? zoomForScale(at(mode), stop, MIN_PX, MAX_PX) : null;
     if (px === null) {
       mode = 'true';
       px = Math.min(MAX_PX, Math.max(MIN_PX, scaleAim(stop) / v.scale));
     }
+    zoomTo(p, mode, px);
+  };
+  /**
+   * Another zoom or scale. The card of `scaleAnchor` comes to the middle sideways, and keeps its height on the screen as far as it is
+   * then fully in view.
+   */
+  const zoomTo = (p: Project, mode: Project['view']['scaleMode'], px: number) => {
+    const { l, card } = scaleAnchor(p);
     const to = layoutFor({ ...p, view: { ...p.view, scaleMode: mode } }, px, p.view.autoLayout, axisHalf);
-    let lineAt = p.view.lineAt;
+    // the date at the middle, for when there is no card to go to; it also keeps the line of free placement by the cards
+    const lineAt = holdDay(p, l.scale, to.scale, canvas.current.w / 2);
     const was = card ? l.pos.get(card) : undefined;
     const now = card ? to.pos.get(card) : undefined;
-    if (was && now) setViewport((q) => ({ ...q, x: q.x + (was.x - now.x) * q.scale, y: q.y + (was.y - now.y) * q.scale }));
-    else lineAt = holdDay(p, l.scale, to.scale, canvas.current.w / 2);
+    if (was && now)
+      setViewport((q) => {
+        const { w, h } = canvas.current;
+        // an axis at the top or bottom stays there, over the cards
+        const band = AXIS_EDGE + axisHalf * q.scale;
+        const top = Math.max(align === 'top' ? band : 0, Math.min(was.y * q.scale + q.y, h - (align === 'bottom' ? band : 0) - CARD_H * q.scale));
+        return { ...q, x: w / 2 - (now.x + CARD_W / 2) * q.scale, y: top - now.y * q.scale };
+      });
     store.update((q) => ({ ...q, view: { ...withLine(q, px, lineAt).view, scaleMode: mode } }), { noUndo: true });
   };
   const openScaleMenu = (present: string, client: { x: number; y: number }) => {

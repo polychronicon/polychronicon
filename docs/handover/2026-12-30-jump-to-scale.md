@@ -12,21 +12,21 @@ Point 5 of `docs/UPCOMING.md`. A click on the box at the bottom left of the time
 
 ## What stays where it is
 
-A selected card that is in view; else a card that stands across the middle of the view, the nearest to the middle of the height; else the date at the middle (`scaleAnchor`). A held card keeps its place on the screen, and the
-scale is that of the stretch after its date. **The card counts for more than the date under it,** because where the compact scale shortens, one pixel can be years: a jump from the date at the middle then ended far from the card
-that was looked at. In free placement the cards stand still and the line holds the date at the middle (`holdDay`).
+Decided by the author on 30 December 2026, in place of what was first built. The card whose middle is nearest to the middle of the timeline, in both directions, comes to the middle sideways. A selected card does not count more, and when no card is
+in view it is the nearest one outside. Hidden cards never count. It keeps its height on the screen, unless it would then not be fully in view (below an axis that is at the top, or above one at the bottom): then it moves as little as will do
+(`zoomTo`). This holds in both scales, also when the present scale is picked again. The scale is the one the badge will read at the middle of that card as it will stand (`scaleAnchor`), so the badge names what was picked. In free placement
+the cards stand still and the line holds the date at the middle (`holdDay`). The buttons "Compact" and "True scale" follow the same rule, at the zoom as it is; the one that is on does nothing.
 
 ## The compact scale
 
 A stretch between two dates has a narrowest width (cards must not overlap) and widens only slowly with the zoom, so from a given place only some scales can be had; often few. The others say "in true scale" in the list, and
 choosing one switches the view to True scale. `zoomForScale` finds the zoom in the compact scale, or says that there is none.
 
-## Choices, not seen by the author yet
+## Choices
 
-1.  Switching to the true scale, and not greying out the scales that the compact view can't show.
-2.  A card across the middle is held like a selected one.
-3.  A jump is no step for undo, like zooming with the wheel.
-4.  The badge tells the scale at the middle of the view. With a selected card far from the middle in the compact view, it can name another scale than the one chosen.
+Decided by the author on 30 December 2026: which card is held and where it ends (the heading above), in place of choices 2 and 4; and that the view switches to the true scale where the compact view can't show a scale (choice 1).
+
+3.  A jump is no step for undo, like zooming with the wheel. Not seen by the author yet.
 
 ## Found and left
 

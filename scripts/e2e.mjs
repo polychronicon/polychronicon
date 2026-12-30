@@ -547,17 +547,47 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
   };
   const under = async (from, to) => (width / 2 - (await at(from))) / ((await at(to)) - (await at(from)));
 
-  // Two undated cards make the last stretch wider. In the true scale its two dates are close together; the date in the middle comes back with the compact one.
-  const part = async () => (await under('Mira finds the letter', 'The gates close')) * 100;
-  await toMiddle('Mira finds the letter', 'The gates close', 0.6);
-  near(await part(), 60, 'the middle of the view, in per cent of the stretch');
-  await win.getByTestId('scale-true').click();
-  await win.waitForTimeout(200);
-  assert.ok(Math.abs((await at('Mira finds the letter')) - width / 2) < 20, 'in the true scale, the middle is still just after the first date');
-  await win.getByTestId('scale-compact').click();
-  await win.waitForTimeout(200);
-  near(await part(), 60, 'back in the compact scale, the same date');
-  step('switching between compact and true scale keeps the date in the middle, also beside undated cards');
+  // Compact and True scale go where a jump goes: the card nearest to the middle comes to the middle
+  const boxes = () => win.evaluate(() => [...document.querySelectorAll('.card')].map((c) => {
+    const r = c.getBoundingClientRect();
+    return { id: c.dataset.entryId, x: r.left, y: r.top, w: r.width, h: r.height };
+  }));
+  const nearest = async () => {
+    const t = await timeline.boundingBox();
+    const off = (c) => Math.hypot(c.x + c.w / 2 - t.x - t.width / 2, c.y + c.h / 2 - t.y - t.height / 2);
+    return (await boxes()).sort((a, b) => off(a) - off(b))[0];
+  };
+  const press = async (mode) => {
+    await win.getByTestId(`scale-${mode}`).click();
+    await win.waitForTimeout(200);
+  };
+  const centred = async (was, what) => {
+    const t = await timeline.boundingBox();
+    const is = (await boxes()).find((c) => c.id === was.id);
+    near(is.x + is.w / 2, t.x + t.width / 2, `${what}: the card that was nearest is in the middle`);
+    near(is.y, was.y, `${what}: and keeps its height`);
+  };
+  const switches = async (what) => {
+    const was = await nearest();
+    await press('true');
+    await centred(was, `${what}, True scale`);
+    const there = await boxes();
+    await press('true');
+    assert.deepEqual(await boxes(), there, `${what}: the scale that is on does nothing`);
+    await press('compact');
+    await centred(was, `${what}, and back to Compact`);
+  };
+  // in the middle of a long stretch, where the true scale has no card for a long way
+  await toMiddle('The Creation of the World', 'The Coming of Man', 0.45);
+  const mid = (await timeline.boundingBox()).x + width / 2;
+  assert.ok(!(await boxes()).some((c) => c.x <= mid && c.x + c.w >= mid), 'no card is across the middle');
+  await switches('from an empty stretch');
+  await toMiddle('Flight from Kessel', 'Flight from Kessel', 0);
+  await switches('beside a card without a date');
+  const here = await boxes();
+  await press('compact');
+  assert.deepEqual(await boxes(), here, 'Compact when it is on does nothing');
+  step('Compact and True scale bring the nearest card to the middle');
 
   // the drawing starts at the earliest date: when that card goes or comes back, the cards in view stay where they are
   await win.keyboard.press('f');
@@ -764,7 +794,7 @@ const jump = async (name) => {
 };
 const cardBoxes = () => win.evaluate(() => [...document.querySelectorAll('.card')].map((c) => {
   const r = c.getBoundingClientRect();
-  return { id: c.dataset.entryId, x: r.left, y: r.top, w: r.width };
+  return { id: c.dataset.entryId, x: r.left, y: r.top, w: r.width, h: r.height };
 }));
 // A card is put `beside` pixels right of the middle of the view, by dragging the empty timeline sideways
 const toMiddle = async (id, beside) => {
@@ -785,10 +815,50 @@ const atHeld = async () => (await cardBoxes()).find((c) => c.id === held);
 const near = (got, want, what) => assert.ok(Math.abs(got - want) < 1.5, `${what}: ${got} instead of ${want}`);
 const middleX = async () => { const t = await win.getByTestId('timeline').boundingBox(); return t.x + t.width / 2; };
 
-for (const mode of ['compact', 'true']) {
+const timelineBox = () => win.getByTestId('timeline').boundingBox();
+/** the card whose middle is nearest to the middle of the timeline */
+const nearestCard = async () => {
+  const t = await timelineBox();
+  const off = (c) => Math.hypot(c.x + c.w / 2 - t.x - t.width / 2, c.y + c.h / 2 - t.y - t.height / 2);
+  return (await cardBoxes()).sort((a, b) => off(a) - off(b))[0];
+};
+/** Jump, or choose the present scale again: the card that was nearest is in the middle then, and the badge names the scale. */
+const jumpCentres = async (name, what) => {
+  const was = await nearestCard();
+  const says = await jump(name);
+  const t = await timelineBox();
+  const is = (await cardBoxes()).find((c) => c.id === was.id);
+  near(is.x + is.w / 2, t.x + t.width / 2, `${what}, ${name}: the nearest card comes to the middle`);
+  if (was.y >= t.y && was.y + was.h <= t.y + t.height) near(is.y, was.y, `${what}, ${name}: it keeps its height`);
+  else assert.ok(is.y >= t.y - 1 && is.y + is.h <= t.y + t.height + 1, `${what}, ${name}: it is brought into view`);
+  assert.equal(says.split(' · ')[0], name, `${what}: the badge names the picked scale`);
+  return says;
+};
+/** drag the empty timeline, starting low at the left */
+const dragView = async (dx, dy) => {
+  const t = await timelineBox();
+  const [x, y] = [t.x + t.width / 2, t.y + t.height - 60];
+  await win.mouse.move(x, y);
+  await win.mouse.down();
+  await win.mouse.move(x + dx, y + dy, { steps: 5 });
+  await win.mouse.up();
+  await win.waitForTimeout(150);
+};
+/** no card stands across the middle of the view, sideways */
+const emptyMiddle = async () => { const mid = await middleX(); return !(await cardBoxes()).some((c) => c.x <= mid && c.x + c.w >= mid); };
+const creation = await win.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => !c.querySelector('.card-date.undated'))
+  .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0].dataset.entryId);
+const last = await win.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => !c.querySelector('.card-date.undated'))
+  .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).at(-1).dataset.entryId);
+const fitted = async (mode) => {
   await win.getByTestId(`scale-${mode}`).click();
   await win.keyboard.press('f');
   await win.waitForTimeout(300);
+};
+
+for (const mode of ['compact', 'true']) {
+  await fitted(mode);
+  await toMiddle(held, -60);
   const scales = await openScales();
   assert.deepEqual(scales.map((s) => s.name), ['Days', 'Months', 'Years', '2 years', '5 years', 'Decades', 'Centuries', 'Millennia']);
   assert.equal(scales.filter((s) => s.present).map((s) => s.name).join(), (await scaleBadge.innerText()).split(' · ')[0], 'the present scale is ticked');
@@ -798,58 +868,57 @@ for (const mode of ['compact', 'true']) {
   let switched = 0;
   for (const { name } of scales) {
     await win.getByTestId(`scale-${mode}`).click();
-    await toMiddle(held, -60); // the middle is on the card
-    const was = await atHeld();
+    await toMiddle(held, -60);
     const note = (await openScales()).find((s) => s.name === name).trueOnly;
-    const says = await jump(name);
+    const says = await jumpCentres(name, mode);
     switched += note ? 1 : 0;
     assert.equal(says, `${name}${mode === 'compact' && !note ? ' · compact' : ''}`, `${mode}: the badge after a jump to ${name}`);
-    near((await atHeld()).x, was.x, `${mode}, ${name}: the card in the middle stays there`);
     assert.equal((await openScales()).find((s) => s.present).name, name);
     await win.keyboard.press('Escape');
   }
-  step(`${mode}: a jump to each of ${scales.length} scales${switched ? `, ${switched} of them in the true scale` : ''}, and the middle stays`);
+  step(`${mode}: a jump to each of ${scales.length} scales${switched ? `, ${switched} of them in the true scale` : ''}, and the nearest card comes to the middle`);
 
-  // a selected card that is off the middle stays where it is
-  await win.getByTestId(`scale-${mode}`).click();
-  await win.keyboard.press('f');
-  await win.waitForTimeout(300);
-  await win.locator(`.card[data-entry-id="${held}"]`).click();
-  for (const { name } of scales) {
-    const was = await atHeld();
-    await openScales();
-    await jump(name);
-    const is = await atHeld();
-    near(is.x, was.x, `${mode}, ${name}: the selected card stays`);
-    near(is.y, was.y, `${mode}, ${name}: the selected card stays in its row`);
+  // a selected card that is further away does not win. The last one stands after its date alone, so it has other scales than the middle
+  for (const [far, beside] of [[held, 300], [last, 450]]) {
+    await fitted(mode);
+    await win.locator(`.card[data-entry-id="${far}"]`).click();
+    for (const name of ['Years', 'Decades', 'Centuries']) {
+      await toMiddle(far, beside);
+      assert.notEqual((await nearestCard()).id, far, `${mode}: another card is nearer than the selected one`);
+      await openScales();
+      await jumpCentres(name, `${mode}, with ${far === last ? 'the last' : 'another'} card selected`);
+    }
+    await win.locator('[data-testid=timeline]').click({ position: { x: 20, y: 60 } });
   }
-  await win.locator('[data-testid=timeline]').click({ position: { x: 20, y: 60 } });
-  step(`${mode}: a selected card stays where it is`);
+  step(`${mode}: a selected card that is further away does not win`);
 }
 
-// with no card across the middle, the date there stays. In the true scale every date is where the first and the last card put it
-const ends = await win.evaluate(() => {
-  const dated = [...document.querySelectorAll('.card')].filter((c) => !c.querySelector('.card-date.undated'))
-    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
-  return [dated[0].dataset.entryId, dated[2].dataset.entryId]; // not the last: cards that are close stand beside their date
-});
-await win.getByTestId('scale-true').click();
-await win.keyboard.press('f');
-await win.waitForTimeout(300);
-const beside = async () => {
-  const [a, b] = ends.map((id) => cardBoxes().then((all) => all.find((c) => c.id === id).x));
-  return { a: await a, b: await b, mid: await middleX() };
-};
-assert.equal(await win.locator('.card.selected').count(), 0, 'nothing is selected');
-for (const name of ['Years', 'Decades', 'Centuries']) {
-  await toMiddle(ends[0], 40);
-  const was = await beside();
+// from the middle of a long empty stretch, also when the scale that is shown is picked again
+for (const mode of ['compact', 'true']) {
+  await fitted(mode);
   await openScales();
-  await jump(name);
-  const is = await beside();
-  near(is.a, is.mid - ((was.mid - was.a) / (was.b - was.a)) * (is.b - is.a), `${name}: the date in the empty middle stays there`);
+  await jump('Decades');
+  await win.getByTestId(`scale-${mode}`).click();
+  for (let again = 0; again < 2; again++) {
+    await toMiddle(creation, -520);
+    assert.ok(await emptyMiddle(), `${mode}: no card is across the middle`);
+    await openScales();
+    await jumpCentres('Years', `${mode}, from an empty stretch`);
+  }
+  step(`${mode}: a jump from an empty stretch ends on the nearest card`);
 }
-step('with no card in the middle, the date there stays');
+
+// with no card in view, the nearest one outside comes into view, with the smallest move up or down
+await fitted('true');
+for (let i = 0; i < 3; i++) await dragView(0, 500);
+const below = await timelineBox();
+assert.ok((await cardBoxes()).every((c) => c.y > below.y + below.height), 'all cards are below the view');
+const outside = await nearestCard();
+await openScales();
+await jumpCentres('Centuries', 'with no card in view');
+const brought = (await cardBoxes()).find((c) => c.id === outside.id);
+near(brought.y + brought.h, below.y + below.height, 'it comes just into view');
+step('with no card in view, the nearest one comes into view');
 
 // in a small window the menu is all in view
 await win.setViewportSize({ width: 900, height: 600 });

@@ -27,7 +27,7 @@ The rest of point 6 of `docs/UPCOMING.md`. Quick zooming was repaired before: `2
 *   **Fit in the compact scale does not zoom**, so long stretches can stay wider than the window although zooming out would show all cards.
 *   **Zooming out in the compact scale goes on when nothing moves any more.** When every stretch is as narrow as cards allow, further steps change only the axis outside the dates, and as many steps back seem to do
     nothing.
-*   **Switching to the true scale can show an empty stretch,** when the date in the middle is far from every card.
+*   **Switching to the true scale could show an empty stretch.** Decided on 30 December 2026: "Compact" and "True scale" bring the card nearest to the middle to the middle, like a jump to a scale, and no longer keep the date at the middle.
 *   **All cards without a date and without connections start at the first date,** one under the other.
 
 ## Found and left
