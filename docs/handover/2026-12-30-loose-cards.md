@@ -15,8 +15,7 @@ next to each other as cards that follow by order do (`STEP_PX`). The code is `lo
 *   **"Re-arrange" by hand** leaves a loose card that has a place where it is (`held` in `layout.ts`), as before. So an old pile stays.
 *   With auto-arrange off, a date that is added before the first one does not take the saved row along: it stays where it was, and is then no longer before the first date.
 *   In a project without any date, the first date given to one card leaves the saved places of the others where they are around it: newer ones are then right of the first date.
-
-*   A new card without a place can now stand outside the view: it goes to the left end of the row, and the view does not move to it. Seen with a new scene from the novel; "+ Entry" takes the same way, not tried.
+*   A new scene from the novel view can stand outside the view: it takes another way than “+ Entry”, and switching to the timeline shows it where it was left. The scene is found through Entries, “Find on timeline”.
 
 ## The first and the last year on the axis
 
@@ -35,6 +34,7 @@ Each with the other ways.
 3.  **A new card with auto-arrange off goes to the left end.** Other: a row further from the line, at the right end; or move the others along, which breaks the rule that nothing moves by itself.
 4.  **"Re-arrange" by hand keeps loose cards that have a place.** Other: it puts all of them in the row, except pinned ones.
 5.  **The sample and projects from 1.0.1 keep their places.** Other: none that keeps the rule, as far as projects from 1.0.1 go.
+6.  **“+ Entry” goes to the new card** (`comeIntoSight` in `App.tsx`): sideways only, only as far as it takes, with 40 px beside it; the zoom stays. Other: the view stays, and the card is found through Entries.
 
 ## Two tests that had to change
 
