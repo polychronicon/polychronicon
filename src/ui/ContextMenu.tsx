@@ -56,8 +56,9 @@ export function ContextMenu({
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    setPos({ x: Math.max(4, Math.min(x, window.innerWidth - r.width - 6)), y: Math.max(4, Math.min(y, window.innerHeight - r.height - 6)) });
-  }, [x, y, items]); // suggestions for a misspelled word come in a moment later
+    // the menu of a button stays below it, and scrolls: the button, which closes it, is never under it
+    setPos(anchor ? { x: Math.max(4, Math.min(x, window.innerWidth - r.width - 6)), y } : { x: Math.max(4, Math.min(x, window.innerWidth - r.width - 6)), y: Math.max(4, Math.min(y, window.innerHeight - r.height - 6)) });
+  }, [x, y, items, anchor]); // suggestions for a misspelled word come in a moment later
 
   useEffect(() => {
     const down = (e: PointerEvent) => {
@@ -119,7 +120,7 @@ export function ContextMenu({
     <div
       ref={ref}
       className="context-menu"
-      style={{ left: pos.x, top: pos.y }}
+      style={{ left: pos.x, top: pos.y, ...(anchor && { maxHeight: `calc(100vh - ${y + 4}px)` }) }}
       onContextMenu={(e) => e.preventDefault()}
       role="menu"
       aria-label={label}

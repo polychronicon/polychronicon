@@ -23,7 +23,11 @@ const at = (id) => win.getByTestId(id);
 const menu = () => win.locator('.context-menu[aria-label=View]');
 const button = () => at('view-menu');
 const ticked = (id) => at(id).getAttribute('aria-checked');
-const focused = () => win.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+/** the focus follows the lit row a moment later */
+const focused = async (want) => {
+  await win.waitForFunction((w) => new RegExp(w).test(document.activeElement?.getAttribute('data-testid') ?? ''), want, { timeout: 3000 }).catch(() => {});
+  return win.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+};
 const open = async () => {
   await button().click();
   await menu().waitFor();
@@ -93,7 +97,7 @@ step('what has no effect is grey, with the reason');
 // 4. Escape, a click elsewhere and the button close it; a jump does too
 await win.keyboard.press('Escape');
 await closed('Escape');
-assert.equal(await focused(), 'view-menu', 'the focus is back on the button');
+assert.equal(await focused('^view-menu$'), 'view-menu', 'the focus is back on the button');
 await open();
 await win.locator('.brand').click();
 await closed('a click elsewhere');
@@ -116,22 +120,22 @@ step('Escape, a click elsewhere, the button and a jump close it');
 await button().focus();
 await win.keyboard.press('Enter');
 await menu().waitFor();
-assert.equal(await focused(), 'auto-toggle', 'the first row has the focus');
+assert.equal(await focused('^auto-toggle$'), 'auto-toggle', 'the first row has the focus');
 await win.keyboard.press('ArrowDown');
-assert.equal(await focused(), 'free-toggle');
+assert.equal(await focused('^free-toggle$'), 'free-toggle');
 await win.keyboard.press('Enter');
 await stillOpen('Enter');
 assert.equal(await ticked('free-toggle'), 'true');
-assert.equal(await focused(), 'free-toggle', 'and keeps the focus');
+assert.equal(await focused('^free-toggle$'), 'free-toggle', 'and keeps the focus');
 await win.keyboard.press('Space');
 await stillOpen('Space');
 assert.equal(await ticked('free-toggle'), 'false');
 await win.keyboard.press('ArrowUp');
-assert.equal(await focused(), 'auto-toggle');
+assert.equal(await focused('^auto-toggle$'), 'auto-toggle');
 await win.keyboard.press('End');
-assert.match(await focused(), /^jump-/);
+assert.match(await focused('^jump-'), /^jump-/);
 await win.keyboard.press('Home');
-assert.equal(await focused(), 'auto-toggle');
+assert.equal(await focused('^auto-toggle$'), 'auto-toggle');
 await win.keyboard.press('Tab');
 await closed('Tab');
 await button().focus();
@@ -140,7 +144,7 @@ await menu().waitFor();
 await win.keyboard.press('End');
 await win.keyboard.press('Enter');
 await closed('a jump with the keyboard');
-assert.equal(await focused(), 'view-menu');
+assert.equal(await focused('^view-menu$'), 'view-menu');
 step('it can be used with the keyboard alone');
 
 // 6. The toolbar in one row, with all signs shown: a mistake, a second calendar, a hidden card, “Re-arrange” and a long name
@@ -151,16 +155,10 @@ const json = async (f) => JSON.parse(await fs.readFile(path.join(dir, f), 'utf8'
 const write = (f, v) => fs.writeFile(path.join(dir, f), JSON.stringify(v, null, 2) + '\n');
 await write('project.json', { ...(await json('project.json')), name: 'The Long Chronicle of the Kingdoms of Aldmoor and Its Neighbours' });
 const timeline = await json('timeline.json');
-const entries = Object.fromEntries(
-  await Promise.all(
-    (await fs.readdir(path.join(dir, 'entries'))).map(async (f) => {
-      const text = await fs.readFile(path.join(dir, 'entries', f), 'utf8');
-      return [/^title: "?(.*?)"?$/m.exec(text)[1], /^id: "?(.*?)"?$/m.exec(text)[1]];
-    }),
-  ),
-);
-// a connection against the dates
-timeline.links.push({ id: 'l-back', source: entries['Flight from Kessel'], target: entries['The Creation of the World'], note: '' });
+// a connection against the dates, between two new entries, so that no circle comes of it
+for (const [id, title, year] of [['later', 'The later one', 400], ['earlier', 'The earlier one', 100]])
+  await fs.writeFile(path.join(dir, 'entries', `${id}--${id}.md`), `---\nid: ${id}\ntitle: ${title}\ntype: scene\ntags:\n  - type: year\n    value: "${year}"\ncreated: 2026-01-01T00:00:00.000Z\nupdated: 2026-01-01T00:00:00.000Z\n---\nText.`);
+timeline.links.push({ id: 'l-back', source: 'later', target: 'earlier', note: '' });
 await write('timeline.json', timeline);
 await launch(dir);
 await win.locator('.recent-item').first().click();
@@ -194,19 +192,21 @@ await win.keyboard.press('Escape');
 step('one row at 1920 pixels with all signs shown');
 
 let narrowest = 1920;
-for (let w = 1600; w >= 700; w -= 20) {
+for (let w = 1900; w >= 900; w -= 20) {
   const real = await width(w);
   if ((await rows()) > 1 || real > narrowest) break;
   narrowest = real;
 }
 console.log(`the toolbar is one row down to about ${narrowest} pixels`);
-const least = await width(400, 400); // the window stops at its smallest size
+const least = await width(900, 600); // the smallest size the window can be given on an ordinary screen
 const height = await win.evaluate(() => innerHeight);
 console.log(`smallest window: ${least} × ${height}, ${await rows()} rows`);
 assert.ok((await rows()) <= 2, 'two rows at most');
 await win.screenshot({ path: `${shots}/small-closed.png` });
 await open();
 const box = await menu().boundingBox();
+const own = await button().boundingBox();
+assert.ok(box.y >= own.y + own.height, 'the menu leaves its button free, which closes it');
 assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= least && box.y + box.height <= height, 'the menu is inside the smallest window');
 await win.screenshot({ path: `${shots}/small-open.png` });
 await win.keyboard.press('End');

@@ -109,6 +109,8 @@ Do not ask these again, and do not undo them.
     the author yet: eight small choices of the first part and twelve of free placement, in `docs/handover/2026-12-30-free-placement.md`
 *   **30 December 2026, a card in the middle of a connection** (point 11; built): the point of a connection is dragged onto a card. Five small choices, not seen by the
     author yet: `docs/handover/2026-12-30-card-in-the-middle.md`
+*   **30 December 2026, the View menu** (built): the choices of placement and of scale are in one menu "View" of the toolbar, which stays open while things are chosen and closes with
+    a jump. What is something the writer does stays in the toolbar. The choices made on the way, not seen by the author yet: `docs/handover/2026-12-30-view-menu.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.
@@ -269,6 +271,8 @@ counts.
 
 ### Links, menus and details panel
 
+*   The View menu of the toolbar is a `ContextMenu` (`ViewMenu.tsx`, its rows in `viewItems.ts`) with `focus`, `anchor` and rows that `stay`. A new choice of placement or scale goes there,
+    not into the toolbar. The badge of the scale has a menu of its own with the jumps: both take them from `jumpItems` in `App.tsx`. `docs/handover/2026-12-30-view-menu.md`
 *   Do not cancel the right-click event in Electron, or spelling suggestions disappear. A waiting card must not open
     over the menu.
 *   The editor reads Shift+arrow selections late, and takes Ctrl+click for "select this block". The code works around
@@ -378,6 +382,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 
 ### Tests
 
+*   `e2e-view-menu` is a suite of its own: the View menu of the toolbar, and how many rows the toolbar has. A test opens the menu (`view-menu`) before it uses a choice.
 *   Commands, the parts of `e2e-novel`, and times: H "Commands"
 *   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault. `e2e-fields` tries every way out of a field in which something was typed, and `e2e-damaged` works in a project with damaged files. The sign on a card waits until the fields
     of its date are left: a test leaves them (or presses Enter) before it looks.
