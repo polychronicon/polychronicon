@@ -25,6 +25,8 @@ export interface Tag {
   entry?: string;
   /** a year tag: the era that the writer chose for the date (missing = by date) */
   era?: string;
+  /** a year tag: the calendar has no such year, as with 0, so `value` is what the writer typed and not the calendar's own year */
+  typed?: true;
 }
 
 /** Built-in time tag types. Any other tag type is free text (character, place, thread...). */

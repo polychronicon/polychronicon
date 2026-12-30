@@ -61,10 +61,11 @@ export function serializeEntry(e: ExtraEntry): string {
   if (e.hidden) head.timeline = 'hidden';
   if (e.image) head.image = e.image;
   head.tags = e.tags.map((t) => {
-    const out: Record<string, string> = { type: t.type, value: t.value };
+    const out: Record<string, string | true> = { type: t.type, value: t.value };
     if (t.calendar) out.calendar = t.calendar;
     if (t.entry) out.entry = t.entry;
     if (t.era && t.type === 'year') out.era = t.era;
+    if (t.typed && t.type === 'year') out.typed = true;
     return out;
   });
   head.created = e.created;
@@ -100,6 +101,7 @@ export function parseEntry(file: string, fallbackId: string, time = Date.now()):
           if (typeof r.calendar === 'string' && r.calendar) tag.calendar = r.calendar;
           if (typeof r.entry === 'string' && r.entry) tag.entry = r.entry;
           if (tag.type === 'year' && typeof r.era === 'string' && r.era) tag.era = r.era;
+          if (tag.type === 'year' && r.typed === true) tag.typed = true;
           return tag;
         })
     : [];

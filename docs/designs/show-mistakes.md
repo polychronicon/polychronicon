@@ -1,7 +1,7 @@
 # Show mistakes, do not refuse them
 
 *   **Author:** The author of Polychronicon
-*   **Status:** Approved, except for the four points under "Open Questions". Part A is built (see "Order of building")
+*   **Status:** Approved, except for the four points under "Open Questions". Parts A and B are built (see "Order of building")
 *   **Date:** 2026-12-29
 
 --------------------------------------------------------------------------------
@@ -590,7 +590,7 @@ plan against both before starting.
 ### Order of building
 
 It is built in three parts, each complete by itself: **A** is steps 1 to 3, **B** steps 4 and 6, and **C** step 5. The documentation goes with each. In part A choosing another calendar keeps the words of a date that can't be read (A5): with
-such dates in the project, erasing them would lose something. Open until part B: a year 0 or a count of years before year 1 that starts at 0 is still refused with a message, because the file has no way yet to say what was typed.
+such dates in the project, erasing them would lose something. Part B gives the file a way to say that a year is one that the calendar does not have: `typed: true` beside a year 0 or a “0 BC”. What the calendar editor can't save, it keeps while it is open, and asks before it is gone.
 
 1.  Reading dates, mistakes, and `meant` in the files. 2. Layout and connections. 3. Sign, panel, button and list. 4. Date fields. 5. Damaged files. 6. Calendar editor. 7. Documentation.
 

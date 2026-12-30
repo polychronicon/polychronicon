@@ -1,27 +1,32 @@
 // The "When" section of an entry: its date in one or more calendars, plus that
 // moment shown in every other calendar of the project.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CalendarEngine, Precision } from '../core/cal/engine';
 import { dateGroups, systemOf } from '../core/cal/system';
-import { inNewForm, ownDate, resolveLocal, tagsForLocal, yearTag, yearToField } from '../core/dates';
+import { inNewForm, ownDate, resolveLocal, tagsForLocal, wordsFor, yearTag, yearToField } from '../core/dates';
 import { aboutEra } from '../core/mistakes';
 import { type Entry, isTimeTag, type Project, type Tag } from '../core/model';
+import { useHandOver } from './editor/links';
 import { useWhenNew } from './useWhenNew';
 
 interface Props {
   project: Project;
   entry: Entry;
-  onSetTags: (id: string, tags: Tag[]) => string | null;
-  /** the fields were cleared while a date was in them that was refused, for this reason */
-  onDropped?: (entry: Entry, reason: string) => void;
+  /** `make` gives the new tags from those that the entry has now, or the same ones when nothing changes. Returns why they are refused. */
+  onSetTags: (id: string, make: (now: Tag[]) => Tag[]) => string | null;
+  /** the date of this entry is being typed, or (null) no longer */
+  onTyping?: (id: string | null) => void;
   /** what is wrong with the date as it is now */
   children?: ReactNode;
 }
 
 const FIELDS = ['era', 'year', 'month', 'day', 'hour', 'minute', 'count'] as const;
 type Draft = Record<(typeof FIELDS)[number], string>;
+/** by calendar: the fields in which something was typed that is not passed on yet */
+type Drafts = Record<string, Partial<Draft>>;
+type Group = { calendar: string; tags: Tag[] };
 
 const ofYear = (tags: Tag[]) => tags.filter((t) => t.type === 'era' || t.type === 'year');
 
@@ -35,88 +40,120 @@ function draftOf(eng: CalendarEngine | undefined, tags: Tag[]): Draft {
   return { ...d, year: yearToField(eng, tags), era: own ? (own.era ?? '') : tags.find((t) => t.type === 'year')?.era || d.era };
 }
 const sameDraft = (a: Draft, b: Draft) => FIELDS.every((k) => a[k].trim() === b[k].trim());
+const sameTags = (a: Tag[], b: Tag[]) => {
+  const text = (tags: Tag[]) => JSON.stringify(tags.map((t) => [t.type, t.value, t.era, t.typed]));
+  return text(a) === text(b);
+};
 
-export function DateEditor({ project, entry, onSetTags, onDropped, children }: Props) {
+/** What the fields say, always in the new form, see dates.ts. `before`: the date that was in them. */
+function tagsFromDraft(eng: CalendarEngine | undefined, d: Draft, before: Tag[]): Tag[] {
+  if (sameDraft(d, draftOf(eng, before))) return before; // nothing was changed, or it was changed back: a date is not written anew for that
+  const tags: Tag[] = FIELDS.filter((k) => d[k].trim()).map((k) => ({ type: k, value: d[k].trim() }));
+  // words that a count has no fields for stay
+  if (eng?.isCount) return [...tags.filter((t) => t.type === 'count'), ...before.filter((t) => t.type !== 'count')];
+  if (!eng || !d.year.trim()) return tags;
+  // the year of an era can't be counted on while the calendar has a fault
+  if (!eng.ok && before.some((t) => t.type === 'era')) return tags;
+  const own = ownDate(eng, before);
+  // only the era is another one: the date stays where it is, also when it stands on a day that it does not name
+  if (own && sameDraft({ ...d, era: '' }, { ...draftOf(eng, before), era: '' })) return inNewForm(eng, before, own, d.era);
+  // a year that can't be read, such as one in an era that is not there, keeps its form: in the other one it could mean another year
+  const was = draftOf(eng, before);
+  if (d.year === was.year && d.era === was.era && !ownDate(eng, ofYear(before))) return [...ofYear(before), ...tags.filter((t) => t.type !== 'era' && t.type !== 'year')];
+  const year = yearTag(eng, d.year, d.era);
+  return tags.flatMap((t) => (t.type === 'era' ? [] : t.type === 'year' ? [year] : [t]));
+}
+
+/** the field that something is typed or chosen in, and not a button beside it */
+const isField = (el: EventTarget | null) => el instanceof Element && el.matches('.date-group input, .date-group select');
+
+export function DateEditor({ project, entry, onSetTags, onTyping, children }: Props) {
   const sys = systemOf(project);
   const main = sys.mainId;
-  const groups = useMemo(() => {
-    const g = dateGroups(entry.tags, main);
-    return g.length ? g : [{ calendar: sys.pick(project.view.calendar), tags: [] as Tag[] }];
-  }, [entry.id, entry.tags, main, sys, project.view.calendar]);
-  /** what is in the fields of a calendar, once something was typed there */
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [drafts, setDrafts] = useState<Drafts>({});
   const [error, setError] = useState<string | null>(null);
-  /** why the date that is in the fields now was refused */
-  const refused = useRef<string | null>(null);
-  const withTime = () => groups.some((g) => g.tags.some((t) => t.type === 'hour' || t.type === 'minute'));
-  const [showTime, setShowTime] = useState(withTime);
+  const [showTime, setShowTime] = useState(false);
   // an undated entry can pick which calendar to type its date in
   const [override, setOverride] = useState<string | null>(null);
-  const shown = !entry.tags.some(isTimeTag) && override ? [{ calendar: override, tags: [] as Tag[] }] : groups;
-  // what is typed belongs to the entry, and to the date that it had: undo can change that under the fields
-  useWhenNew(groups, () => {
+  /** calendars with empty fields for a date beside the first one */
+  const [added, setAdded] = useState<string[]>([]);
+  const written = useMemo(() => dateGroups(entry.tags, main), [entry.tags, main]);
+  const groups: Group[] = written.length ? written : [{ calendar: sys.pick(override ?? project.view.calendar), tags: [] }];
+  const shown: Group[] = [...groups, ...added.filter((c) => sys.engine(c) && !groups.some((g) => g.calendar === c)).map((calendar) => ({ calendar, tags: [] }))];
+  const timeShown = showTime || written.some((g) => g.tags.some((t) => t.type === 'hour' || t.type === 'minute'));
+  // what is typed belongs to the entry. It is passed on below, before it goes
+  useWhenNew(entry.id, () => {
     setDrafts({});
     setError(null);
-    setShowTime(withTime());
+    setShowTime(false);
+    setOverride(null);
+    setAdded([]);
   });
-  useWhenNew(entry.id, () => setOverride(null));
-  useEffect(
-    () => () => {
-      if (refused.current) onDropped?.(entry, refused.current);
-      refused.current = null;
-    },
-    [entry.id, groups],
-  );
 
-  const writeTags = (byCal: { calendar: string; tags: Tag[] }[]) => {
-    const others = entry.tags.filter((t) => !isTimeTag(t));
-    const time: Tag[] = [];
-    for (const g of byCal)
-      for (const t of g.tags) {
-        const tag: Tag = { type: t.type, value: t.value };
-        if (g.calendar !== main) tag.calendar = g.calendar;
-        if (t.era) tag.era = t.era;
-        time.push(tag);
-      }
-    const err = onSetTags(entry.id, [...time, ...others]);
-    refuse(err);
-    return err;
+  const join = (list: Group[], now: Tag[]): Tag[] => {
+    const time = list.flatMap((g) =>
+      g.tags.map((t): Tag => {
+        const { calendar: _, ...tag } = t;
+        return g.calendar === main ? tag : { ...tag, calendar: g.calendar };
+      }),
+    );
+    return [...time, ...now.filter((t) => !isTimeTag(t))];
   };
-  const refuse = (why: string | null) => {
-    setError(why);
-    refused.current = why;
-  };
-
-  /** Always in the new form, see dates.ts. A string: why the year is refused. */
-  const tagsFromDraft = (cal: string, d: Draft): Tag[] | string => {
-    const eng = sys.engine(cal);
-    const tags: Tag[] = FIELDS.filter((k) => d[k].trim()).map((k) => ({ type: k, value: d[k].trim() }));
-    if (!eng || eng.isCount || !d.year.trim()) return tags;
-    const before = shown.find((g) => g.calendar === cal)!.tags;
-    // the year of an era can't be counted on while the calendar has a fault
-    if (!eng.ok && before.some((t) => t.type === 'era')) return tags;
-    const own = ownDate(eng, before);
-    // only the era is another one: the date stays where it is, also when it stands on a day that it does not name
-    if (own && sameDraft({ ...d, era: '' }, { ...draftOf(eng, before), era: '' })) return inNewForm(eng, before, own, d.era);
-    // a year that can't be read, such as one in an era that is not there, keeps its form: in the other one it could mean another year
-    const was = draftOf(eng, before);
-    if (d.year === was.year && d.era === was.era && !ownDate(eng, ofYear(before))) return [...ofYear(before), ...tags.filter((t) => t.type !== 'era' && t.type !== 'year')];
-    const year = yearTag(eng, d.year, d.era);
-    return 'error' in year ? year.error : tags.flatMap((t) => (t.type === 'era' ? [] : t.type === 'year' ? [year] : [t]));
-  };
-
-  const apply = (cal: string, d: Draft) => {
-    const before = shown.find((g) => g.calendar === cal)!.tags;
-    if (sameDraft(d, draftOf(sys.engine(cal), before))) {
-      // nothing was changed, or it was changed back: a date is not written anew for that
-      setDrafts(({ [cal]: _, ...x }) => x);
-      return refuse(null);
+  /** the tags of the entry with what is typed in the fields */
+  const withTyped = (now: Tag[], typed: Drafts): Tag[] => {
+    const list = dateGroups(now, main).map((g): Group => ({ ...g }));
+    let changed = false;
+    for (const [calendar, d] of Object.entries(typed)) {
+      const g = list.find((x) => x.calendar === calendar);
+      const eng = sys.engine(calendar);
+      const before = g?.tags ?? [];
+      const tags = tagsFromDraft(eng, { ...draftOf(eng, before), ...d }, before);
+      if (sameTags(tags, before)) continue;
+      changed = true;
+      if (g) g.tags = tags;
+      else list.push({ calendar, tags });
     }
-    setDrafts((x) => ({ ...x, [cal]: d }));
-    const tags = tagsFromDraft(cal, d);
-    if (typeof tags === 'string') return refuse(tags);
-    writeTags(shown.map((g) => ({ calendar: g.calendar, tags: g.calendar === cal ? tags : g.tags })));
+    return changed ? join(list, now) : now;
   };
+  const write = (make: (now: Tag[]) => Tag[]) => {
+    const why = onSetTags(entry.id, make);
+    setError(why);
+    return why;
+  };
+  const type = (cal: string, k: keyof Draft, v: string) => {
+    if (!written.length && cal === groups[0].calendar) setOverride(cal); // the fields stay in this calendar when another one is chosen for the views
+    setDrafts((x) => ({ ...x, [cal]: { ...x[cal], [k]: v } }));
+    onTyping?.(entry.id);
+  };
+  /** what was typed in the fields of a calendar becomes the date */
+  const apply = (cal: string, chosen: Partial<Draft> = {}) => {
+    const d = { ...drafts[cal], ...chosen };
+    if (!Object.keys(d).length) return;
+    const why = write((now) => withTyped(now, { [cal]: d }));
+    setDrafts(({ [cal]: _, ...x }) => (why ? { ...x, [cal]: d } : x));
+  };
+
+  // A field passes on what was typed when it is left. A save, closing, or another entry or view can come before that. The words then stay in the
+  // field too: the writer can be in the middle of them.
+  const live = useRef({ entry, drafts, withTyped, onSetTags, onTyping });
+  useLayoutEffect(() => {
+    live.current = { entry, drafts, withTyped, onSetTags, onTyping };
+  });
+  const passOn = () => {
+    const { entry: e, drafts: typed, withTyped: make, onSetTags: set } = live.current;
+    if (Object.keys(typed).length) set(e.id, (now) => make(now, typed));
+  };
+  const pass = useHandOver(passOn, `The date of “${entry.title || 'Untitled'}”`);
+  // a layout effect: its end comes before `live` has the next entry
+  useLayoutEffect(
+    () => () => {
+      const { drafts: typed, onTyping: say } = live.current;
+      if (Object.keys(typed).length) pass(passOn, () => Object.values(typed).flatMap((d) => Object.values(d)).join(' '));
+      say?.(null);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entry.id],
+  );
 
   /** the moment of a date that can be read whole, for converting it into another calendar */
   const momentOf = (cal: string, tags: Tag[]): { abs: number; precision: Precision } | null => {
@@ -133,40 +170,50 @@ export function DateEditor({ project, entry, onSetTags, onDropped, children }: P
   };
 
   const switchCalendar = (from: string, to: string) => {
-    if (!entry.tags.some(isTimeTag)) {
-      // nothing written yet: just switch the calendar the fields are in
-      setDrafts((x) => ({ ...x, [to]: emptyDraft() }));
-      setOverride(to);
-      return;
-    }
-    const g = shown.find((x) => x.calendar === from)!;
-    const m = momentOf(from, g.tags);
-    writeTags(shown.map((x) => (x.calendar === from ? { calendar: to, tags: converted(to, m) ?? g.tags } : x))); // words that can't be converted stay
+    if (added.includes(from)) return setAdded((x) => x.map((c) => (c === from ? to : c)));
+    // nothing written yet: just switch the calendar the fields are in
+    if (!written.length) return setOverride(to);
+    write((now) =>
+      join(
+        dateGroups(now, main).map((x) => {
+          if (x.calendar !== from) return x;
+          const [a, b] = [from, to].map((id) => sys.engine(id));
+          // words that can't be converted stay
+          return { calendar: to, tags: converted(to, momentOf(from, x.tags)) ?? (a && b ? wordsFor(a, b, x.tags) : x.tags) };
+        }),
+        now,
+      ),
+    );
   };
 
+  const used = new Set(shown.map((g) => g.calendar));
   const addCalendar = () => {
-    const used = new Set(shown.map((g) => g.calendar));
-    const to = project.calendars.find((c) => !used.has(c.id));
+    const to = project.calendars.find((c) => !used.has(c.id))?.id;
     if (!to) return;
-    const m = momentOf(shown[0].calendar, shown[0].tags);
-    writeTags([...shown.map((g) => ({ calendar: g.calendar, tags: g.tags })), { calendar: to.id, tags: converted(to.id, m) ?? [] }]);
+    const tags = converted(to, momentOf(shown[0].calendar, shown[0].tags));
+    if (tags) write((now) => join([...dateGroups(now, main), { calendar: to, tags }], now));
+    else setAdded((x) => [...x, to]);
   };
-  const removeGroup = (cal: string) => writeTags(shown.filter((g) => g.calendar !== cal));
+  const removeGroup = (cal: string) => {
+    setAdded((x) => x.filter((c) => c !== cal));
+    setDrafts(({ [cal]: _, ...x }) => x);
+    if (written.some((g) => g.calendar === cal)) write((now) => join(dateGroups(now, main).filter((g) => g.calendar !== cal), now));
+  };
 
   const { date, dates } = sys.resolve(entry.tags);
-  const used = new Set(shown.map((g) => g.calendar));
 
   return (
-    <section data-testid="date-editor">
+    <section
+      onFocus={(e) => isField(e.target) && onTyping?.(entry.id)}
+      onBlur={(e) => isField(e.relatedTarget) && e.currentTarget.contains(e.relatedTarget) || onTyping?.(null)}
+      data-testid="date-editor"
+    >
       <label className="field-label">When</label>
       {shown.map((g, gi) => {
         const eng = sys.engine(g.calendar);
-        const d = drafts[g.calendar] ?? draftOf(eng, g.tags);
-        const now = drafts[g.calendar] ? tagsFromDraft(g.calendar, d) : g.tags;
-        const read = eng?.ok && !eng.isCount && typeof now !== 'string' ? resolveLocal(eng, now).date : null;
+        const d = { ...draftOf(eng, g.tags), ...drafts[g.calendar] };
+        const read = eng?.ok && !eng.isCount ? resolveLocal(eng, tagsFromDraft(eng, d, g.tags)).date : null;
         const about = read && aboutEra(eng!, read);
-        const set = (k: keyof Draft, v: string) => setDrafts((x) => ({ ...x, [g.calendar]: { ...d, [k]: v } }));
-        const commit = (k: keyof Draft, v: string) => apply(g.calendar, { ...d, [k]: v });
         const textField = (k: keyof Draft, label: string, testId: string, placeholder = '—', beside?: string | null) => (
           <label>
             <span>
@@ -180,9 +227,13 @@ export function DateEditor({ project, entry, onSetTags, onDropped, children }: P
             <input
               value={d[k]}
               placeholder={placeholder}
-              onChange={(e) => set(k, e.target.value)}
-              onBlur={() => apply(g.calendar, d)}
-              onKeyDown={(e) => e.key === 'Enter' && apply(g.calendar, d)}
+              onChange={(e) => type(g.calendar, k, e.target.value)}
+              onBlur={() => apply(g.calendar)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                apply(g.calendar);
+                onTyping?.(null);
+              }}
               data-testid={gi === 0 ? testId : `${testId}-${gi}`}
             />
           </label>
@@ -192,13 +243,13 @@ export function DateEditor({ project, entry, onSetTags, onDropped, children }: P
           : [];
         const unknown = !eng;
         return (
-          <div className="date-group" key={g.calendar}>
+          <div className="date-group" key={gi}>
             {(project.calendars.length > 1 || shown.length > 1) && (
               <div className="date-cal-row">
                 <select
                   value={g.calendar}
                   onChange={(e) => switchCalendar(g.calendar, e.target.value)}
-                  title="The calendar this date is written in. Switching converts the date."
+                  title="The calendar this date is written in. Switching converts the date. One that can’t be read keeps its words."
                   data-testid={gi === 0 ? 'date-calendar' : `date-calendar-${gi}`}
                 >
                   {unknown && <option value={g.calendar}>(missing calendar)</option>}
@@ -224,7 +275,7 @@ export function DateEditor({ project, entry, onSetTags, onDropped, children }: P
                 {textField('year', 'Year', 'date-year', '—', about?.year && `= ${about.year}`)}
                 <label>
                   Era
-                  <select value={d.era} onChange={(e) => commit('era', e.target.value)} data-testid={gi === 0 ? 'date-era' : `date-era-${gi}`}>
+                  <select value={d.era} onChange={(e) => apply(g.calendar, { era: e.target.value })} data-testid={gi === 0 ? 'date-era' : `date-era-${gi}`}>
                     <option value="">{about ? `By date (${about.automatic ?? 'no era'})` : 'By date'}</option>
                     {[...new Set(eng!.def.eras.map((er) => er.name))].map((name) => (
                       <option key={name} value={name}>
@@ -236,7 +287,7 @@ export function DateEditor({ project, entry, onSetTags, onDropped, children }: P
                 </label>
                 <label>
                   Month
-                  <select value={d.month} onChange={(e) => commit('month', e.target.value)} data-testid={gi === 0 ? 'date-month' : `date-month-${gi}`}>
+                  <select value={d.month} onChange={(e) => apply(g.calendar, { month: e.target.value })} data-testid={gi === 0 ? 'date-month' : `date-month-${gi}`}>
                     <option value="">—</option>
                     {itemNames.map((m) => (
                       <option key={m.name} value={m.name}>
@@ -244,11 +295,12 @@ export function DateEditor({ project, entry, onSetTags, onDropped, children }: P
                         {m.kind === 'intercalary' ? ' (festival)' : ''}
                       </option>
                     ))}
+                    {d.month && !itemNames.some((m) => m.name === d.month) && <option value={d.month}>{d.month}</option>}
                   </select>
                 </label>
                 {textField('day', 'Day', 'date-day')}
-                {showTime && textField('hour', `Hour (0–${eng!.def.time.hours - 1})`, 'date-hour')}
-                {showTime && textField('minute', 'Minute', 'date-minute')}
+                {timeShown && textField('hour', `Hour (0–${eng!.def.time.hours - 1})`, 'date-hour')}
+                {timeShown && textField('minute', 'Minute', 'date-minute')}
               </div>
             )}
             {/* of what is typed; of the date as it is, it stands below */}
@@ -261,7 +313,7 @@ export function DateEditor({ project, entry, onSetTags, onDropped, children }: P
         );
       })}
       <div className="date-actions">
-        {!showTime && (
+        {!timeShown && (
           <button className="link-btn" onClick={() => setShowTime(true)}>
             + time of day
           </button>

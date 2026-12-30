@@ -10,7 +10,7 @@ import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
 import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
-import { ENTRY_TYPES, type Entry, type EntryType, type Link, type ManualPos, type Project } from '../core/model';
+import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
 import type { Settings } from './settings';
 import { useAsset } from './useAsset';
@@ -679,7 +679,7 @@ export function Timeline(props: Props) {
           // text in a drawing does not wrap; this has room for two lines, which is enough in the smallest window
           <foreignObject x={16} y={labelBelow ? axisY + 8 : axisY - 39} width={Math.max(0, size.w - 16)} height={30}>
             <div className="hint-label" style={{ alignItems: labelBelow ? 'start' : 'end' }}>
-              No dates yet — give any entry a year to start the time axis
+              {Object.values(props.project.entries).some((e) => e.tags.some(isTimeTag)) ? 'No date can be read yet — the list of mistakes says why' : 'No dates yet — give any entry a year to start the time axis'}
             </div>
           </foreignObject>
         )}

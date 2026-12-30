@@ -33,6 +33,7 @@ const save = async () => {
 const type = async (field, v) => {
   await at(field).fill(v);
   await at(field).press('Tab');
+  await at('entry-title').focus(); // the signs wait until the writer has left the date
   await settle();
 };
 /** beside the point of a connection, which can stand over a card */

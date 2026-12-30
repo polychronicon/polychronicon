@@ -272,8 +272,8 @@ calendars, running counts with day cycles, calendars that were reformed part-way
   year cycles, eras (starting mid-year, by anniversary, counting down, with an end of their own, several at a time), shown as a strip along the line of years or a tint behind the cards, a count of years that goes on through them, year zero or not, Roman or named
   years, moons (including erratic ones), seasons (fixed or following the sun) with weather notes,
   holidays (by date, by weekday, by moon), time of day, reforms, the date format, and when the calendar
-  was in use. A live year grid and a list of checks update as you type; *Done* stays disabled while
-  something can't work.
+  was in use. A live year grid and a list of checks update as you type; *Done* also works
+  with a fault: dates that need the calendar then have no place until it is repaired.
 
 See `docs/CALENDARS.md` for every option in detail.
 

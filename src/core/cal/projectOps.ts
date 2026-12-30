@@ -1,6 +1,7 @@
 // Applying edited calendars and matches to a project, without losing or moving dates.
 
-import { inNewForm, ownDate, resolveLocal, tagsForLocal } from '../dates';
+import { inNewForm, ownDate, resolveLocal, tagsForLocal, yearTag } from '../dates';
+import { mistakesOf } from '../mistakes';
 import type { Entry, ManualPos, Meant, Project, Tag } from '../model';
 import { isTimeTag } from '../model';
 import { type CalendarEngine, compile } from './engine';
@@ -9,12 +10,16 @@ import { CalSystem, dateGroups, systemOf } from './system';
 import type { CalendarDef, CalendarMatch } from './types';
 
 export interface CalendarChangeReport {
-  /** dated entries whose date no longer resolves */
+  /** entries with a mistake in their date that had none before */
   lostDates: string[];
+  /** entries without a place for as long as their calendar has a fault, also those that had none before */
+  noPlace: string[];
   /** entries whose date was converted because its calendar was deleted */
   converted: string[];
-  /** connections that run back in time now, and did not before */
+  /** clashes between connections and dates that were not there before */
   backwards: number;
+  /** two dates of one entry that do not agree any more, and matches that do not count any more */
+  other: number;
 }
 
 /**
@@ -36,7 +41,15 @@ export function keepErasAtFirst(old: CalendarDef[], next: CalendarDef[]): Calend
 
 /** A date after its calendar changed: with the new name of its era, and in the new form when the word for years before year 1 changed. */
 function followNames(tags: Tag[], old: CalendarEngine | undefined, now: CalendarEngine | undefined): Tag[] {
-  if (!old?.ok || !now?.ok || old.def === now.def) return tags;
+  if (!now?.ok || old?.def === now.def) return tags;
+  const typed = tags.find((t) => t.typed);
+  if (typed) {
+    // the calendar can have that year now, and from here on no change of its year numbers moves the date
+    const { typed: _, ...rest } = typed;
+    const read = yearTag(now, typed.value);
+    if (!read.typed) tags = tags.map((t) => (t === typed ? { ...rest, value: read.value } : t));
+  }
+  if (!old?.ok) return tags;
   const year = tags.find((t) => t.type === 'year');
   const own = ownDate(old, tags);
   const word = (c: CalendarEngine) => c.def.beforeLabel.trim().toLowerCase();
@@ -54,7 +67,7 @@ export function entriesAfter(p: Project, calendars: CalendarDef[]): Record<strin
   const [old, now] = [systemOf(p), new Map(calendars.map((c) => [c.id, compile(c)]))];
   const entries = { ...p.entries };
   for (const e of Object.values(p.entries)) {
-    if (!e.tags.some((t) => t.type === 'era' || t.era)) continue;
+    if (!e.tags.some((t) => t.type === 'era' || t.era || t.typed)) continue;
     let tags = e.tags;
     for (const g of dateGroups(e.tags, old.mainId)) {
       const next = followNames(g.tags, old.engine(g.calendar), now.get(g.calendar));
@@ -76,7 +89,7 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
   const oldMain = p.calendars[0]?.id;
   const newMain = calendars[0]?.id;
   const keep = new Set(calendars.map((c) => c.id));
-  const report: CalendarChangeReport = { lostDates: [], converted: [], backwards: 0 };
+  const report: CalendarChangeReport = { lostDates: [], noPlace: [], converted: [], backwards: 0, other: 0 };
 
   // the new main calendar sits at oldEpoch from the old main: every shared-count day shifts by that much
   const shift = newMain && oldSys.epoch.has(newMain) ? oldSys.epoch.get(newMain)! : 0;
@@ -99,10 +112,8 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
     const time: Tag[] = [];
     for (const g of kept)
       for (const t of g.tags) {
-        const tag: Tag = { type: t.type, value: t.value };
-        if (g.calendar !== newMain) tag.calendar = g.calendar;
-        if (t.era) tag.era = t.era;
-        time.push(tag);
+        const { calendar: _, ...tag } = t;
+        time.push(g.calendar === newMain ? tag : { ...tag, calendar: g.calendar });
       }
     const tags = [...time, ...e.tags.filter((t) => !isTimeTag(t))];
     if (JSON.stringify(tags) !== JSON.stringify(e.tags)) entries[id] = { ...e, tags };
@@ -134,19 +145,19 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
   if (meant?.length) project.meant = meant;
   else delete project.meant;
 
-  const newSys = new CalSystem(project.calendars, project.matches, project.entries);
-  const day = new Map<string, number | null>();
-  const dayBefore = new Map<string, number | null>();
-  for (const [id, e] of Object.entries(project.entries)) {
-    const before = oldSys.resolve(p.entries[id].tags);
-    const after = newSys.resolve(e.tags);
-    if (before.date && !after.date) report.lostDates.push(id);
-    day.set(id, after.date?.day ?? null);
-    dayBefore.set(id, before.date?.day ?? null);
-  }
-  for (const l of project.links) {
-    const back = (days: typeof day) => (days.get(l.source) ?? -Infinity) > (days.get(l.target) ?? Infinity);
-    if (back(day) && !back(dayBefore)) report.backwards++;
-  }
+  // what is new, counted as the toolbar will count it
+  const [was, now] = [asWas, project].map((x) => mistakesOf(x));
+  const about = (list: typeof was, kind: string) => new Set(list.filter((m) => m.kind === kind).flatMap((m) => m.on));
+  const before = about(was, 'date');
+  report.lostDates = [...about(now, 'date')].filter((id) => !before.has(id));
+  const newSys = systemOf(project);
+  report.noPlace = Object.values(project.entries).flatMap((e) => {
+    const { date, dates } = newSys.resolve(e.tags);
+    return !date && dates.some((d) => d.problems.some((x) => x.code === 'calendar')) ? [e.id] : [];
+  });
+  const known = new Set(was.map((m) => m.key));
+  const added = (kinds: string[]) => now.filter((m) => kinds.includes(m.kind) && !known.has(m.key)).length;
+  report.backwards = added(['order']);
+  report.other = added(['disagree', 'match']);
   return { project, report };
 }

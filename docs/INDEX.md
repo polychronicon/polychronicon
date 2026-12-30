@@ -97,10 +97,10 @@ Do not ask these again, and do not undo them.
     tick for the license, our logo on the pages, and the question in English. Public since 1.0.1; the installer of 1.0.0 has none of this. Five small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
 *   **28 December 2026, what changes after 1.0.1:** thirteen points, among them mistakes that are shown and not refused, auto-arrange off by default, a continuous count of years instead of one by era, and eras with an
     end. They change some of the decisions above. `docs/UPCOMING.md` says which are built.
-*   **29 December 2026, mistakes are shown and not refused** (point 12; built in parts: A, the signs, the list and "meant", is there; B, the fields of dates and the calendar editor, and C, damaged files, are not): what was typed or placed stays, with a sign, a reason and
+*   **29 December 2026, mistakes are shown and not refused** (point 12; built in parts: A, the signs, the list and "meant", and B, the fields of dates and the calendar editor, are there; C, damaged files, is not): what was typed or placed stays, with a sign, a reason and
     a list; a mistake can be "meant"; only what can't be drawn or saved is refused. `docs/designs/show-mistakes.md` has every refusal and silent correction of the app in tables ("Everything that is refused or changed
     back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). What is built, choices not seen by
-    the author yet, and the places that wait: `docs/handover/2026-12-30-show-mistakes.md`
+    the author yet, and the places that wait: `docs/handover/2026-12-30-show-mistakes.md` and, for part B, `docs/handover/2026-12-30-mistakes-in-fields.md`
 *   **30 December 2026, who chooses the place of a card** (points 1 and 13): by hand is the standard, auto-arrange is off in every project until the writer turns it on, and a card can stand off its date with a sign and
     "Back to its date". In free placement a card can stand anywhere, its places are kept apart, and the wheel stretches only the line of years. All answers of the author: `docs/designs/free-placement.md`. Not seen by
     the author yet: eight small choices of the first part and twelve of free placement, in `docs/handover/2026-12-30-free-placement.md`
@@ -358,6 +358,10 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **A drag remembers where the pointer is in the window, never a place on the timeline:** the wheel can change the view and the zoom during it. `docs/handover/2026-12-30-free-placement.md`
 *   In the lists the chosen era comes before the one that runs then, and years between eras or after the last are under "Without an era" (`without` in `entryEras`).
 *   **A field whose value changes the meaning of what is typed takes its new text in a layout effect** (`YearInput`). With a normal effect, leaving the field right after Enter applied it twice.
+*   **A year that the calendar does not have (0, "0 BC") has `typed: true` in its tag, and its value is what the writer typed, not an own year.** `yearTag` always gives a tag; code that reads the
+    value of a year asks for `typed` first. It becomes an ordinary year when the calendar gets it (`followNames`). A date that can't be converted goes to another calendar through `wordsFor`, or it shows an own year.
+*   **What is typed in the calendar editor and can't be used is in `useKept`** (`calendar/kept.tsx`), by the place of its field. A new field there needs an `id`, and a list of rows without an id calls `useRows` when
+    a row moves or goes. An update of React that reads what is on the screen can run later than its effect: decide in the effect. `docs/handover/2026-12-30-mistakes-in-fields.md`
 *   Cycles: year offset+1 is position 1. All options: `docs/CALENDARS.md`
 *   The code of the calendars, `src/core/cal/`: `rules.ts` counts how often a rule applies, `structure.ts` builds years, months and
     leap days, and `engine.ts` (`compile`, with a cache) puts weeks, cycles, eras, moons, seasons, festivals and the time of day on
@@ -367,7 +371,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 ### Tests
 
 *   Commands, the parts of `e2e-novel`, and times: H "Commands"
-*   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault.
+*   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault. `e2e-fields` tries every way out of a field in which something was typed. The sign on a card waits until the fields
+    of its date are left: a test leaves them (or presses Enter) before it looks.
 *   The parts of `e2e-novel` are in the script as `part('…')`. Newer than the list in H: `lists`, `place`, `missing`,
     `menus`, `versions`.
 *   The variables are `POLYCHRONICON_TEST_DIR`, `_USER_DATA`, `_TEST_IMAGE` and `_TEST_SHOW`. The app stops at once when one is set under

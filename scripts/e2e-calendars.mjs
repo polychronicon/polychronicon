@@ -173,19 +173,19 @@ assert.match(await second.innerText(), /Disagrees with the other matches by 2 da
 await second.locator('button[title="Remove this match"]').click();
 step('a second match acts as a check and reports a 2-day disagreement');
 
-// 8. Checks block Done; fixing them unblocks it
+// 8. A fault is counted beside Done, and does not stop it
 await editor().getByTestId('cal-section-year').click();
 const daysCell = editor().getByTestId('cf-items').locator('tbody tr').first().locator('input.cf-num');
 await daysCell.fill('0');
 await daysCell.press('Enter');
 await settle(200);
 assert.match(await editor().getByTestId('cal-checks').innerText(), /has no days/);
-assert.equal(await editor().getByTestId('cal-done').isDisabled(), true);
+assert.deepEqual([await editor().getByTestId('cal-faults').count(), await editor().getByTestId('cal-done').isDisabled()], [1, false]);
 await daysCell.fill('30');
 await daysCell.press('Enter');
 await settle(200);
-assert.equal(await editor().getByTestId('cal-done').isDisabled(), false);
-step('a month with no days is reported and blocks Done until fixed');
+assert.equal(await editor().getByTestId('cal-faults').count(), 0);
+step('a month with no days is reported until it is repaired');
 
 // 9. Leap rule facts and festival days in the main calendar
 await calItem('Reckoning of Aldmoor').click();

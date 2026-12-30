@@ -155,6 +155,7 @@ function remapCalendar(p: Project, clip: Clip, t: Tag): Tag {
   if (id && id !== main) out.calendar = id;
   if (t.entry) out.entry = t.entry;
   if (t.era) out.era = t.era;
+  if (t.typed) out.typed = true;
   return out;
 }
 

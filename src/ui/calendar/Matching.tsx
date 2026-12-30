@@ -1,12 +1,12 @@
 // Matching a calendar to the others: a date pair, or an entry dated in both.
 
-import { useState } from 'react';
 import type { CalendarEngine } from '../../core/cal/engine';
 import { type CalSystem, dateGroups } from '../../core/cal/system';
 import type { CalendarDef, CalendarMatch } from '../../core/cal/types';
 import { makeId } from '../../core/id';
 import type { Entry } from '../../core/model';
 import { DatePartsInput, Seg } from './fields';
+import { useTyped } from './kept';
 
 interface Props {
   def: CalendarDef;
@@ -17,21 +17,18 @@ interface Props {
   sys: CalSystem;
 }
 
-function CountInput({ eng, value, onChange }: { eng: CalendarEngine; value: number | undefined; onChange: (n: number) => void }) {
-  const [text, setText] = useState(value === undefined ? '' : eng.countDigits(value).join('.'));
-  const [err, setErr] = useState('');
-  const commit = () => {
+function CountInput({ id, eng, value, onChange }: { id: string; eng: CalendarEngine; value: number | undefined; onChange: (n: number) => void }) {
+  const field = useTyped(id, value === undefined ? '' : eng.countDigits(value).join('.'), (text) => {
+    if (!text.trim()) return null;
     const n = eng.parseCount(text);
-    if (typeof n === 'string') setErr(n);
-    else {
-      setErr('');
-      onChange(n);
-    }
-  };
+    if (typeof n === 'string') return n;
+    onChange(n);
+    return null;
+  });
   return (
     <span className="dp">
-      <input value={text} placeholder="0.0.0.0.0" onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
-      {err && <span className="error small">{err}</span>}
+      <input value={field.value} placeholder="0.0.0.0.0" onChange={field.onChange} onBlur={field.commit} onKeyDown={(e) => e.key === 'Enter' && field.commit()} />
+      {field.note}
     </span>
   );
 }
@@ -125,17 +122,17 @@ export function MatchingSection({ def, calendars, matches, setMatches, entries, 
                 <div className="cf-sentence">
                   <span className="muted small">{def.name}:</span>
                   {me?.isCount ? (
-                    <CountInput eng={me} value={myCount} onChange={(n) => setSide(true, { count: n })} />
+                    <CountInput id={`${m.id} mine`} eng={me} value={myCount} onChange={(n) => setSide(true, { count: n })} />
                   ) : (
-                    <DatePartsInput eng={me ?? null} value={myDate} onChange={(v) => v && setSide(true, { date: v })} testId="cf-match-mine" />
+                    <DatePartsInput id={`${m.id} mine`} eng={me ?? null} value={myDate} onChange={(v) => v && setSide(true, { date: v })} testId="cf-match-mine" />
                   )}
                 </div>
                 <div className="cf-sentence">
                   <span className="muted small">is the same day as {ot?.name}:</span>
                   {ot?.isCount ? (
-                    <CountInput eng={ot} value={otherCount} onChange={(n) => setSide(false, { count: n })} />
+                    <CountInput id={`${m.id} other`} eng={ot} value={otherCount} onChange={(n) => setSide(false, { count: n })} />
                   ) : (
-                    <DatePartsInput eng={ot ?? null} value={otherDate} onChange={(v) => v && setSide(false, { date: v })} testId="cf-match-other-date" />
+                    <DatePartsInput id={`${m.id} other`} eng={ot ?? null} value={otherDate} onChange={(v) => v && setSide(false, { date: v })} testId="cf-match-other-date" />
                   )}
                 </div>
               </div>
@@ -165,6 +162,7 @@ export function MatchingSection({ def, calendars, matches, setMatches, entries, 
               <p className={`small ${st.ok ? 'ok' : st.role === 'check' ? 'error' : 'warn'}`}>
                 {st.role === 'anchor' ? '● ' : st.role === 'check' ? (st.ok ? '✓ ' : '✗ ') : '○ '}
                 {st.message}
+                {st.role === 'unused' && ' Until then this match does not count.'}
               </p>
             )}
           </div>

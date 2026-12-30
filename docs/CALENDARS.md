@@ -95,7 +95,7 @@ counted in one step, not year by year.
 ## Reforms
 
 A reform names the last day under the old rules and the first day under the new ones. Dates in
-between are skipped (and refused if typed); weekdays keep running. Each reform has its own months and
+between are skipped (and a mistake when typed: the words stay, with a sign); weekdays keep running. Each reform has its own months and
 leap rules (edit them by switching *Rules in force* in the Year and Leap rules sections).
 
 ## Date formats
@@ -108,7 +108,8 @@ for a day, a month, a year and a day outside months.
 
 ## Checks
 
-- **Errors** block *Done*: a month with no days, rules that make a month shorter than 0 days, a rule that
+- **Faults** are counted beside *Done*, and do not stop it. Until they are repaired, the entries whose dates
+  need that calendar have no place in time; their words stay. Such a fault is: a month with no days, rules that make a month shorter than 0 days, a rule that
   depends on itself, a cycle position outside its cycle, a reform before the one before it, an era
   counting down without an end, a use range that ends before it starts, …
 - **Warnings**: seasons drifting against the sun’s year, lunar months that drift from their moon,
@@ -117,6 +118,9 @@ for a day, a month, a year and a day outside months.
 - **Facts**: average year, shortest and longest year, how often the leap pattern repeats, how often
   dates fall on the same weekdays again, the next years each rule applies, the weekday of the next New
   Year, how often each cycle repeats.
+
+A field that can't use what is typed, such as “ten” for a number of days, keeps the text and says which value
+counts. The file has no place for such a text, so *Done*, *Cancel* and Escape ask before it is gone.
 
 ## In the files
 
@@ -127,6 +131,9 @@ header. Projects from earlier versions convert on opening.
 The year in an entry’s file is counted from the calendar’s first count, not from the year that you chose as
 year 1: with year 1 at −3000, the file says 411 where the app shows 3412. So choosing another year 1 changes
 `project.json` (`yearOne`) and no entry. An era that you chose for a date stands with its year, as `era`.
+
+A year that the calendar does not have, such as 0 or “0 BC”, stands there as you typed it, with `typed: true`.
+When the calendar gets that year (*There is a year 0*), it becomes an ordinary one.
 
 ## Later
 

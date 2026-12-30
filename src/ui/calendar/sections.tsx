@@ -8,6 +8,7 @@ import { festivalDays, month, rule } from '../../core/cal/templates';
 import type { CalendarDef, Cycle, Era, Festival, LeapRule, Season, Structure, YearItem } from '../../core/cal/types';
 import { makeId } from '../../core/id';
 import { DatePartsInput, Field, ListInput, move, NumInput, RowTools, Seg, TextInput, Toggle, YearInput, YearsInput } from './fields';
+import { useRows } from './kept';
 
 export interface SectionProps {
   def: CalendarDef;
@@ -118,7 +119,7 @@ export function BasicsSection(p: SectionProps) {
         <div className="cf-col">
           <Field label="First day in use">
             <div className="cf-row tight">
-              <DatePartsInput eng={eng} value={def.inUse.from} onChange={(v) => edit((d) => (d.inUse = { ...d.inUse, from: v }))} />
+              <DatePartsInput id="from" eng={eng} value={def.inUse.from} onChange={(v) => edit((d) => (d.inUse = { ...d.inUse, from: v }))} />
               {def.inUse.from && (
                 <button className="ghost" onClick={() => edit((d) => (d.inUse = { ...d.inUse, from: undefined }))} type="button">
                   clear
@@ -128,7 +129,7 @@ export function BasicsSection(p: SectionProps) {
           </Field>
           <Field label="Last day in use">
             <div className="cf-row tight">
-              <DatePartsInput eng={eng} value={def.inUse.until} onChange={(v) => edit((d) => (d.inUse = { ...d.inUse, until: v }))} />
+              <DatePartsInput id="until" eng={eng} value={def.inUse.until} onChange={(v) => edit((d) => (d.inUse = { ...d.inUse, until: v }))} />
               {def.inUse.until && (
                 <button className="ghost" onClick={() => edit((d) => (d.inUse = { ...d.inUse, until: undefined }))} type="button">
                   clear
@@ -140,7 +141,7 @@ export function BasicsSection(p: SectionProps) {
       )}
       <h4>The sun</h4>
       <Field label="Length of the sun’s year (days)" hint="Used to warn about drift and for seasons that follow the sun. Leave empty if it doesn't matter.">
-        <NumInput value={def.solarYear} int={false} min={0} allowEmpty onChange={(v) => edit((d) => (d.solarYear = v && v > 0 ? v : undefined))} width={110} />
+        <NumInput id="sun" value={def.solarYear} int={false} min={0} allowEmpty onChange={(v) => edit((d) => (d.solarYear = v && v > 0 ? v : undefined))} width={110} />
       </Field>
       {!eng.isCount && (
         <>
@@ -184,6 +185,7 @@ export function BasicsSection(p: SectionProps) {
 
 export function YearSection(p: SectionProps) {
   const { def, edit, scope } = p;
+  const rows = useRows();
   const s = structureOf(def, scope);
   const editS = (fn: (s: Structure) => void) => edit((d) => fn(structureOf(d, scope)));
   const editItem = (i: number, fn: (it: YearItem) => void) => editS((x) => fn(x.items[i]));
@@ -233,9 +235,9 @@ export function YearSection(p: SectionProps) {
                   <td>
                     <TextInput value={u.name} onChange={(v) => editS((x) => (x.units![i].name = v))} />
                   </td>
-                  <td>{i === 0 ? <span className="muted">1 day</span> : <NumInput value={u.size} min={1} onChange={(v) => editS((x) => (x.units![i].size = v ?? 1))} />}</td>
+                  <td>{i === 0 ? <span className="muted">1 day</span> : <NumInput id={`unit ${i} size`} value={u.size} min={1} onChange={(v) => editS((x) => (x.units![i].size = v ?? 1))} />}</td>
                   <td>
-                    <RowTools i={i} n={s.units!.length} onMove={(a, b) => editS((x) => (x.units = move(x.units!, a, b)))} onRemove={() => editS((x) => x.units!.splice(i, 1))} />
+                    <RowTools i={i} n={s.units!.length} onMove={(a, b) => (rows.moved('unit ', a, b), editS((x) => (x.units = move(x.units!, a, b))))} onRemove={() => (rows.removed('unit ', i), editS((x) => x.units!.splice(i, 1)))} />
                   </td>
                 </tr>
               ))}
@@ -260,7 +262,7 @@ export function YearSection(p: SectionProps) {
                 </select>
               </Field>
               <Field label={`Year ${p.eng.yearLabelOfYear(0, false)} starts at new moon no.`} hint="Counted from the moon’s own starting point (Moons section).">
-                <NumInput value={s.lunationOffset ?? 0} onChange={(v) => editS((x) => (x.lunationOffset = v ?? 0))} />
+                <NumInput id="lunation" value={s.lunationOffset ?? 0} onChange={(v) => editS((x) => (x.lunationOffset = v ?? 0))} />
               </Field>
             </div>
           )}
@@ -300,7 +302,7 @@ export function YearSection(p: SectionProps) {
                   </td>
                   {s.mode === 'year' && (
                     <td>
-                      <NumInput value={it.days} min={0} width={56} onChange={(v) => editItem(i, (x) => (x.days = v ?? 0))} />
+                      <NumInput id={`${it.id} days`} value={it.days} min={0} width={56} onChange={(v) => editItem(i, (x) => (x.days = v ?? 0))} />
                     </td>
                   )}
                   <td>
@@ -335,7 +337,7 @@ export function YearSection(p: SectionProps) {
                     {it.kind === 'month' && (
                       <details className="own-week">
                         <summary>{it.week?.length ? `own ${it.week.length}-day week` : 'own week…'}</summary>
-                        <ListInput value={it.week ?? []} onChange={(v) => editItem(i, (x) => (x.week = v.length ? v : undefined))} placeholder="Day names, one per line (restarts each month)" rows={3} />
+                        <ListInput id={`${it.id} week`} value={it.week ?? []} onChange={(v) => editItem(i, (x) => (x.week = v.length ? v : undefined))} placeholder="Day names, one per line (restarts each month)" rows={3} />
                       </details>
                     )}
                   </td>
@@ -366,6 +368,7 @@ export function YearSection(p: SectionProps) {
 
 export function RulesSection(p: SectionProps) {
   const { def, eng, edit, scope } = p;
+  const rows = useRows();
   const s = structureOf(def, scope);
   const editS = (fn: (s: Structure) => void) => edit((d) => fn(structureOf(d, scope)));
   const editRule = (i: number, fn: (r: LeapRule) => void) => editS((x) => fn(x.rules[i]));
@@ -404,14 +407,14 @@ export function RulesSection(p: SectionProps) {
             {r.kind === 'every' && (
               <div className="cf-col">
                 <div className="cf-sentence">
-                  Every <NumInput value={r.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.every = v ?? 1))} testId="cf-rule-every" /> years, counting from year{' '}
-                  <YearInput eng={eng} value={r.offset} width={60} onChange={(v) => editRule(i, (x) => (x.offset = v ?? 0))} />
+                  Every <NumInput id={`${r.id} every`} value={r.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.every = v ?? 1))} testId="cf-rule-every" /> years, counting from year{' '}
+                  <YearInput id={`${r.id} offset`} eng={eng} value={r.offset} width={60} onChange={(v) => editRule(i, (x) => (x.offset = v ?? 0))} />
                 </div>
                 {r.except.map((e, k) => (
                   <div className="cf-sentence" key={k}>
                     {k % 2 === 0 ? 'except every' : 'but still every'}{' '}
-                    <NumInput value={e.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.except[k].every = v ?? 1))} /> years, from year{' '}
-                    <YearInput eng={eng} value={e.offset} width={60} onChange={(v) => editRule(i, (x) => (x.except[k].offset = v ?? 0))} />
+                    <NumInput id={`${r.id} except ${k} every`} value={e.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.except[k].every = v ?? 1))} /> years, from year{' '}
+                    <YearInput id={`${r.id} except ${k} offset`} eng={eng} value={e.offset} width={60} onChange={(v) => editRule(i, (x) => (x.except[k].offset = v ?? 0))} />
                     <button className="ghost" onClick={() => editRule(i, (x) => x.except.splice(k))} type="button" title="Remove this and the ones after it">
                       ×
                     </button>
@@ -429,22 +432,22 @@ export function RulesSection(p: SectionProps) {
             {r.kind === 'cycle' && (
               <div className="cf-col">
                 <div className="cf-sentence">
-                  A cycle of <NumInput value={r.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.every = v ?? 1))} /> years whose first year is year{' '}
-                  <YearInput eng={eng} value={r.offset + 1} width={60} onChange={(v) => editRule(i, (x) => (x.offset = (v ?? 1) - 1))} />
+                  A cycle of <NumInput id={`${r.id} every`} value={r.every} min={1} width={60} onChange={(v) => editRule(i, (x) => (x.every = v ?? 1))} /> years whose first year is year{' '}
+                  <YearInput id={`${r.id} first`} eng={eng} value={r.offset + 1} width={60} onChange={(v) => editRule(i, (x) => (x.offset = (v ?? 1) - 1))} />
                 </div>
                 <Field label="Applies in these years of the cycle" hint="e.g. 3, 6, 8, 11, 14, 17, 19">
-                  <ListInput numbers value={r.positions} onChange={(v) => editRule(i, (x) => (x.positions = v))} testId="cf-rule-positions" />
+                  <ListInput id={`${r.id} positions`} numbers value={r.positions} onChange={(v) => editRule(i, (x) => (x.positions = v))} testId="cf-rule-positions" />
                 </Field>
               </div>
             )}
             {r.kind === 'years' && (
               <Field label="Applies in these years" hint="One-off decrees, comets, whatever you like.">
-                <YearsInput eng={eng} value={r.years} onChange={(v) => editRule(i, (x) => (x.years = v))} />
+                <YearsInput id={`${r.id} years`} eng={eng} value={r.years} onChange={(v) => editRule(i, (x) => (x.years = v))} />
               </Field>
             )}
             <div className="cf-sentence muted small">
-              Only from year <YearInput eng={eng} value={r.from} allowEmpty width={70} onChange={(v) => editRule(i, (x) => (x.from = v))} placeholder="any" /> until year{' '}
-              <YearInput eng={eng} value={r.until} allowEmpty width={70} onChange={(v) => editRule(i, (x) => (x.until = v))} placeholder="any" />
+              Only from year <YearInput id={`${r.id} from`} eng={eng} value={r.from} allowEmpty width={70} onChange={(v) => editRule(i, (x) => (x.from = v))} placeholder="any" /> until year{' '}
+              <YearInput id={`${r.id} until`} eng={eng} value={r.until} allowEmpty width={70} onChange={(v) => editRule(i, (x) => (x.until = v))} placeholder="any" />
             </div>
             {s.rules.length > 1 && (
               <div className="cf-sentence muted small">
@@ -467,7 +470,7 @@ export function RulesSection(p: SectionProps) {
               <div className="cf-col">
                 {r.effects.map((e, k) => (
                   <div className="cf-sentence" key={k}>
-                    Add <NumInput value={e.days} width={56} onChange={(v) => editRule(i, (x) => (x.effects[k].days = v ?? 0))} testId="cf-effect-days" /> day(s) to
+                    Add <NumInput id={`${r.id} effect ${k} days`} value={e.days} width={56} onChange={(v) => editRule(i, (x) => (x.effects[k].days = v ?? 0))} testId="cf-effect-days" /> day(s) to
                     <select value={e.item} onChange={(ev) => editRule(i, (x) => (x.effects[k].item = ev.target.value))}>
                       {s.items.map((it) => (
                         <option key={it.id} value={it.id}>
@@ -475,7 +478,7 @@ export function RulesSection(p: SectionProps) {
                         </option>
                       ))}
                     </select>
-                    <button className="ghost" onClick={() => editRule(i, (x) => x.effects.splice(k, 1))} type="button">
+                    <button className="ghost" onClick={() => (rows.removed(`${r.id} effect `, k), editRule(i, (x) => x.effects.splice(k, 1)))} type="button">
                       ×
                     </button>
                   </div>
@@ -500,6 +503,7 @@ export function RulesSection(p: SectionProps) {
 
 export function WeeksSection(p: SectionProps) {
   const { def, eng, edit } = p;
+  const rows = useRows();
   const w = def.week;
   const len = w.names.length || w.length;
   const editCycle = (i: number, fn: (c: Cycle) => void) => edit((d) => fn(d.cycles[i]));
@@ -512,7 +516,7 @@ export function WeeksSection(p: SectionProps) {
           <TextInput value={w.name} onChange={(v) => edit((d) => (d.week.name = v))} width={110} />
         </Field>
         <Field label="Days (when unnamed)">
-          <NumInput value={w.names.length ? w.names.length : w.length} min={0} onChange={(v) => edit((d) => (d.week.length = v ?? 0))} />
+          <NumInput id="week" value={w.names.length ? w.names.length : w.length} min={0} onChange={(v) => edit((d) => (d.week.length = v ?? 0))} />
         </Field>
         <Field label="Restarts">
           <Seg
@@ -527,7 +531,7 @@ export function WeeksSection(p: SectionProps) {
         </Field>
       </div>
       <Field label="Weekday names (one per line; leave empty for numbered days, 0 days for no week)" wide>
-        <ListInput value={w.names} onChange={(v) => edit((d) => ((d.week.names = v), (d.week.length = v.length || d.week.length)))} testId="cf-weekdays" />
+        <ListInput id="weekdays" value={w.names} onChange={(v) => edit((d) => ((d.week.names = v), (d.week.length = v.length || d.week.length)))} testId="cf-weekdays" />
       </Field>
       {len > 0 && eng.ok && (
         <div className="cf-sentence">
@@ -570,16 +574,16 @@ export function WeeksSection(p: SectionProps) {
             </Field>
           )}
           <Field label={`Shift (which position ${c.unit === 'day' ? 'day' : 'year'} 0 falls on)`}>
-            <NumInput value={c.offset} onChange={(v) => editCycle(i, (x) => (x.offset = v ?? 0))} />
+            <NumInput id={`${c.id} offset`} value={c.offset} onChange={(v) => editCycle(i, (x) => (x.offset = v ?? 0))} />
           </Field>
           {c.type === 'wheels' ? (
             <>
               {c.wheels.map((wh, k) => (
                 <div className="cf-sentence" key={k}>
-                  Wheel of <NumInput value={wh.length} min={1} width={56} onChange={(v) => editCycle(i, (x) => (x.wheels[k].length = v ?? 1))} /> numbered from{' '}
-                  <NumInput value={wh.first} width={50} onChange={(v) => editCycle(i, (x) => (x.wheels[k].first = v ?? 1))} />, or named:
-                  <ListInput value={wh.names ?? []} onChange={(v) => editCycle(i, (x) => (x.wheels[k].names = v.length ? v : undefined))} rows={2} placeholder="names, one per line" />
-                  <button className="ghost" onClick={() => editCycle(i, (x) => x.wheels.splice(k, 1))} type="button">
+                  Wheel of <NumInput id={`${c.id} wheel ${k} length`} value={wh.length} min={1} width={56} onChange={(v) => editCycle(i, (x) => (x.wheels[k].length = v ?? 1))} /> numbered from{' '}
+                  <NumInput id={`${c.id} wheel ${k} first`} value={wh.first} width={50} onChange={(v) => editCycle(i, (x) => (x.wheels[k].first = v ?? 1))} />, or named:
+                  <ListInput id={`${c.id} wheel ${k} names`} value={wh.names ?? []} onChange={(v) => editCycle(i, (x) => (x.wheels[k].names = v.length ? v : undefined))} rows={2} placeholder="names, one per line" />
+                  <button className="ghost" onClick={() => (rows.removed(`${c.id} wheel `, k), editCycle(i, (x) => x.wheels.splice(k, 1)))} type="button">
                     ×
                   </button>
                 </div>
@@ -593,8 +597,8 @@ export function WeeksSection(p: SectionProps) {
               {c.segments.map((g, k) => (
                 <div className="cf-sentence" key={k}>
                   <TextInput value={g.name} onChange={(v) => editCycle(i, (x) => (x.segments[k].name = v))} width={140} />
-                  <NumInput value={g.days} min={0} width={56} onChange={(v) => editCycle(i, (x) => (x.segments[k].days = v ?? 0))} /> {c.unit}s
-                  <RowTools i={k} n={c.segments.length} onMove={(a, b) => editCycle(i, (x) => (x.segments = move(x.segments, a, b)))} onRemove={() => editCycle(i, (x) => x.segments.splice(k, 1))} />
+                  <NumInput id={`${c.id} part ${k} days`} value={g.days} min={0} width={56} onChange={(v) => editCycle(i, (x) => (x.segments[k].days = v ?? 0))} /> {c.unit}s
+                  <RowTools i={k} n={c.segments.length} onMove={(a, b) => (rows.moved(`${c.id} part `, a, b), editCycle(i, (x) => (x.segments = move(x.segments, a, b))))} onRemove={() => (rows.removed(`${c.id} part `, k), editCycle(i, (x) => x.segments.splice(k, 1)))} />
                 </div>
               ))}
               <div className="cf-sentence">
@@ -602,7 +606,7 @@ export function WeeksSection(p: SectionProps) {
                   + part
                 </button>
                 <span className="muted small">numbered from</span>
-                <NumInput value={c.segFirst} width={50} onChange={(v) => editCycle(i, (x) => (x.segFirst = v ?? 0))} />
+                <NumInput id={`${c.id} first`} value={c.segFirst} width={50} onChange={(v) => editCycle(i, (x) => (x.segFirst = v ?? 0))} />
               </div>
             </>
           )}
@@ -656,7 +660,7 @@ function YearOne({ def, eng, edit }: SectionProps) {
           </option>
         ))}
       </select>
-      {!era && <YearInput eng={eng} value={one} onChange={(v) => v !== undefined && set(v)} width={64} testId="cf-year-one-typed" />}
+      {!era && <YearInput id="one" eng={eng} value={one} onChange={(v) => v !== undefined && set(v)} width={64} testId="cf-year-one-typed" />}
     </div>
   );
 }
@@ -683,8 +687,8 @@ function EraEnd({ eng, era, onChange }: { eng: CalendarEngine; era: Era; onChang
         <option value="date">on a date</option>
         <option value="never">not at all</option>
       </select>
-      {typeof end === 'object' && end.item === undefined && <YearInput eng={eng} value={end.year} onChange={(v) => v !== undefined && onChange({ year: v })} testId="cf-era-end-year" />}
-      {typeof end === 'object' && end.item !== undefined && <DatePartsInput eng={eng} value={{ year: end.year, item: end.item, day: end.day ?? 1 }} onChange={(v) => v && onChange({ ...v })} />}
+      {typeof end === 'object' && end.item === undefined && <YearInput id={`${era.id} end`} eng={eng} value={end.year} onChange={(v) => v !== undefined && onChange({ year: v })} testId="cf-era-end-year" />}
+      {typeof end === 'object' && end.item !== undefined && <DatePartsInput id={`${era.id} end`} eng={eng} value={{ year: end.year, item: end.item, day: end.day ?? 1 }} onChange={(v) => v && onChange({ ...v })} />}
       {end === undefined && range && (
         <span className="muted small" data-testid="cf-era-end-now">
           {last === undefined ? 'No era begins after it, so it does not end.' : `Ends in ${eng.yearLabelOfYear(last)}${next ? `, when ${next.era.name} begins` : ''}.`}
@@ -704,13 +708,14 @@ function EraPair({ eng, era, onChange }: { eng: CalendarEngine; era: Era; onChan
   const n = era.firstYear + further(own);
   return (
     <>
-      Year <NumInput value={n} width={60} onChange={(v) => v !== undefined && onChange(v - further(own))} testId="cf-era-year" /> of this era is{' '}
+      Year <NumInput id={`${era.id} number`} value={n} width={60} onChange={(v) => v !== undefined && onChange(v - further(own))} testId="cf-era-year" /> of this era is{' '}
       {own === null ? (
         'its last year'
       ) : (
         <>
           year{' '}
           <YearInput
+            id={`${era.id} overall`}
             eng={eng}
             value={own}
             width={74}
@@ -729,6 +734,7 @@ function EraPair({ eng, era, onChange }: { eng: CalendarEngine; era: Era; onChan
 
 export function ErasSection(p: SectionProps) {
   const { def, eng, edit } = p;
+  const rows = useRows();
   const editEra = (i: number, fn: (e: Era) => void) => edit((d) => fn(d.eras[i]));
   if (eng.isCount) return <p className="muted">Running counts have no years or eras.</p>;
   return (
@@ -780,9 +786,9 @@ export function ErasSection(p: SectionProps) {
               <option value="year">at the start of year</option>
               <option value="date">on a date</option>
             </select>
-            {e.start && e.start.item === undefined && <YearInput eng={eng} value={e.start.year} onChange={(v) => editEra(i, (x) => (x.start = { year: v ?? 0 }))} testId="cf-era-start" />}
+            {e.start && e.start.item === undefined && <YearInput id={`${e.id} start`} eng={eng} value={e.start.year} onChange={(v) => editEra(i, (x) => (x.start = { year: v ?? 0 }))} testId="cf-era-start" />}
             {e.start && e.start.item !== undefined && (
-              <DatePartsInput eng={eng} value={{ year: e.start.year, item: e.start.item, day: e.start.day ?? 1 }} onChange={(v) => v && editEra(i, (x) => (x.start = { ...v }))} />
+              <DatePartsInput id={`${e.id} start`} eng={eng} value={{ year: e.start.year, item: e.start.item, day: e.start.day ?? 1 }} onChange={(v) => v && editEra(i, (x) => (x.start = { ...v }))} />
             )}
           </div>
           <EraEnd eng={eng} era={e} onChange={(end) => editEra(i, (x) => (x.end = end))} />
@@ -801,10 +807,10 @@ export function ErasSection(p: SectionProps) {
       <p className="muted small">Give single years a name (shown with {'{yn}'}, or instead of the number when years are shown as names). For a repeating cycle of year names, add a cycle of years.</p>
       {def.yearNames.map((n, i) => (
         <div className="cf-sentence" key={i}>
-          Year <YearInput eng={eng} value={n.year} width={74} onChange={(v) => edit((d) => (d.yearNames[i].year = v ?? 0))} />
+          Year <YearInput id={`named ${i} year`} eng={eng} value={n.year} width={74} onChange={(v) => edit((d) => (d.yearNames[i].year = v ?? 0))} />
           <TextInput value={n.name} onChange={(v) => edit((d) => (d.yearNames[i].name = v))} placeholder="Year of the …" />
           <span className="muted small">{eng.ok ? eng.yearLabelOfYear(n.year) : ''}</span>
-          <button className="ghost" onClick={() => edit((d) => d.yearNames.splice(i, 1))} type="button">
+          <button className="ghost" onClick={() => (rows.removed('named ', i), edit((d) => d.yearNames.splice(i, 1)))} type="button">
             ×
           </button>
         </div>
@@ -832,12 +838,13 @@ export function MoonsSection(p: SectionProps) {
             <RowTools i={i} n={def.moons.length} onMove={(a, b) => edit((d) => (d.moons = move(d.moons, a, b)))} onRemove={() => edit((d) => d.moons.splice(i, 1))} />
           </div>
           <div className="cf-sentence">
-            A full cycle takes <NumInput value={m.cycle} int={false} min={0} width={90} onChange={(v) => edit((d) => (d.moons[i].cycle = v ?? 0))} testId="cf-moon-cycle" /> days
+            A full cycle takes <NumInput id={`${m.id} cycle`} value={m.cycle} int={false} min={0} width={90} onChange={(v) => edit((d) => (d.moons[i].cycle = v ?? 0))} testId="cf-moon-cycle" /> days
           </div>
           {!eng.isCount && eng.ok && (
             <div className="cf-sentence">
               New on
               <DatePartsInput
+                id={`${m.id} new`}
                 eng={eng}
                 value={eng.fromDay(Math.round(m.offset))}
                 onChange={(v) => {
@@ -849,10 +856,10 @@ export function MoonsSection(p: SectionProps) {
             </div>
           )}
           <div className="cf-sentence">
-            Erratic: wanders up to ±<NumInput value={Math.round(((m.erratic ?? 0) * 100) / 2)} min={0} max={45} width={50} onChange={(v) => edit((d) => (d.moons[i].erratic = v ? (v * 2) / 100 : undefined))} />% of its cycle
+            Erratic: wanders up to ±<NumInput id={`${m.id} erratic`} value={Math.round(((m.erratic ?? 0) * 100) / 2)} min={0} max={45} width={50} onChange={(v) => edit((d) => (d.moons[i].erratic = v ? (v * 2) / 100 : undefined))} />% of its cycle
             {m.erratic ? (
               <>
-                , pattern no. <NumInput value={m.seed ?? 1} width={56} onChange={(v) => edit((d) => (d.moons[i].seed = v ?? 1))} />
+                , pattern no. <NumInput id={`${m.id} seed`} value={m.seed ?? 1} width={56} onChange={(v) => edit((d) => (d.moons[i].seed = v ?? 1))} />
               </>
             ) : null}
           </div>
@@ -882,7 +889,7 @@ export function SeasonsSection(p: SectionProps) {
       </Field>
       {def.seasonMode === 'solar' && (
         <div className="cf-sentence">
-          A sun’s year begins on day <NumInput value={def.solarOffset} int={false} width={80} onChange={(v) => edit((d) => (d.solarOffset = v ?? 0))} /> of the calendar’s count
+          A sun’s year begins on day <NumInput id="solar" value={def.solarOffset} int={false} width={80} onChange={(v) => edit((d) => (d.solarOffset = v ?? 0))} /> of the calendar’s count
           {eng.ok && !eng.isCount && <span className="muted small">({eng.format(Math.floor(def.solarOffset))})</span>}
         </div>
       )}
@@ -907,7 +914,7 @@ export function SeasonsSection(p: SectionProps) {
               <td>
                 {def.seasonMode === 'solar' ? (
                   <span className="cf-sentence">
-                    <NumInput value={Math.round(s.startFraction * 1000) / 10} int={false} min={0} max={100} width={56} onChange={(v) => editSeason(i, (x) => (x.startFraction = (v ?? 0) / 100))} />% into the year
+                    <NumInput id={`${s.id} fraction`} value={Math.round(s.startFraction * 1000) / 10} int={false} min={0} max={100} width={56} onChange={(v) => editSeason(i, (x) => (x.startFraction = (v ?? 0) / 100))} />% into the year
                   </span>
                 ) : (
                   <span className="cf-sentence">
@@ -918,7 +925,7 @@ export function SeasonsSection(p: SectionProps) {
                         </option>
                       ))}
                     </select>
-                    <NumInput value={s.start.day} min={1} width={48} onChange={(v) => editSeason(i, (x) => (x.start.day = v ?? 1))} />
+                    <NumInput id={`${s.id} day`} value={s.start.day} min={1} width={48} onChange={(v) => editSeason(i, (x) => (x.start.day = v ?? 1))} />
                   </span>
                 )}
               </td>
@@ -932,7 +939,7 @@ export function SeasonsSection(p: SectionProps) {
                 <TextInput value={s.temperature ?? ''} onChange={(v) => editSeason(i, (x) => (x.temperature = v || undefined))} width={100} placeholder="mild, 10–18°" />
               </td>
               <td>
-                <NumInput value={s.precipitation} allowEmpty min={0} max={100} width={50} onChange={(v) => editSeason(i, (x) => (x.precipitation = v))} />
+                <NumInput id={`${s.id} rain`} value={s.precipitation} allowEmpty min={0} max={100} width={50} onChange={(v) => editSeason(i, (x) => (x.precipitation = v))} />
               </td>
               <td>
                 <RowTools i={i} n={def.seasons.length} onMove={(a, b) => edit((d) => (d.seasons = move(d.seasons, a, b)))} onRemove={() => edit((d) => d.seasons.splice(i, 1))} />
@@ -1015,12 +1022,12 @@ export function SeasonsSection(p: SectionProps) {
                 </option>
               ))}
             </select>
-            {f.rule.kind !== 'weekday' && <NumInput value={(f.rule as any).day} min={1} width={48} onChange={(v) => editFest(i, (x) => ((x.rule as any).day = v ?? 1))} />}
+            {f.rule.kind !== 'weekday' && <NumInput id={`${f.id} day`} value={(f.rule as any).day} min={1} width={48} onChange={(v) => editFest(i, (x) => ((x.rule as any).day = v ?? 1))} />}
           </div>
           <div className="cf-sentence muted small">
-            Every <NumInput value={f.every} min={1} width={48} onChange={(v) => editFest(i, (x) => (x.every = v ?? 1))} /> year(s), counting from year{' '}
-            <YearInput eng={eng} value={f.offset} width={60} onChange={(v) => editFest(i, (x) => (x.offset = v ?? 0))} />; from <YearInput eng={eng} value={f.from} allowEmpty width={64} placeholder="any" onChange={(v) => editFest(i, (x) => (x.from = v))} /> until{' '}
-            <YearInput eng={eng} value={f.until} allowEmpty width={64} placeholder="any" onChange={(v) => editFest(i, (x) => (x.until = v))} />
+            Every <NumInput id={`${f.id} every`} value={f.every} min={1} width={48} onChange={(v) => editFest(i, (x) => (x.every = v ?? 1))} /> year(s), counting from year{' '}
+            <YearInput id={`${f.id} offset`} eng={eng} value={f.offset} width={60} onChange={(v) => editFest(i, (x) => (x.offset = v ?? 0))} />; from <YearInput id={`${f.id} from`} eng={eng} value={f.from} allowEmpty width={64} placeholder="any" onChange={(v) => editFest(i, (x) => (x.from = v))} /> until{' '}
+            <YearInput id={`${f.id} until`} eng={eng} value={f.until} allowEmpty width={64} placeholder="any" onChange={(v) => editFest(i, (x) => (x.until = v))} />
           </div>
           {eng.ok && !eng.isCount && (
             <p className="muted small">
@@ -1056,17 +1063,17 @@ export function TimeSection(p: SectionProps) {
       <p className="muted small">How a day is divided. Entries can be given an hour and minute in their date.</p>
       <div className="cf-row">
         <Field label="Hours in a day">
-          <NumInput value={t.hours} min={1} onChange={(v) => edit((d) => (d.time.hours = v ?? 24))} />
+          <NumInput id="hours" value={t.hours} min={1} onChange={(v) => edit((d) => (d.time.hours = v ?? 24))} />
         </Field>
         <Field label="Minutes in an hour">
-          <NumInput value={t.minutes} min={1} onChange={(v) => edit((d) => (d.time.minutes = v ?? 60))} />
+          <NumInput id="minutes" value={t.minutes} min={1} onChange={(v) => edit((d) => (d.time.minutes = v ?? 60))} />
         </Field>
         <Field label="Hours are counted">
           <Seg value={t.scheme} options={[['equal', 'Round the clock'], ['daynight', 'Half for day, half for night']]} onChange={(v) => edit((d) => (d.time.scheme = v))} />
         </Field>
       </div>
       <Field label="Hour names (optional, one per line, from hour 0)" wide>
-        <ListInput value={t.hourNames} onChange={(v) => edit((d) => (d.time.hourNames = v))} />
+        <ListInput id="hour names" value={t.hourNames} onChange={(v) => edit((d) => (d.time.hourNames = v))} />
       </Field>
       {eng.ok && (
         <p className="muted small">
@@ -1098,10 +1105,10 @@ export function ReformsSection(p: SectionProps) {
               <RowTools i={i} n={def.reforms.length} onMove={(a, b) => edit((d) => (d.reforms = move(d.reforms, a, b)))} onRemove={() => edit((d) => d.reforms.splice(i, 1))} />
             </div>
             <Field label="Last day under the old rules">
-              <DatePartsInput eng={before} value={f.after} onChange={(v) => v && edit((d) => (d.reforms[i].after = v))} />
+              <DatePartsInput id={`${f.id} after`} eng={before} value={f.after} onChange={(v) => v && edit((d) => (d.reforms[i].after = v))} />
             </Field>
             <Field label="The next day, under the new rules, is">
-              <DatePartsInput eng={after} value={f.from} onChange={(v) => v && edit((d) => (d.reforms[i].from = v))} />
+              <DatePartsInput id={`${f.id} new`} eng={after} value={f.from} onChange={(v) => v && edit((d) => (d.reforms[i].from = v))} />
             </Field>
             <button onClick={() => setScope(i)} type="button">
               Edit the new rules (Year and Leap rules sections)
