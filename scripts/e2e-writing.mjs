@@ -292,14 +292,20 @@ const saved = async () => {
 /** Type, and let commands follow at the moment when the editor has passed the text on, but the screen is not redrawn yet: a key, or a click on a selector. */
 async function typeInAStall(text, commands) {
   await toEnd();
+  // A save passes the typed text on itself, and the editor's timer, which the commands below follow, is then cancelled. The
+  // badge says nothing about a save of the view that is still due, like the one after a click in the list, so save it now.
+  await win.keyboard.press('Control+s');
   await saved();
   await win.evaluate((commands) => {
     // no hand is this fast, but a computer that stalls passes keys and clicks on like this. 300 ms is EMIT_DELAY in RichEditor
     const later = window.setTimeout;
     window.__sent = false;
+    window.__timer = 'not set';
     window.setTimeout = (fn, ms, ...rest) => {
       if (ms !== 300) return later(fn, ms, ...rest);
+      window.__timer = 'set';
       return later(async () => {
+        window.__timer = 'ran';
         window.setTimeout = later;
         fn(...rest); // the editor passes the typed text on
         for (const { key, click } of commands) {
@@ -312,7 +318,11 @@ async function typeInAStall(text, commands) {
     };
   }, commands);
   await win.keyboard.type(text);
-  await win.waitForFunction(() => window.__sent);
+  await win.waitForFunction(() => window.__sent).catch(async (err) => {
+    const at = await win.evaluate(() => ({ timer: window.__timer, focus: document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName }));
+    const onPage = (await letter.innerText().catch(() => '')).includes(text);
+    throw new Error(`the commands after "${text}" did not run: ${JSON.stringify({ ...at, onPage, errors })}. A timer that is 'set' was cancelled, or is not due yet.\n${err.message}`);
+  });
   await saved();
 }
 const lost = []; // every case is tried, so that a failure names all of them

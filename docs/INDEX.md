@@ -372,6 +372,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `dontsavewindow`, `dontsavefails`, `normalclose`, `cancelled`, `newest`, `chosen`): `node scripts/e2e-sync.mjs waiting`.
     `waiting` takes 30 seconds, because it waits for the question. `gate` there holds each call to the main process until `pass`, so a test does not
     depend on how fast the computer is.
+*   **"Saved" does not mean that no save is due:** a `quiet` change leaves one without touching the badge, and a save cancels the
+    editor's 300 ms timer (`handOver`). A test that depends on that timer presses Ctrl+S first. `docs/handover/2026-12-30-writing-stall.md`
 *   At its end a test stops only the apps that still run. Windows gives the number of an app that has ended to another program.
 *   A run that passes may have tested nothing: check the number of steps.
 *   The editor takes over a key or the focus some milliseconds later. A check that reads the cursor or types right after
