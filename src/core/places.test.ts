@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { copyEntries, pasteClip } from './clipboard';
 import { openProject, parseProject, savedByOlderVersion, serializeProject } from './format';
-import { type LayoutResult, MIN_ORDER_GAP, placeAt, STEP_PX, zoomToFit } from './layout';
+import { CARD_W, type LayoutResult, MIN_ORDER_GAP, placeAt, STEP_PX, zoomToFit } from './layout';
 import { newEntry, newProject, type Project, type Tag } from './model';
 import * as ops from './ops';
 import { arrangeByHand, backToPlace, keepPlaces, layoutOf } from './places';
@@ -398,6 +398,27 @@ describe('a new connection moves no card that has a place', () => {
     delete p.manual.b; // as when its file came before timeline.json
     const after = layoutOf(change(p, (q) => ops.connect(q, 'a', 'b')));
     expect(at(after, 'b')).toEqual(at(layoutOf(p), 'b'));
+  });
+});
+
+describe('a small step that covers a card placed by hand', () => {
+  /** b has the date of a, and steps beside it; c stands clear of that date's place, in the row of b */
+  const covering = (x: number) => {
+    const p = arranged(zoomed(timeline({ a: 1000, b: 1000, c: null }), 0.5, 'true'));
+    p.manual.b = { ...p.manual.b, lane: 1 };
+    p.manual.c = { tDay: p.manual.a.tDay, dx: x, lane: 1 };
+    return change(p, (q) => ops.connect(q, 'a', 'b'));
+  };
+
+  it('changes no row, and lies under it', () => {
+    const { pos } = layoutOf(covering(CARD_W + 20));
+    expect([pos.get('b')!.lane, pos.get('c')!.lane]).toEqual([1, 1]);
+    expect([pos.get('b')!.stepped, pos.get('c')!.stepped]).toEqual([true, undefined]);
+  });
+
+  it('but cards that would cover each other at their places keep two rows', () => {
+    const { pos } = layoutOf(covering(CARD_W));
+    expect(pos.get('b')!.lane).not.toBe(pos.get('c')!.lane);
   });
 });
 
