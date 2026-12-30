@@ -458,6 +458,90 @@ for (const name of ['Free placement', 'Auto-arrange']) {
 }
 step('the wheel can turn while the point is held, and it works in free placement and with auto-arrange');
 
+await save();
+await app.close();
+
+// Two years in one date, and words that a count of days has no place for
+const days = { ...calendar, id: 'days', name: 'Day count', eras: [], erasAtFirst: undefined, cycles: [], reforms: [], moons: [], festivals: [], seasons: [], structure: { mode: 'count', items: [], rules: [], units: [{ name: 'day', size: 1 }, { name: 'score', size: 20 }] } };
+const dated = (id, tags) => fs.writeFile(entryPath(id), `---\nid: ${id}\ntitle: ${id}\ntype: scene\ntags:\n${tags.map(([type, value, cal]) => `  - type: ${type}\n    value: "${value}"${cal ? `\n    calendar: ${cal}` : ''}`).join('\n')}\ncreated: 2026-01-01T00:00:00.000Z\nupdated: 2026-01-01T00:00:00.000Z\n---\nText.`);
+await dated('twice', [['year', '260'], ['year', '265']]);
+await dated('counted', [['count', '500', 'days'], ['year', '270', 'days'], ['month', early, 'days']]);
+const now = await settings();
+await fs.writeFile(path.join(dir, 'project.json'), JSON.stringify({ ...now, meant: [], calendars: [calendar, days], matches: [{ id: 'm1', kind: 'dates', a: calendar.id, b: 'days', aDate: { year: 260, item: 0, day: 1 }, bCount: 400 }] }, null, 2) + '\n');
+const textOf = async (id) => {
+  const name = (await fs.readdir(path.join(dir, 'entries'))).find((x) => x.endsWith(`--${id}.md`));
+  return fs.readFile(path.join(dir, 'entries', name), 'utf8');
+};
+const yearsOf = async (id) => [...(await textOf(id)).matchAll(/type: year\n    value: "([^"]*)"/g)].map((m) => m[1]);
+const second = () => at('date-second');
+await open();
+await fit();
+const stoodTwice = await card('twice').evaluate((e) => e.style.left);
+assert.match(await signOn('twice'), /^This date has two years: “3261” and “3266”\. The first one counts\.$/);
+await card('twice').click();
+assert.equal(await at('date-year').inputValue(), '3261', 'the field has the year that is read');
+assert.match(await second().innerText(), /year “3266”/);
+await at('entry-inspector').getByTestId('is-meant').click();
+await settle();
+assert.equal(await signOn('twice'), null);
+await save();
+await app.close();
+await open();
+await fit();
+assert.equal(await signOn('twice'), null, 'meant after opening again');
+assert.equal(await card('twice').evaluate((e) => e.style.left), stoodTwice);
+await card('twice').click();
+await type('date-day', '2');
+await at('date-month').selectOption(early);
+await settle();
+await save();
+assert.deepEqual(await yearsOf('twice'), ['260', '265'], 'another field leaves the second year');
+await at('date-calendar').selectOption('days');
+await settle();
+assert.match(await at('date-no-place').innerText(), /year “3266”/, 'the second year goes with the date');
+await at('date-calendar').selectOption(calendar.id);
+await settle();
+await second().getByRole('button', { name: 'Take away year 3266' }).click();
+await settle();
+assert.deepEqual([await second().count(), await signOn('twice')], [0, null]);
+await save();
+assert.deepEqual(await yearsOf('twice'), ['260']);
+await win.keyboard.press('Control+z');
+await settle();
+assert.equal(await second().count(), 1, 'undo brings it back');
+await at('date-add-calendar').click();
+await settle();
+assert.equal(await at('date-calendar-1').inputValue(), 'days');
+await at('entry-inspector').getByTitle('Remove this date').nth(1).click();
+await settle();
+await save();
+assert.deepEqual([await at('date-calendar-1').count(), await yearsOf('twice')], [0, ['260', '3266']], 'a second calendar that goes again leaves both years');
+step('a date with two years is read by the first, has a sign that names both, and keeps both until the writer takes one away');
+
+await card('counted').click();
+const noPlace = () => at('date-no-place');
+assert.equal(await at('date-count').inputValue(), '500');
+assert.match(await noPlace().innerText(), new RegExp(`This calendar has no place for:\\s+year “270”\\s*×\\s*month “${early}”`));
+await type('date-count', '501');
+await save();
+assert.deepEqual(await yearsOf('counted'), ['270'], 'the words stay when the count is typed');
+await shot('no-place');
+await at('date-calendar').selectOption(calendar.id);
+await settle();
+assert.match(await second().innerText(), /year “270”/, 'converted, the old year stands beside the new one');
+assert.match(await signOn('counted'), /This date has two years: “[^”]+” and “270”\./);
+await shot('two-years');
+// the focus is on the choice of the calendar, which keeps the keys for itself
+await win.locator('.toolbar button', { hasText: 'Undo' }).click();
+await settle();
+await noPlace().getByRole('button', { name: 'Take away year 270' }).click();
+await settle();
+assert.doesNotMatch(await noPlace().innerText(), /year/);
+await save();
+assert.deepEqual(await yearsOf('counted'), []);
+step('a count of days shows the words that it has no place for, keeps them, and lets the writer take them away');
+
+await save();
 await app.close();
 
 // the point of a line that passes behind a card moves beside it, and so does the sign of a dashed line
