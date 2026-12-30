@@ -147,6 +147,11 @@ async function open(part, folder, sample, prepare) {
   return t;
 }
 
+/** "Fit" zooms the sample world out until no stretch is shortened: zoom back in at the first card, so that the cards can be read. */
+const zoomBack = async ({ win, card, settle }) => {
+  const one = await card('The Creation of the World').boundingBox(); await win.mouse.move(one.x + 1, one.y - 60); await win.mouse.wheel(0, -1436); await settle(300);
+};
+
 const inList = async (t, title) => {
   await t.id('toggle-entry-list').click();
   await t.id('timeline-entry-list').locator('.tl-row', { hasText: title }).first().click();
@@ -246,8 +251,7 @@ const parts = {
       is('the strip shows the eras', await id('era-span').locator('text').allTextContents(), ['Age of Embers', 'Age of Men']);
       await card('Mira finds the letter').click(); await settle(200);
       await t.height(720); await key('f'); await settle(300);
-      // "Fit" zooms this world out until no stretch is shortened: the picture shows the zigzag, so zoom back in, at the first card
-      const one = await card('The Creation of the World').boundingBox(); await win.mouse.move(one.x + 1, one.y - 60); await win.mouse.wheel(0, -1436); await settle(300);
+      await zoomBack(t); // the picture shows the zigzag
       await picture('timeline', { marks: [
         [id('mode-write'), 1], [id('add-entry'), 2], [id('view-menu'), 3], [id('toggle-entry-list'), 4, 'right'], [id('view-calendar'), 5], [id('project-menu'), 6],
         [win.getByText('500', { exact: true }), 7, 'right'], [card('The Coming of Man'), 8, 'corner'], [win.locator('.link-dot.filled').first(), 9], [id('entry-title'), 10, 'left'],
@@ -281,9 +285,10 @@ const parts = {
       is('Compact says how much time a shortened stretch covers', await win.locator('.break-label').allTextContents().then((x) => x.join(' ')), '≈');
       await card('The First Crown').click(); await key('f'); await settle(300); await card('The Creation of the World').click(); const stays = (await box('The First Crown')).x; await key('Delete'); await settle(300); is('a date that goes does not move the cards in view', Math.abs((await box('The First Crown')).x - stays) < 1); await key('Control+z'); await settle(300);
       // connections
-      await key('f'); await settle(300); await win.locator('.link-dot.filled').first().hover(); await settle(400);
+      await key('f'); await settle(300); await zoomBack(t); await win.locator('.link-dot.filled').first().hover(); await settle(400);
       is('hovering a filled dot shows the note', await win.locator('.link-card').innerText(), 'Men only arrive once');
       await picture('connection-note', { around: [win.locator('.link-card'), card('The Creation of the World'), card('The Coming of Man'), card('The Decline of the Elves')], pad: 9, keepMouse: true });
+      await win.mouse.move(tl.x + 20, tl.y + 20); await key('f'); await settle(300);
       await win.mouse.move(tl.x + 20, tl.y + 20); await win.locator('.link-dot.empty').first().click(); await settle(200); await type('Both fear the fire.'); await key('Control+Enter'); await settle(200);
       is('a click on a dot writes a note', await win.locator('.inspector textarea').inputValue(), 'Both fear the fire.');
       const out = (x) => t.middle(card(x).locator('.handle.out'));
@@ -344,7 +349,7 @@ const parts = {
       await id('add-entry').click(); await settle(300); await type('A dream about water'); await settle(200); is('+ Entry makes a loose card', await card('A dream about water').innerText(), 'undated'); is('…before the first date', (await card('A dream about water').boundingBox()).x < (await card('The Creation of the World').boundingBox()).x, true); await key('Tab'); await t.empty(); await key('Control+z'); await key('Control+z'); await settle(200);
       await key('f'); await settle(300); await card('The Ember Pact').click(); await key('h'); await settle(300);
       is('H hides a card', [await card('The Ember Pact').count(), await id('toggle-entry-list').innerText()], [0, 'Entries (1 hidden)']); is('dashed lines bridge the gap', (await id('bridge').count()) > 0);
-      await id('toggle-entry-list').click(); await t.height(720); await key('f'); await settle(300); await picture('entry-list', { around: [id('timeline-entry-list'), win.locator('.timeline')], pad: 0 }); await t.height(960);
+      await id('toggle-entry-list').click(); await t.height(720); await key('f'); await settle(300); await zoomBack(t); await picture('entry-list', { around: [id('timeline-entry-list'), win.locator('.timeline')], pad: 0 }); await t.height(960); await key('f'); await settle(300);
       await id('tl-list-search').fill('mira'); is('search looks in titles and tags', await id('tl-row').count(), 2); await id('tl-row').nth(1).click(); await settle(200); is('a click finds the card', await win.locator('.card.selected').innerText(), 'Flight from Kessel'); await id('tl-list-search').fill('');
       await id('tl-filter-hidden').click(); await id('tl-row-toggle').click(); await settle(300); is('ticking the box shows the card again', await card('The Ember Pact').count(), 1); await id('tl-filter-all').click();
       await id('tl-group-toggle').first().click(); await settle(200); is('hide all hides a group', await card('The Coming of Man').count(), 0); await id('tl-group-toggle').first().click(); await settle(200); is('show all brings it back', await card('The Coming of Man').count(), 1);

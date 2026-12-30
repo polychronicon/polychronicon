@@ -477,6 +477,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     through its steps in the real app, out of sight, and takes the pictures. Run `npm run build`, then
     `node docs/guide/check-guide.mjs` (90 seconds; add names of parts for less). After a change that the writer sees, the
     guide needs the same change, with a check there.
+    "Fit" zooms the sample world out: a picture of it calls `zoomBack` first. `docs/handover/2026-12-30-guide-pictures.md`
 
 ## Signs
 
