@@ -561,7 +561,7 @@ button.link-btn:hover { text-decoration: underline; background: none; }
 .cf-hint { font-size: 11.5px; color: var(--muted); max-width: 420px; }
 .cf-num { text-align: right; }
 .cf-kept { max-width: 420px; overflow-wrap: anywhere; }
-td .cf-kept { display: block; width: 175px; margin-right: -110px; } /* the cells beside it are empty there */
+td .cf-kept { display: block; width: 160px; margin-right: -95px; } /* the cells beside it are empty there */
 .kept-list { margin: 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
 .cf-sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cf-card { border: 1px solid var(--line); border-radius: 9px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg-2); }

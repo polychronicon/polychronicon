@@ -140,6 +140,7 @@ export function MatchingSection({ def, calendars, matches, setMatches, entries, 
               <div className="cf-col">
                 <select value={m.entry ?? ''} onChange={(e) => update(m.id, (x) => ({ ...x, entry: e.target.value || undefined }))} data-testid="cf-match-entry">
                   <option value="">(choose an entry dated in both calendars)</option>
+                  {m.entry && !entry && <option value={m.entry}>(an entry whose file is missing or can’t be read)</option>}
                   {dated.map((e) => {
                     const cals = new Set(dateGroups(e.tags, calendars[0].id).map((g) => g.calendar));
                     const both = cals.has(def.id) && cals.has(otherId);

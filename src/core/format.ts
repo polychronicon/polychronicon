@@ -18,12 +18,13 @@ import { cleanCalendar, migrateV1Calendar } from './cal/migrate';
 import { standardCalendar } from './cal/templates';
 import type { CalendarMatch } from './cal/types';
 import { type Conflict, copyOf, dated, readDate, sameContent, type Settled, takeOver, type Version } from './conflicts';
+import { fileFor, holdsTwo, waitingIds, whyNoJson, wrongAt } from './damaged';
 import { inCircles } from './graph';
 import { defaultWorkspace, ENTRY_TYPES, readType, type WorkspaceState } from './model';
 import { isFormat, isOldFormat } from './oldName';
 import { takeOverPlaces } from './places';
 import { isBlank } from './synced';
-import { type Aside, type Meant, type Entry, FORMAT_ID, FORMAT_VERSION, type Link, makeId, type FreePos, type Room, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
+import { type Aside, type Damaged, type Meant, type Entry, FORMAT_ID, FORMAT_VERSION, isTimeTag, type Link, makeId, type FreePos, type Room, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
 
 export const PROJECT_FILE = 'project.json';
 export const TIMELINE_FILE = 'timeline.json';
@@ -80,17 +81,52 @@ const FRONT = /^---\r?\n(?:([\s\S]*?)\r?\n)?---(?:\r?\n|$)/;
 /** Some editors put a byte order mark at the start of a file. It is no part of the text. */
 const withoutMark = (text: string) => text.replace(/^\uFEFF/, '');
 
-/** `time`: for a file that does not say when the entry was made or changed */
+/**
+ * Does something else than tags in the list of tags make a file damaged? That waits for an answer of the author, so such words are dropped,
+ * as ever. This is the only place to change.
+ */
+const TAGS_COUNT: boolean = false;
+const isTag = (t: unknown) => !!t && typeof t === 'object' && ['type', 'value'].every((k) => ['string', 'number'].includes(typeof (t as Record<string, unknown>)[k]));
+
+/** a field that the app knows, with something in it that it can't be */
+const wrongField = (head: Record<string, unknown>) =>
+  KNOWN_KEYS.find((k) => (k === 'tags' ? TAGS_COUNT && !!head.tags && !(Array.isArray(head.tags) && head.tags.every(isTag)) : !!head[k] && typeof head[k] === 'object')) ??
+  // the end of the header is gone, and a line further down was taken for it
+  ['created', 'updated'].find((k) => typeof head[k] === 'string' && /^\d{4}-\d\d-\d\dT\S+\s+\S/.test(head[k] as string));
+
+/** the date in a header, as only the app writes it, and somewhere after it the line that ends the header */
+const APP_HEADER = /^(?:created|updated): \d{4}-\d\d-\d\dT\d\d:.*$[\s\S]*^---\r?$/m;
+const CUT = 'It is cut off inside its header, the lines at the top between two lines with ---.';
+
+/** The fields and the text of an entry file. Ends with an error that says what is wrong when the file is damaged. */
+function splitHeader(text: string, id: string): { head: Record<string, unknown>; body: string } {
+  const m = FRONT.exec(text);
+  // with nothing else below the header, it is what the app once made of an empty file (`holdsSomething`)
+  if (text.includes('\0') && !(m && !m[1]?.includes('\0') && isBlank(text.slice(m[0].length))))
+    throw new FormatError('It holds zero bytes, which are no text. It was damaged, or saved in another encoding than UTF-8.');
+  if (!m) {
+    const starts = text.replace(/\r/g, '').startsWith(`---\n${stringifyYaml({ id })}`);
+    if (starts || APP_HEADER.test(text)) throw new FormatError(holdsTwo(text) ?? `The ${starts ? 'end' : 'start'} of its header is gone, a line with ---.`);
+    return { head: {}, body: text };
+  }
+  if (!m[1]?.trim()) return { head: {}, body: text.slice(m[0].length) };
+  let head: unknown;
+  try {
+    head = parseYaml(m[1]);
+  } catch (err) {
+    const line = (err as { linePos?: { line: number }[] }).linePos?.[0].line;
+    throw new FormatError(holdsTwo(text) ?? (line ? wrongAt(text, line + 1, 'Its header, the lines at the top,') : `Its header can’t be read: ${(err as Error).message}`));
+  }
+  if (!head || typeof head !== 'object' || Array.isArray(head)) return { head: {}, body: text }; // only fields make a header
+  const wrong = wrongField(head as Record<string, unknown>);
+  if (wrong) throw new FormatError(`The field “${wrong}” in its header holds something that can’t be there.`);
+  return { head: head as Record<string, unknown>, body: text.slice(m[0].length) };
+}
+
+/** `time`: for a file that does not say when the entry was made or changed. Ends with a `FormatError` when the file is damaged. */
 export function parseEntry(file: string, fallbackId: string, time = Date.now()): ExtraEntry {
   const text = withoutMark(file);
-  const m = FRONT.exec(text);
-  let head: Record<string, unknown> = {};
-  let body = text;
-  if (m) {
-    const parsed = m[1] ? parseYaml(m[1]) : null;
-    if (parsed && typeof parsed === 'object') head = parsed as Record<string, unknown>;
-    body = text.slice(m[0].length);
-  }
+  const { head, body } = splitHeader(text, fallbackId);
   const str = (v: unknown, d = '') => (typeof v === 'string' ? v : v === undefined || v === null ? d : String(v));
   const tags: Tag[] = Array.isArray(head.tags)
     ? head.tags
@@ -118,7 +154,7 @@ export function parseEntry(file: string, fallbackId: string, time = Date.now()):
     updated: str(head.updated, now),
   };
   if (typeof head.image === 'string' && head.image) e.image = head.image;
-  if (typeof head.category === 'string' && head.category.trim()) e.category = head.category;
+  if (str(head.category).trim()) e.category = str(head.category);
   if (head.timeline === 'hidden') e.hidden = true;
   if (Object.keys(extra).length) e.extra = extra;
   return e;
@@ -145,12 +181,27 @@ const isEntryFile = (path: string) => path.startsWith(ENTRIES_DIR + '/') && path
 const idInName = (path: string) => path.match(/--([^/]+)\.md$/)?.[1];
 /** the id of an entry whose file does not say it */
 const idFromName = (path: string) => idInName(path) ?? path.slice(ENTRIES_DIR.length + 1, -3);
-/** An entry file that has not really come yet. It counts as missing, and is left as it is. */
-const notYetThere = (path: string, text: string) => isEntryFile(path) && isUnfinished(text, idInName(path));
+/** By the path of a file: the calendar that its dates without the name of one belong to, when that is no longer the main one (`noteMain`). */
+type Notes = Record<string, string>;
+function notesIn(proj: { mainWas?: unknown } | null | undefined): Notes {
+  const notes = proj?.mainWas;
+  return notes && typeof notes === 'object' ? Object.fromEntries(Object.entries(notes).filter((x): x is [string, string] => typeof x[1] === 'string')) : {};
+}
+
+/** The entry in a file. Ends with a `FormatError` when the file is damaged, also when it is empty or cut off in its header: it can still be on its way. */
+export function readEntry(path: string, text: string, time?: number, notes: Notes = {}): ExtraEntry {
+  if (isUnfinished(text, idInName(path))) throw new FormatError(isBlank(withoutMark(text)) ? 'It is empty.' : CUT);
+  const e = parseEntry(text, idFromName(path), time);
+  const main = notes[path];
+  return main ? { ...e, tags: e.tags.map((t) => (isTimeTag(t) && !t.calendar ? { ...t, calendar: main } : t)) } : e;
+}
 
 /** Is there a text, or a title or another detail? If not, it is what the app once made of an empty file. */
 const holdsSomething = (e: ExtraEntry) =>
   (hasText(e.body) && !isUnfinished(e.body, e.id)) || e.title !== 'Untitled' || !!(e.tags.length || e.image || e.category || e.extra);
+
+/** The id in a damaged file, or else the one in its name. */
+const idInDamaged = (path: string, text: string) => (isEntryFile(path) ? (ID_LINE.exec(withoutMark(text))?.[1] ?? idFromName(path)) : (/--([^/]+)\.json$/.exec(path)?.[1] ?? ''));
 
 /** the first line of a header, as the app writes it. A word that YAML does not read as a text is left to YAML. */
 const ID_LINE = /^---\r?\nid: (?!(?:null|true|false)\r?\n)([a-z][\w-]*)\r?\n/i;
@@ -161,8 +212,25 @@ export function idOfFile(path: string, file: string): string {
   return (FRONT.test(text) && ID_LINE.exec(text)?.[1]) || parseEntry(text, idFromName(path)).id;
 }
 
+/** the same; null: the file is damaged */
+function idIfRead(path: string, file: string): string | null {
+  try {
+    return idOfFile(path, file);
+  } catch {
+    return null;
+  }
+}
+
+function jsonOr<T>(text: string | undefined, other: T) {
+  try {
+    return JSON.parse(text!);
+  } catch {
+    return other;
+  }
+}
+
 /**
- * The entries for which there is more than one file. `versions`: the files that hold something and are not the same; more than
+ * The entries for which there is more than one file. Those that are damaged do not count. `versions`: the files that hold something and are not the same; more than
  * one: somebody has to choose. `spare`: files that hold nothing, or the same as one of the versions.
  * The first version is the one under the name that the app gives it, or else the last one that was changed.
  * `times`: when the files were changed, as far as that is known
@@ -170,13 +238,24 @@ export function idOfFile(path: string, file: string): string {
 export function findVersions(files: Record<string, string>, times: Record<string, number> = {}): (Conflict & { spare: string[] })[] {
   const byId = new Map<string, string[]>();
   for (const [path, text] of Object.entries(files)) {
-    if (!isEntryFile(path) || notYetThere(path, text)) continue;
-    const id = idOfFile(path, text);
-    byId.set(id, [...(byId.get(id) ?? []), path]);
+    if (!isEntryFile(path) || isUnfinished(text, idInName(path))) continue;
+    const id = idIfRead(path, text);
+    if (id !== null) byId.set(id, [...(byId.get(id) ?? []), path]);
   }
-  return [...byId].filter(([, paths]) => paths.length > 1).map(([id, paths]) => {
+  let notes: Notes | null = null;
+  const isRead = (path: string) => {
+    try {
+      return !!readEntry(path, files[path]);
+    } catch {
+      return false; // it is no version, and is left as it is
+    }
+  };
+  // reading every file takes long, so only those of which there can be two are read
+  const several = [...byId].filter(([, paths]) => paths.length > 1).map(([id, paths]) => [id, paths.filter(isRead)] as const);
+  return several.filter(([, paths]) => paths.length > 1).map(([id, paths]) => {
+    notes ??= notesIn(jsonOr(files[PROJECT_FILE], null));
     const read = paths.map((path) => {
-      const entry = parseEntry(files[path], id);
+      const entry = readEntry(path, files[path], undefined, notes!);
       const says = readDate(parseEntry(files[path], id, 0).updated) || null; // 0: the file does not say
       return { entry, path, says, modified: times[path] ?? null, own: entryPath(entry).toLowerCase() === path.toLowerCase() };
     });
@@ -202,19 +281,17 @@ export function serializeNovel(n: Novel): string {
   return JSON.stringify({ format: NOVEL_FORMAT_ID, version: NOVEL_FORMAT_VERSION, id: n.id, name: n.name, contents: n.contents }, null, 2) + '\n';
 }
 
-/** Reads one novel. An item it does not know is refused, because saving the novel would lose it. */
-function parseNovel(text: string, path: string): Novel {
-  const refuse = (why: string) =>
-    new FormatError(`${path} ${why} The file was not changed. Move it out of the ${NOVELS_DIR} folder to open the project without this novel.`);
+/** Reads one novel. Ends with a `FormatError` when the file is damaged, also when it holds an item that is not known here, because saving the novel would lose it. */
+function parseNovel(text: string): Novel {
   let n: Record<string, any>;
   try {
     n = JSON.parse(text);
   } catch (err) {
-    throw refuse(`could not be read: ${(err as Error).message}.`);
+    throw new FormatError(whyNoJson(text, err));
   }
-  if (!isFormat(n?.format, NOVEL_FORMAT_ID)) throw refuse('is not a novel of this app.');
-  if (typeof n.version === 'number' && n.version > NOVEL_FORMAT_VERSION) throw refuse('was saved by a newer version of the app.');
-  if (typeof n.name !== 'string' || !Array.isArray(n.contents)) throw refuse('could not be read: its name or its contents are missing.');
+  if (!isFormat(n?.format, NOVEL_FORMAT_ID)) throw new FormatError('It is not a novel of this app.');
+  if (typeof n.version === 'number' && n.version > NOVEL_FORMAT_VERSION) throw new FormatError('It was saved by a newer version of the app.');
+  if (typeof n.name !== 'string' || !Array.isArray(n.contents)) throw new FormatError('Its name or its contents are missing.');
   const contents: NovelItem[] = [];
   const seen = new Set<string>();
   for (const item of n.contents) {
@@ -227,14 +304,22 @@ function parseNovel(text: string, path: string): Novel {
       const chapter = seen.has(item.chapter) ? makeId('c') : item.chapter;
       contents.push({ chapter, title: item.title });
       seen.add(chapter);
-    } else throw refuse(`holds an item that this version does not know: ${JSON.stringify(item).slice(0, 80)}.`);
+    } else throw new FormatError(`It holds an item that this version of the app does not know: ${JSON.stringify(item).slice(0, 80)}.`);
   }
   return { id: typeof n.id === 'string' ? n.id : '', name: n.name, contents };
 }
 
-function parseNovels(files: Record<string, string>): Novel[] {
-  const paths = Object.keys(files).filter((k) => k.startsWith(NOVELS_DIR + '/') && k.endsWith('.json')).sort();
-  const read = paths.map((path) => ({ path, novel: parseNovel(files[path], path) }));
+const isNovelFile = (path: string) => path.startsWith(NOVELS_DIR + '/') && path.endsWith('.json');
+
+function parseNovels(files: Record<string, string>, onDamaged: (path: string, err: unknown) => void): { path: string; novel: Novel }[] {
+  const read = Object.keys(files).filter(isNovelFile).sort().flatMap((path) => {
+    try {
+      return [{ path, novel: parseNovel(files[path]) }];
+    } catch (err) {
+      onDamaged(path, err);
+      return [];
+    }
+  });
   // Two files with one id come from copying a file by hand: the one that is still named after its id keeps it. Ids that
   // differ only in capitals count as the same, because Windows and macOS see their file names as the same.
   const named = (x: (typeof read)[number]) => x.path === novelPath(x.novel);
@@ -243,16 +328,16 @@ function parseNovels(files: Record<string, string>): Novel[] {
     if (!/^[A-Za-z0-9_-]+$/.test(novel.id) || used.has(novel.id.toLowerCase())) novel.id = makeId('n');
     used.add(novel.id.toLowerCase());
   }
-  return read.map((x) => x.novel);
+  return read;
 }
 
 const linkId = (l: Link) => l.id;
 const placeId = ([id]: [string, unknown]) => id;
 
+/** The files of the project. None of them has the name of a damaged one. */
 export function serializeProject(p: Project): Record<string, string> {
   const files: Record<string, string> = {};
   const { aside } = p;
-  const workspace = withPlaces(p.view.workspace, p.novels);
   const links = putBack(p.links, aside?.links, linkId);
   const manual = Object.fromEntries(putBack(Object.entries(p.manual), aside?.manual, placeId));
   const free = p.free && Object.fromEntries(putBack(Object.entries(p.free), aside?.free, placeId));
@@ -270,6 +355,7 @@ export function serializeProject(p: Project): Record<string, string> {
         typeDefaults: p.typeDefaults,
         categories: p.categories,
         ...(p.meant?.length ? { meant: p.meant } : {}),
+        ...(p.mainWas ? { mainWas: p.mainWas } : {}),
         view: {
           pxPerDay: p.view.pxPerDay,
           ...(p.view.autoLayout ? { arrange: true } : {}),
@@ -278,7 +364,7 @@ export function serializeProject(p: Project): Record<string, string> {
           ...(p.view.free ? { free: true } : {}),
           ...(p.view.hideLine ? { hideLine: true } : {}),
           ...(p.view.lineAt ? { lineAt: p.view.lineAt } : {}),
-          workspace: aside?.tabs?.shown === workspace.panes ? { ...workspace, panes: aside.tabs.inFile } : workspace,
+          workspace: workspaceInFile(p),
           calendar: p.view.calendar,
           ...(p.view.prevCalendar ? { prevCalendar: p.view.prevCalendar } : {}),
         },
@@ -288,23 +374,25 @@ export function serializeProject(p: Project): Record<string, string> {
     ) + '\n';
   files[TIMELINE_FILE] =
     JSON.stringify({ format: FORMAT_ID, version: FORMAT_VERSION, links, manual, ...(free ? { free } : {}), ...(p.room ? { room: p.room } : {}) }, null, 2) + '\n';
-  for (const e of Object.values(p.entries)) files[entryPath(e)] = serializeEntry(e);
-  for (const n of p.novels) files[novelPath(n)] = serializeNovel(n);
+  for (const e of Object.values(p.entries)) files[fileFor(p.damaged, entryPath(e))] = serializeEntry(e);
+  for (const n of p.novels) files[fileFor(p.damaged, novelPath(n))] = serializeNovel(n);
   return files;
 }
 
 export class FormatError extends Error {}
 
-export function parseProject(files: Record<string, string>): Project {
+/** `unreadable`: why the system could not read a file, by its path. A damaged file of an entry or a novel is in `Project.damaged`; the project can't do without the other two. */
+export function parseProject(files: Record<string, string>, unreadable: Record<string, string> = {}): Project {
+  for (const path of [PROJECT_FILE, TIMELINE_FILE]) if (unreadable[path]) throw new FormatError(`${path} could not be read. ${unreadable[path]}`);
   const projText = files[PROJECT_FILE];
   if (projText === undefined) throw new FormatError('This folder has no project.json, so it is not a project.');
   let proj: Record<string, any>;
   try {
     proj = JSON.parse(projText);
   } catch (err) {
-    throw new FormatError(`project.json could not be read: ${(err as Error).message}`);
+    throw new FormatError(`project.json could not be read. ${whyNoJson(projText, err)}`);
   }
-  if (!isFormat(proj.format, FORMAT_ID)) throw new FormatError('project.json does not belong to this app.');
+  if (!isFormat(proj?.format, FORMAT_ID)) throw new FormatError('project.json does not belong to this app.');
   if (typeof proj.version === 'number' && proj.version > FORMAT_VERSION)
     throw new FormatError('This project was saved by a newer version of the app.');
 
@@ -313,16 +401,35 @@ export function parseProject(files: Record<string, string>): Project {
     try {
       tl = JSON.parse(files[TIMELINE_FILE]);
     } catch (err) {
-      throw new FormatError(`timeline.json could not be read: ${(err as Error).message}`);
+      throw new FormatError(`timeline.json could not be read. ${whyNoJson(files[TIMELINE_FILE], err)}`);
     }
+    // the next save would write down that there are none
+    const wrong = !tl || typeof tl !== 'object' || !Array.isArray(tl.links ?? []) || typeof (tl.manual ?? {}) !== 'object';
+    if (wrong) throw new FormatError('timeline.json could not be read. It does not hold the connections and places of a project.');
   }
 
+  const damaged: Damaged[] = [];
+  const isDamaged = (path: string, err: unknown) => {
+    if (!(err instanceof FormatError)) throw err;
+    damaged.push({ path, id: idInDamaged(path, files[path]), reason: err.message, text: files[path] });
+  };
+  for (const [path, reason] of Object.entries(unreadable))
+    if (isEntryFile(path) || isNovelFile(path)) damaged.push({ path, id: idInDamaged(path, ''), reason, text: '' });
+
   const entries: Record<string, Entry> = {};
+  const from = new Map<string, string>(); // the file of each entry and novel, by the name that it would have
+  const notes = notesIn(proj);
   let time = Date.now();
   for (const [path, text] of Object.entries(files)) {
-    if (!isEntryFile(path) || notYetThere(path, text)) continue;
-    const e = parseEntry(text, idFromName(path), time++); // a thousandth of a second apart, so that they keep their order
-    entries[e.id] = e;
+    if (!isEntryFile(path)) continue;
+    try {
+      const e = readEntry(path, text, time++, notes); // a thousandth of a second apart, so that they keep their order
+      entries[e.id] = e;
+      from.set(entryPath(e).toLowerCase(), path);
+      delete notes[path];
+    } catch (err) {
+      isDamaged(path, err);
+    }
   }
 
   // An entry whose file is missing can come back, so what belongs to it is set aside, not dropped.
@@ -351,12 +458,20 @@ export function parseProject(files: Record<string, string>): Project {
       placeId,
     );
 
-  const novels = parseNovels(files);
+  const novelFiles = parseNovels(files, isDamaged);
+  const novels = novelFiles.map((x) => x.novel);
+  for (const { path, novel } of novelFiles) from.set(novelPath(novel).toLowerCase(), path);
+  damaged.sort((a, b) => (a.path < b.path ? -1 : 1));
+  for (const d of damaged) {
+    const beside = from.get(d.path.toLowerCase());
+    if (beside) d.beside = beside;
+  }
   const workspace = parseWorkspace(proj.view?.workspace, (id) => !!entries[id], novels);
   const inFile = parseWorkspace(proj.view?.workspace, () => true, novels).panes;
   const aside: Aside = { links: links.aside, manual: manual.aside, ...(free?.aside.length ? { free: free.aside } : {}) };
   if (files[TIMELINE_FILE] === undefined) aside.noTimeline = true;
   if (inFile.some((x, i) => x.tabs.length !== workspace.panes[i].tabs.length)) aside.tabs = { shown: workspace.panes, inFile };
+  if (damaged.some((d) => isNovelFile(d.path))) aside.novels = novelsAside(proj.view?.workspace, novels);
 
   // calendars: version 1 had a single `calendar`
   let calendars = Array.isArray(proj.calendars) ? proj.calendars.filter((c: unknown) => c && typeof c === 'object').map(cleanCalendar) : [];
@@ -410,7 +525,9 @@ export function parseProject(files: Record<string, string>): Project {
     ...(free ? { free: Object.fromEntries(free.shown) } : {}),
     ...(Array.isArray(tl.room) ? { room: tl.room as Room[] } : {}), // a line that means nothing asks for nothing (`isRoom`), and stays
     ...(meant.length ? { meant } : {}),
-    ...(aside.links.length || aside.manual.length || aside.free || aside.tabs || aside.noTimeline ? { aside } : {}),
+    ...(Object.keys(notes).length ? { mainWas: notes } : {}),
+    ...(damaged.length ? { damaged } : {}),
+    ...(aside.links.length || aside.manual.length || aside.free || aside.tabs || aside.noTimeline || aside.novels ? { aside } : {}),
     novels,
     view: {
       pxPerDay: typeof proj.view?.pxPerDay === 'number' && proj.view.pxPerDay > 0 ? proj.view.pxPerDay : 0.5,
@@ -445,8 +562,7 @@ export interface Opened {
  * A project from the files in its folder. `settled`: the answers for all that `findConflicts` found.
  * Of each entry one file is used. The others are in `known`, so the first save moves them to `.trash`.
  */
-export function openProject(all: Record<string, string>, settled: Settled[] = []): Opened {
-  const files = Object.fromEntries(Object.entries(all).filter(([k, text]) => !notYetThere(k, text)));
+export function openProject(files: Record<string, string>, settled: Settled[] = [], unreadable: Record<string, string> = {}): Opened {
   const used = { ...files };
   const copies: Record<string, string> = {};
   const chosen: string[] = [];
@@ -465,7 +581,7 @@ export function openProject(all: Record<string, string>, settled: Settled[] = []
         copies[entryPath(copy)] = serializeEntry(copy);
       });
   }
-  let project = parseProject({ ...used, ...copies });
+  let project = parseProject({ ...used, ...copies }, unreadable);
   for (const id of chosen) project = takeOver(project, project.entries[id]);
   const canonical = serializeProject(project);
   // Windows and macOS take a name that differs only in capitals for the same file
@@ -473,7 +589,9 @@ export function openProject(all: Record<string, string>, settled: Settled[] = []
   const nameOf = (k: string) => (names.has(k.toLowerCase()) && !(names.get(k.toLowerCase())! in files) ? names.get(k.toLowerCase())! : k);
   // A timeline.json that is not there can still be on its way, so an empty one is not written in its place. The first connection or placing writes it.
   const known: Record<string, string> = { [TIMELINE_FILE]: canonical[TIMELINE_FILE] };
-  for (const [k, text] of Object.entries(files)) known[nameOf(k)] = text;
+  // what is damaged is not known, so no save changes it or takes it away
+  const damaged = new Set(project.damaged?.map((d) => d.path));
+  for (const [k, text] of Object.entries(files)) if (!damaged.has(k)) known[nameOf(k)] = text;
   const differs = Object.keys(canonical).some((k) => known[k] !== canonical[k]);
   const dropped = Object.fromEntries(left.map((k) => [nameOf(k), files[k]] as const).filter(([k]) => k in canonical));
   return { project, known, differs, dropped };
@@ -492,7 +610,7 @@ export interface Found {
  * Nothing to ask: a file that is empty or cut off, that holds nothing, or that says the same. The app's version goes over it.
  */
 export function findChanged(p: Project, known: Record<string, string>, changed: Record<string, Found>): { conflicts: Conflict[]; deleted: string[] } {
-  const paths = new Map(Object.values(p.entries).map((e) => [entryPath(e), e.id]));
+  const paths = new Map(Object.values(p.entries).map((e) => [fileFor(p.damaged, entryPath(e)), e.id]));
   const byId = new Map<string, Parameters<typeof dated>[0]>();
   const deleted: string[] = [];
   for (const [path, { text, modified }] of Object.entries(changed)) {
@@ -537,6 +655,49 @@ function withPlaces({ places, ...w }: WorkspaceState, novels: Novel[]): Workspac
     return there && Number.isInteger(x.at) && x.at >= 0 ? [[id, { item: x.item, at: x.at }]] : [];
   });
   return kept.length ? { ...w, places: Object.fromEntries(kept) } : w;
+}
+
+/** What `workspace` says about novels that are not there, because a file of one is damaged. */
+function novelsAside(w: any, novels: Novel[]): NonNullable<Aside['novels']> {
+  const isThere = (id: unknown) => novels.some((n) => n.id === id);
+  const all = Object.entries((w?.places && typeof w.places === 'object' ? w.places : {}) as Record<string, any>).flatMap(([id, x]): [string, Place][] =>
+    typeof x?.item === 'string' && Number.isInteger(x.at) && x.at >= 0 ? [[id, { item: x.item, at: x.at }]] : [],
+  );
+  const last = typeof w?.novel === 'string' && !isThere(w.novel) ? { novel: w.novel, ...(typeof w.novelScene === 'string' ? { novelScene: w.novelScene } : {}) } : undefined;
+  return { places: putAside(all, ([id]) => isThere(id), placeId).aside, ...(last ? { last } : {}) };
+}
+
+/** The workspace for the file: with what is set aside, and always in one order, so that opening a project changes no file. */
+function workspaceInFile(p: Project): WorkspaceState {
+  const { tabs, novels } = p.aside ?? {};
+  const now = p.view.workspace.places ?? {};
+  const all = putBack(Object.entries(now), novels?.places.filter(({ item: [id] }) => !(id in now)), placeId);
+  const { novel, novelScene, places: _, ...w } = p.view.workspace;
+  // a novel can be there again, from the version history
+  const isThere = (id: string) => p.novels.some((n) => n.id === id);
+  const valid = withPlaces({ ...p.view.workspace, places: Object.fromEntries(all) }, p.novels).places ?? {};
+  const places = Object.fromEntries(all.flatMap(([id, x]): [string, Place][] => (valid[id] ? [[id, valid[id]]] : novels && !isThere(id) && !(id in now) ? [[id, x]] : [])));
+  const last = novel === undefined ? novels?.last : { novel, novelScene };
+  let { panes } = w;
+  if (tabs?.shown === panes) panes = tabs.inFile;
+  else if (tabs) {
+    // other tabs are open now; those of a damaged entry wait
+    const waits = waitingIds(p);
+    const id = (x: string) => x;
+    panes = panes.map((pane, i) => {
+      const aside = putAside(tabs.inFile[i].tabs, (x) => tabs.shown[i].tabs.includes(x), id).aside.filter((x) => waits.has(x.item));
+      if (!aside.length) return pane;
+      const all = putBack(pane.tabs, aside, id);
+      return { tabs: all, active: pane.active ?? all[0] };
+    });
+  }
+  return {
+    ...w,
+    panes,
+    ...(last?.novel !== undefined ? { novel: last.novel } : {}),
+    ...(last?.novelScene !== undefined ? { novelScene: last.novelScene } : {}),
+    ...(Object.keys(places).length ? { places } : {}), // last, as it always was
+  };
 }
 
 function parseWorkspace(w: any, isThere: (id: string) => boolean, novels: Novel[]): WorkspaceState {

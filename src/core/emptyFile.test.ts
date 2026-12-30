@@ -61,9 +61,11 @@ const cut: [string, string][] = [
 describe.each([...nothing, ...cut])('an entry file with nothing of the entry in it: %s', (_name, text) => {
   const folder = { ...files, [B]: text };
 
-  it('counts as missing, and stays as it is', () => {
+  it('counts as missing, is said, and stays as it is', () => {
     const { [B]: _, ...missing } = files;
-    expect(parseProject(folder)).toEqual(parseProject(missing));
+    const { damaged, ...rest } = parseProject(folder);
+    expect(rest).toEqual(parseProject(missing));
+    expect(damaged).toEqual([{ path: B, id: 'b', text, reason: expect.stringMatching(nothing.some((x) => x[1] === text) ? /^It is empty\.$/ : /^It is cut off inside its header/) }]);
     const { p, now, write, remove, differs } = session(folder);
     expect(Object.keys(p.entries)).toEqual(['a', 'c']);
     expect(p.novels[0].contents).toEqual(all.novels[0].contents);
@@ -99,7 +101,7 @@ describe('what is an entry, and stays one', () => {
     ['a scene break at the start', '---\nThe next morning.'],
     ['a scene break and then someone who speaks', '---\nMira: Where were you?\nTom: Out.'],
     ['a scene break and an id that is not its own', '---\nid: 7\ntitle'],
-    ['a header without its end, with text below it', '---\nid: b\ntitle: The letter\nIt was late when she came.\n'],
+    ['a header without its end and with an id that is not its own, with text below it', '---\nid: x\ntitle: The letter\nIt was late when she came.\n'],
     ['blank paragraphs that the writer made', '&nbsp;\n\n&nbsp;'],
     ['one letter', 'x'],
   ])('%s', (_name, text) => {
@@ -159,10 +161,17 @@ describe('the other files with nothing in them', () => {
   it.each([
     ['project.json', 'project.json could not be read'],
     ['timeline.json', 'timeline.json could not be read'],
-    ['novels/book--n1.json', 'novels/book--n1.json could not be read'],
   ])('%s: the project is not opened, so nothing is written', (path, message) => {
     expect(files[path]).toBeDefined();
     for (const [, text] of nothing) expect(() => openProject({ ...files, [path]: text })).toThrow(message);
+  });
+
+  it('a novel: the project opens without it, and the file stays', () => {
+    for (const [, text] of nothing) {
+      const { p, write, remove, differs } = session({ ...files, 'novels/book--n1.json': text });
+      expect([p.novels, p.damaged?.map((d) => d.reason)]).toEqual([[], ['It is empty.']]);
+      expect({ write, remove, differs }).toEqual({ write: [], remove: [], differs: false });
+    }
   });
 });
 

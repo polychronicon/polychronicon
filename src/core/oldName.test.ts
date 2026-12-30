@@ -70,7 +70,11 @@ describe('projects from before the app got its new name', () => {
   it('another name is refused, in the project and in a novel', () => {
     for (const x of ['project', 'novel'])
       for (const format of ['other', `poly-${x}`, `Chronicle-${x}`, `chronicle-${x}s`, `my-chronicle-${x}`, x === 'novel' ? 'chronicle-project' : 'chronicle-novel', 'chronicle', '', null, undefined, 7, ['chronicle-project']])
-        expect(() => parseProject(withFormat(files, x === 'novel' ? NAMED[2] : NAMED[0], format)), `${x}: ${format}`).toThrow(FormatError);
+        {
+          const read = () => parseProject(withFormat(files, x === 'novel' ? NAMED[2] : NAMED[0], format));
+          if (x === 'project') expect(read, `${x}: ${format}`).toThrow(FormatError);
+          else expect(read().damaged?.map((d) => [d.path, d.reason]), `${x}: ${format}`).toEqual([[NAMED[2], 'It is not a novel of this app.']]);
+        }
   });
 });
 

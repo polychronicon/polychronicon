@@ -4,12 +4,13 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { sameContent } from '../core/conflicts';
-import { type ExtraEntry, parseEntry, serializeProject } from '../core/format';
+import { withDamaged } from '../core/damaged';
+import { type ExtraEntry, readEntry, serializeProject } from '../core/format';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Project } from '../core/model';
 import { nameOfFn } from '../core/ops';
-import { type Difference, differencesBetween, idOfPath, projectThen, restoreAll, restoreSome, textOf } from '../core/restore';
-import { forHistory, type Version, type Why } from '../core/versionFiles';
+import { canGoBack, type Difference, differencesBetween, idOfPath, projectThen, restoreAll, restoreSome, textOf } from '../core/restore';
+import { forHistory, pathOf, type Version, type Why } from '../core/versionFiles';
 import { api } from '../platform/api';
 import { SideBySide } from './Conflicts';
 import { isSave, useModal } from './useModal';
@@ -163,7 +164,7 @@ function ProjectVersions(props: Props & { title: string }) {
       (async () => {
         const v = await api.openVersion(root, chosen.id);
         if (!v) return setOpened('broken');
-        const now = forHistory(serializeProject(project));
+        const now = forHistory(withDamaged(project, serializeProject(project)));
         const { then, missing } = await projectThen(v.names, now, (names) => api.readStored(root, names));
         setOpened({ then, missing, differences: differencesBetween(then, project, missing) });
       })().catch((err) => {
@@ -205,6 +206,9 @@ function ProjectVersions(props: Props & { title: string }) {
   };
 
   const found = typeof opened === 'object' ? opened : null;
+  const damaged = found?.then.damaged?.map((d) => d.path).filter((path) => found.missing.includes(path)) ?? [];
+  const missing = found?.missing.filter((path) => !damaged.includes(path)) ?? [];
+  const some = (paths: string[]) => list(paths.length > 4 ? [...paths.slice(0, 3).map(titleOf), `${paths.length - 3} more`] : paths.map(titleOf));
   const back = (what: string, make: (p: Project, then: Project) => { project: Project; refused: number }) => void run(what, chosen!.at, (p) => make(p, found!.then));
   const restoreTicked = () => {
     const of = (kind: Difference['kind']) => found!.differences.filter((d) => d.kind === kind && ticked.includes(keyOf(d)));
@@ -264,9 +268,14 @@ function ProjectVersions(props: Props & { title: string }) {
                 ? `What is different now from ${moment(chosen!.at)}. Tick what you want back.`
                 : found.missing.length ? 'Nothing else is different now.' : 'Nothing is different now from this version.'}
             </p>
-            {found.missing.length > 0 && (
+            {damaged.length > 0 && (
+              <p className="history-warning small" data-testid="history-damaged">
+                {damaged.length === 1 ? 'The file of' : 'The files of'} {some(damaged)} could not be read when this version was made, so {damaged.length === 1 ? 'that is' : 'those are'} not in it. The whole project can’t go back to this version, because {damaged.length === 1 ? 'it' : 'they'} would go away. What you tick can go back.
+              </p>
+            )}
+            {missing.length > 0 && (
               <p className="history-warning small" data-testid="history-missing">
-                {plural(found.missing.length, 'file of this version is', 'files of this version are')} not there: {list(found.missing.length > 4 ? [...found.missing.slice(0, 3).map(titleOf), `${found.missing.length - 3} more`] : found.missing.map(titleOf))}. If the project folder is synced, the sync may not be finished. The whole project can’t go back to this version until then.
+                {plural(missing.length, 'file of this version is', 'files of this version are')} not there: {some(missing)}. If the project folder is synced, the sync may not be finished. The whole project can’t go back to this version until then.
               </p>
             )}
             <Differences key={chosen!.id} opened={found} now={project} at={chosen!.at} ticked={ticked} onTick={(k, on) => setTicked((t) => (on ? [...t, k] : t.filter((x) => x !== k)))} />
@@ -286,7 +295,7 @@ function ProjectVersions(props: Props & { title: string }) {
         <div className="modal-actions">
           <button onClick={onClose} data-testid="history-close">Close</button>
           <span className="spacer" />
-          <button disabled={busy || !found?.differences.length || !!found.missing.length} onClick={() => setAsking(true)} data-testid="history-all">Restore the whole project…</button>
+          <button disabled={busy || !found?.differences.length || !canGoBack(found.missing)} onClick={() => setAsking(true)} data-testid="history-all">Restore the whole project…</button>
           <button disabled={busy || !ticked.length} onClick={restoreTicked} data-testid="history-restore">{ticked.length ? `Restore what is ticked (${ticked.length})` : 'Restore what is ticked'}</button>
         </div>
       )}
@@ -309,7 +318,7 @@ function Differences({ opened: { then, differences }, now, at, ticked, onTick }:
         <div className="history-line">
           {d.how !== 'new' && <input type="checkbox" checked={ticked.includes(key)} onChange={(e) => onTick(key, e.target.checked)} aria-label={`Restore ${d.title}`} data-testid="history-tick" />}
           <button className="history-open" aria-expanded={open} title={open ? 'Hide the texts' : 'Show both texts beside each other'} onClick={() => setShown((s) => (open ? s.filter((x) => x !== key) : [...s, key]))} data-testid="history-show">
-            <span aria-hidden="true">{open ? '▾' : '▸'}</span> {d.title} <span className="muted small">{HOW[d.kind][d.how]}</span>
+            <span aria-hidden="true">{open ? '▾' : '▸'}</span> {d.title} <span className="muted small">{d.how === 'gone' && now.damaged?.some((x) => x.id === d.id) ? 'its file can’t be read now' : HOW[d.kind][d.how]}</span>
           </button>
         </div>
         {open && <Both d={d} then={then} now={now} at={at} />}
@@ -361,7 +370,13 @@ function EntryVersions(props: Props & { title: string; entry: string }) {
   useEffect(() => {
     api.versionsOfEntry(root, id).then(
       (texts) => {
-        const all = Object.values(texts).map((text) => ({ ...parseEntry(text, id, 0), id }));
+        const all = Object.entries(texts).flatMap(([name, text]) => {
+          try {
+            return [{ ...readEntry(pathOf(name), text, 0), id }];
+          } catch {
+            return []; // its file was damaged then
+          }
+        });
         all.sort((a, b) => b.updated.localeCompare(a.updated));
         // one that says the same as the version after it is no other version
         setVersions(all.filter((e, i) => !sameContent(e, i ? all[i - 1] : now) && !sameContent(e, now)));

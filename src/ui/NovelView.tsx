@@ -86,6 +86,7 @@ export function NovelView(props: Props) {
       <div className="writing">
         <div className="pane-empty novel-none">
           <p>A novel shows the scenes you choose as one text, in the order you set. Each scene stays an entry of its own.</p>
+          {project.damaged?.some((d) => d.path.startsWith('novels/')) && <p className="muted small" data-testid="novel-damaged">There is a novel whose file can’t be read. The list of mistakes (⚠ in the toolbar) names it.</p>}
           <button className="primary" onClick={create} data-testid="create-novel">Create a novel</button>
         </div>
       </div>
@@ -108,7 +109,10 @@ export function NovelView(props: Props) {
         { label: 'New novel…', onSelect: create, testId: 'novel-create' },
         {
           label: 'Rename…',
-          onSelect: () => props.onAskName('Rename novel', novel.name, (name) => change((p) => ({ ...p, novels: p.novels.map((n) => (n.id === novel.id ? { ...n, name } : n)) }))),
+          onSelect: () => props.onAskName('Rename novel', novel.name, (name) => {
+            change((p) => ({ ...p, novels: p.novels.map((n) => (n.id === novel.id ? { ...n, name } : n)) }));
+            if (ws.novel !== novel.id) show(novel.id); // it was the first by name, and may not be that any more
+          }),
           testId: 'novel-rename',
         },
         { label: 'Export…', onSelect: () => props.onExport(novel.id), testId: 'novel-export' },

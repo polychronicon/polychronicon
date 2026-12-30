@@ -28,7 +28,8 @@ export interface Api {
   newProjectDialog(): Promise<string | null>;
   openProjectDialog(): Promise<string | null>;
   createProject(root: string): Promise<void>;
-  readAll(root: string): Promise<Record<string, string>>;
+  /** `unreadable`: why the system could not read a file, by its path */
+  readAll(root: string): Promise<{ files: Record<string, string>; unreadable: Record<string, string> }>;
   /** Files in the folder that by their name are a second project.json or timeline.json. They are no part of `readAll`: what is in there is saved, and taken away. */
   secondFiles(root: string): Promise<Record<string, string>>;
   /** when files were last changed, as the system keeps it */
@@ -54,6 +55,8 @@ export interface Api {
   /** Asks where, and writes one file there. `content`: a text, or the parts of a file that is a zip. Gives the place, or null when the writer cancelled. */
   exportFile(name: string, format: { label: string; ext: string }, content: string | Record<string, string>): Promise<string | null>;
   showFolder(root: string): Promise<string>;
+  /** show one file of the project in its folder */
+  showFile(root: string, path: string): Promise<void>;
   getRecent(): Promise<{ path: string; name: string }[]>;
   addRecent(root: string, name: string): Promise<void>;
   readClipboard(): Promise<string>;
@@ -100,7 +103,7 @@ function memoryApi(): Api {
       disk.set(root, {});
     },
     async readAll(root) {
-      return { ...(disk.get(root) ?? {}) };
+      return { files: { ...(disk.get(root) ?? {}) }, unreadable: {} };
     },
     async secondFiles() {
       return {};
@@ -148,6 +151,7 @@ function memoryApi(): Api {
       a.click();
       return a.download;
     },
+    async showFile() {},
     async showFolder(root) {
       return root;
     },

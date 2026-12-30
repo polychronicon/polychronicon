@@ -1,15 +1,16 @@
 // What is different between an earlier version of the project and the project now, and putting something of it back. Both are whole
 // projects here: `then` is made of the texts in `.history`, see versionFiles.ts.
 
-import { putBack } from './aside';
+import { bringBack, type Put, putBack } from './aside';
 import { compile } from './cal/engine';
 import { entriesAfter, keepErasAtFirst } from './cal/projectOps';
 import type { CalendarDef, CalendarMatch, DateParts, Structure } from './cal/types';
 import { sameContent } from './conflicts';
+import { noteMain, waitingIds } from './damaged';
 import { parseProject, serializeProject } from './format';
 import { docToMarkdown, markdownToDoc } from './markdown';
 import { isRoom } from './layout';
-import type { Entry, Link, Novel, NovelItem, Project } from './model';
+import type { Aside, Damaged, Entry, Link, Novel, NovelItem, Project } from './model';
 import { checkConnect } from './ops';
 import { layoutOf, placeFreely, withItsLine } from './places';
 import { type Files, forHistory, storedName, sumOf } from './versionFiles';
@@ -26,7 +27,8 @@ export interface Difference {
 
 /**
  * The project of a version. `names`: the names under which its texts are kept, by the path of the file, `now`: the files of the project now,
- * as `forHistory` gives them. Only texts that are different now are read. `missing`: the paths of texts that are not there, or not whole.
+ * as `forHistory` gives them. Only texts that are different now are read. `missing`: the paths of texts that are not there, or not whole, or of
+ * files that were damaged when the version was made. With one of those, the version can't be restored as a whole (`canGoBack`).
  */
 export async function projectThen(names: Record<string, string>, now: Files, read: (names: string[]) => Promise<Record<string, string | null>>): Promise<{ then: Project; missing: string[] }> {
   const files: Files = {};
@@ -42,8 +44,17 @@ export async function projectThen(names: Record<string, string>, now: Files, rea
     if (typeof texts[name] === 'string') files[path] = texts[name];
     else missing.push(path);
   }
-  return { then: parseProject({ 'project.json': now['project.json'], ...files }), missing };
+  const then = parseProject({ 'project.json': now['project.json'], ...files });
+  // one that was there from another file is not missing
+  const isThere = (d: Damaged) => (d.path.startsWith('novels/') ? then.novels.some((n) => n.id === d.id) : !!then.entries[d.id]);
+  return { then, missing: [...missing, ...(then.damaged ?? []).filter((d) => !isThere(d)).map((d) => d.path)] };
 }
+
+/**
+ * May a version be restored as a whole? Not when something of it is not known: what is missing in it would go away now. Its other entries and
+ * novels can be restored, one by one.
+ */
+export const canGoBack = (missing: string[]) => !missing.length;
 
 /** the id in the name of the file of an entry or a novel */
 export const idOfPath = (path: string) => /--([^/]+)\.(?:md|json)$/.exec(path)?.[1] ?? '';
@@ -243,7 +254,7 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
     const later = p.calendars.filter((c) => used.has(c.id) && !calendars.some((x) => x.id === c.id));
     const all = keepErasAtFirst(p.calendars, [...calendars, ...later]);
     const more = p.matches.filter((m) => later.some((c) => c.id === m.a || c.id === m.b) && !matches.some((x) => x.id === m.id) && [m.a, m.b].every((id) => all.some((c) => c.id === id)));
-    p = withCalendars({ ...p, entries: entriesAfter(p, all), name, calendars: all, matches: [...matches, ...more], tagTypes, tagColors, typeDefaults, categories });
+    p = withCalendars(noteMain(p, { ...p, entries: entriesAfter(p, all), name, calendars: all, matches: [...matches, ...more], tagTypes, tagColors, typeDefaults, categories }));
   }
 
   const entries = { ...p.entries };
@@ -254,6 +265,7 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
     if (e.tags.some((t) => t.entry && ids.includes(t.entry) && t.value !== entries[t.entry].title))
       entries[e.id] = { ...e, tags: e.tags.map((t) => (t.entry && ids.includes(t.entry) ? { ...t, value: entries[t.entry].title } : t)) };
   p = { ...p, entries, categories: [...new Set([...p.categories, ...Object.values(entries).flatMap((e) => e.category ?? [])])] };
+  if (back.size) p = bringBack(p); // its file can be missing or damaged, and not deleted: what waited for it is newer than what was then
 
   if (chosen.timeline) {
     // what belongs to an entry that did not exist then stays
@@ -283,6 +295,11 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
     const added = withLinks({ ...p, links: p.links.filter((l) => !bridges.has(l)) }, then.links.filter((l) => back.has(l.source) || back.has(l.target)));
     refused += added.refused;
     const again = <T>(before: Record<string, T> = {}) => Object.fromEntries([...back].filter((id) => before[id]).map((id) => [id, before[id]]));
+    // those to an entry whose file is damaged now wait for it
+    const waits = waitingIds(p);
+    const aside = added.project.aside ?? { links: [], manual: [] };
+    const more = then.links.filter((l) => (back.has(l.source) && waits.has(l.target)) || (waits.has(l.source) && back.has(l.target))).filter((l) => !aside.links.some((x) => x.item.id === l.id));
+    if (more.length) added.project = { ...added.project, aside: { ...aside, links: [...aside.links, ...more.map((item) => ({ item, after: added.project.links.map((l) => l.id) }))] } };
     const { free } = added.project;
     p = { ...added.project, manual: { ...again(then.manual), ...added.project.manual }, ...(free ? { free: { ...again(then.free), ...free } } : {}) };
   }
@@ -301,10 +318,40 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
   return { project: chosen.timeline ? withItsLine(p) : p, refused };
 }
 
+/** What waits for a damaged file is not in a version that did not have it, and has to be there when the file is repaired. */
+function asideAgain(now: Project, then: Project): { aside?: Aside } {
+  const waits = waitingIds({ ...then, damaged: now.damaged });
+  if (!now.damaged || !now.aside) return then.aside ? { aside: then.aside } : {};
+  const { links, manual, free, novels } = now.aside;
+  const has = (id: string) => waits.has(id) || !!then.entries[id];
+  const { links: linksThen = [], manual: manualThen = [], free: freeThen = [], ...rest } = then.aside ?? {};
+  const known = new Set(linksThen.map((x) => x.item.id));
+  const place = <T>(before: Put<[string, T]>[], present: Put<[string, T]>[] = []) => [...before.filter(({ item: [id] }) => !waits.has(id)), ...present.filter(({ item: [id] }) => waits.has(id))];
+  const allFree = place(freeThen, free);
+  return {
+    aside: {
+      ...rest,
+      links: [...linksThen, ...links.filter(({ item: l }) => !known.has(l.id) && (waits.has(l.source) || waits.has(l.target)) && has(l.source) && has(l.target))],
+      manual: place(manualThen, manual),
+      ...(allFree.length ? { free: allFree } : {}),
+      ...(now.aside.tabs ? { tabs: now.aside.tabs } : {}),
+      ...(novels ? { novels } : {}),
+    },
+  };
+}
+
 /** Everything as it was then, except which view and tabs are open and how the timeline is looked at. */
 export function restoreAll(now: Project, then: Project): Project {
   const updated = new Date().toISOString();
   const entries = Object.fromEntries(Object.values(then.entries).map((e) => [e.id, now.entries[e.id] && sameContent(e, now.entries[e.id]) ? now.entries[e.id] : { ...e, updated }]));
-  const { meant: _, ...all } = then;
-  return withItsLine(withCalendars({ ...all, entries, ...(now.meant ? { meant: now.meant } : {}), view: { ...now.view, autoLayout: then.view.autoLayout } }));
+  const { meant: _, damaged: __, mainWas: ___, aside: ____, ...all } = then;
+  const p = noteMain(now, {
+    ...all,
+    entries,
+    ...(now.meant ? { meant: now.meant } : {}),
+    ...(now.damaged ? { damaged: now.damaged } : {}),
+    ...asideAgain(now, then),
+    view: { ...now.view, autoLayout: then.view.autoLayout },
+  });
+  return withItsLine(withCalendars(p));
 }

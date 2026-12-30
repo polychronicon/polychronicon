@@ -1,6 +1,7 @@
 // Applying edited calendars and matches to a project, without losing or moving dates.
 
 import { inNewForm, ownDate, resolveLocal, tagsForLocal, yearTag } from '../dates';
+import { noteMain } from '../damaged';
 import { mistakesOf } from '../mistakes';
 import type { Entry, ManualPos, Meant, Project, Tag } from '../model';
 import { isTimeTag } from '../model';
@@ -127,14 +128,14 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
   if (!keep.has(view.calendar)) view.calendar = newMain;
   if (view.prevCalendar && !keep.has(view.prevCalendar)) delete view.prevCalendar;
 
-  const project: Project = {
+  const project: Project = noteMain(asWas, {
     ...p,
     calendars,
     matches: matches.filter((m) => keep.has(m.a) && keep.has(m.b)),
     entries,
     manual,
     view,
-  };
+  });
   if (p.aside) project.aside = { ...p.aside, manual: p.aside.manual.map(({ item: [id, m], after }) => ({ item: [id, moved(m)], after })) };
 
   // what was meant about a calendar or a match that is gone

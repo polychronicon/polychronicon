@@ -6,7 +6,7 @@ import { holdsNews, secondOf } from '../src/core/synced';
 import type { About, Files } from '../src/core/versionFiles';
 import { type Box, openingPlace, toRemember } from '../src/core/windowPlace';
 import type { Flushed, Written } from '../src/platform/api';
-import { atomicWrite, inside } from './files';
+import { atomicWrite, inside, readProject } from './files';
 import { addVersion, listVersions, openVersion, readStored, versionsOfEntry } from './history';
 import { copyOldSettings } from './oldSettings';
 import { zip } from './zip';
@@ -349,21 +349,7 @@ ipcMain.handle('project:create', async (_e, root: string) => {
   await fs.mkdir(path.join(root, 'assets'), { recursive: true });
 });
 
-ipcMain.handle('project:readAll', async (_e, root: string) => {
-  const files: Record<string, string> = {};
-  for (const f of ['project.json', 'timeline.json']) {
-    const p = path.join(root, f);
-    if (await exists(p)) files[f] = await fs.readFile(p, 'utf8');
-  }
-  for (const [folder, ext] of [['entries', '.md'], ['novels', '.json']]) {
-    const dir = path.join(root, folder);
-    if (!(await exists(dir))) continue;
-    for (const name of await fs.readdir(dir)) {
-      if (name.endsWith(ext)) files[`${folder}/${name}`] = await fs.readFile(path.join(dir, name), 'utf8');
-    }
-  }
-  return files;
-});
+ipcMain.handle('project:readAll', (_e, root: string) => readProject(root));
 
 ipcMain.handle('project:secondFiles', async (_e, root: string) => {
   const names = (await fs.readdir(root, { withFileTypes: true })).filter((x) => x.isFile() && secondOf(x.name)).map((x) => x.name);
@@ -492,6 +478,9 @@ ipcMain.handle('export:file', async (_e, name: string, { label, ext }: { label: 
 });
 
 ipcMain.handle('shell:showFolder', (_e, root: string) => shell.openPath(root));
+ipcMain.handle('shell:showFile', (_e, root: string, rel: string) => {
+  if (!outOfSight) shell.showItemInFolder(inside(root, rel)); // it opens a window of the system
+});
 
 // ---------------------------------------------------------------- editing, spelling, window
 

@@ -341,8 +341,10 @@ function Workspace({
       (p) => {
         const { novelScene: _, ...w } = p.view.workspace;
         const was = w.places?.[novel];
-        if (w.novel === novel && (!place || (was && was.item === place.item && was.at === place.at))) return p;
-        return { ...p, view: { ...p.view, workspace: { ...w, novel, ...(place && { places: { ...w.places, [novel]: place } }) } } };
+        // the last one shown waits for its file: that another is on the page until then was not chosen
+        const waits = w.novel === undefined && !!p.aside?.novels?.last;
+        if ((waits || w.novel === novel) && (!place || (was && was.item === place.item && was.at === place.at))) return p;
+        return { ...p, view: { ...p.view, workspace: { ...w, ...(waits ? {} : { novel }), ...(place && { places: { ...w.places, [novel]: place } }) } } };
       },
       { noUndo: true, quiet: true },
     );
@@ -394,6 +396,7 @@ function Workspace({
   /** from the list of mistakes to where one can be repaired */
   const goToMistake = (m: Mistake) => {
     const [id] = m.on;
+    if (m.kind === 'damaged') return void api.showFile(root, id);
     if (m.kind === 'calendar') return setCalendarsOpen(id);
     if (writing) return openEntry(id);
     if (inNovel) {

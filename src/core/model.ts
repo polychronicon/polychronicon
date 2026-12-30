@@ -190,6 +190,10 @@ export interface Project {
   meant?: Meant[];
   /** what the files hold and the app can't show; missing when there is nothing. See aside.ts. */
   aside?: Aside;
+  /** The files of entries and novels that can't be read. Missing when there is none, and never saved: they are looked for at each opening. See damaged.ts. */
+  damaged?: Damaged[];
+  /** By the path of a damaged file: the calendar that was the main one when it was last read, when that is another one now. See `noteMain`. */
+  mainWas?: Record<string, string>;
   novels: Novel[];
   view: ViewSettings;
 }
@@ -220,6 +224,20 @@ export interface Aside {
   tabs?: { shown: WorkspaceState['panes']; inFile: WorkspaceState['panes'] };
   /** timeline.json was not there. It can still come, so nothing is written in its place until the writer connects or places a card. */
   noTimeline?: true;
+  /** of novels whose files are damaged: the places in them, and that one of them was shown last */
+  novels?: { places: Put<[id: string, Place]>[]; last?: { novel: string; novelScene?: string } };
+}
+
+export interface Damaged {
+  path: string;
+  /** of the entry or the novel, as far as the file and its name say */
+  id: string;
+  /** what is wrong with it, for the writer */
+  reason: string;
+  /** what is in it; '' when the system could not read it */
+  text: string;
+  /** another file of the same entry or novel, which can be read, and which would get the name of this one */
+  beside?: string;
 }
 
 export const FORMAT_ID = 'polychronicon-project';

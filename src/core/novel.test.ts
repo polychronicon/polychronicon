@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { diffFiles, entryPath, FormatError, novelPath, parseProject, serializeProject } from './format';
-import { newEntry, type Novel, type NovelItem, type Place, type Project } from './model';
+import { diffFiles, entryPath, novelPath, parseProject, serializeProject } from './format';
+import { newEntry, newProject, type Novel, type NovelItem, type Place, type Project } from './model';
 import { insertScenes, removeFromNovels, secondHalf, splitEntry, undoSplit } from './novel';
 import { mistakesOf } from './mistakes';
 import { deleteEntry } from './ops';
@@ -104,7 +104,7 @@ describe('novel files', () => {
     expect(read({ 'novels/book--n1.json': text({ id: 'Ab_1-x' }) })[0].id).toBe('Ab_1-x');
   });
 
-  it('refuses a file it cannot read or does not fully know, and says which file and what to do', () => {
+  it('leaves out a file it cannot read or does not fully know, and says what is wrong with it', () => {
     const bad: Record<string, string> = {
       'half a file': '{ "format": "polychronicon-novel", "con',
       'an empty file': '',
@@ -120,14 +120,10 @@ describe('novel files', () => {
       'an empty item': text({ contents: [null] }),
     };
     for (const [what, content] of Object.entries(bad)) {
-      let error: unknown;
-      try {
-        read({ 'novels/good--n0.json': text({ id: 'n0', name: 'good' }), 'novels/bad--n1.json': content });
-      } catch (err) {
-        error = err;
-      }
-      expect(error, what).toBeInstanceOf(FormatError);
-      expect((error as Error).message, what).toMatch(/^novels\/bad--n1\.json .+ Move it out of the novels folder to open the project without this novel\.$/s);
+      const p = parseProject({ ...serializeProject(newProject('T')), 'novels/good--n0.json': text({ id: 'n0', name: 'good' }), 'novels/bad--n1.json': content });
+      expect(p.novels.map((n) => n.id), what).toEqual(['n0']);
+      expect(p.damaged, what).toEqual([{ path: 'novels/bad--n1.json', id: 'n1', text: content, reason: expect.stringMatching(/^It .+\.$|^Its .+\.$/s) }]);
+      expect(serializeProject(p)['novels/bad--n1.json'], what).toBeUndefined();
     }
   });
 });

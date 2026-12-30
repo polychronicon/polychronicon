@@ -103,19 +103,19 @@ await fs.rm(path.join(novelsDir, added[0]));
 await asBefore();
 step('a novel file copied by hand gets its own id and file');
 
-// 5. A novel file that can't be read: the project stays closed, the message names the file, and nothing is changed
+// 5. A novel file that can't be read: the project opens without it, the message names the file, and the file is left alone, also when it is moved out
 const broken = files['the-thorned-crown--n1.json'].slice(0, 90);
 await fs.writeFile(path.join(novelsDir, 'the-thorned-crown--n1.json'), broken);
-await win.getByTestId('open-project').click();
-await win.getByTestId('toasts').getByText('novels/the-thorned-crown--n1.json could not be read').waitFor();
-assert.match(await win.getByTestId('toasts').innerText(), /Move it out of the novels folder/);
-assert.ok(await win.getByTestId('open-project').isVisible());
+await open();
+await win.getByTestId('toasts').getByText('The project opened without a novel: the file novels/the-thorned-crown--n1.json can’t be read. It is cut off').waitFor();
+await closeProject();
+assert.deepEqual((await novelNames()).sort(), ['short-version--n2.json', 'the-thorned-crown--n1.json']);
 assert.equal(await read('the-thorned-crown--n1.json'), broken);
 await fs.rename(path.join(novelsDir, 'the-thorned-crown--n1.json'), path.join(base, 'moved out.json'));
 await open();
 await closeProject();
 assert.deepEqual(await novelNames(), ['short-version--n2.json']);
-step('a novel that can’t be read keeps the project closed and is left alone; moving it out opens the project');
+step('a novel that can’t be read does not keep the project closed and is left alone, and it can be moved out');
 
 // ---------------------------------------------------------------- the view
 

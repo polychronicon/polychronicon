@@ -13,7 +13,8 @@ import type { NodePos } from './layout';
 import { type Entry, isTimeTag, type Meant, type Project, type Tag } from './model';
 import { dayOfFn, graphOf, nameOfFn } from './ops';
 
-export type MistakeKind = 'date' | 'disagree' | 'match' | 'order' | 'place' | 'calendar';
+/** 'damaged': a file that can't be read. That can't be meant. */
+export type MistakeKind = 'damaged' | 'date' | 'disagree' | 'match' | 'order' | 'place' | 'calendar';
 
 export interface Mistake extends Meant {
   kind: MistakeKind;
@@ -98,6 +99,11 @@ type Found = Omit<Mistake, 'key' | 'meant'>;
 function find(p: Project): Found[] {
   const sys = systemOf(p);
   const out: Found[] = [];
+  for (const d of p.damaged ?? []) {
+    const match = p.matches.find((m) => m.kind === 'event' && m.entry === d.id && !p.entries[d.id]);
+    const names = match && [match.a, match.b].map((id) => sys.def(id)?.name).join(' and ');
+    out.push({ kind: 'damaged', on: [d.path], words: [], reason: `${d.reason} The file is left as it is, and is not in the project until it is repaired and the project is opened again.${names ? ` It matches ${names}, so until then they are not matched by it.` : ''}`, cards: [], links: [] });
+  }
   const cards = new Map<string, string[]>(); // by calendar: entries that have no place because of its faults
 
   for (const e of Object.values(p.entries)) {
@@ -176,7 +182,7 @@ const nothing: ReadonlyMap<string, NodePos> = new Map();
 let last: { p: Project; found: Found[] } | null = null;
 /** what `find` reads; in another tab or at another zoom nothing has to be worked out again */
 const sameFor = (a: Project, b: Project) =>
-  a.entries === b.entries && a.links === b.links && a.calendars === b.calendars && a.matches === b.matches && a.manual === b.manual && a.view.calendar === b.view.calendar && a.view.free === b.view.free;
+  a.entries === b.entries && a.damaged === b.damaged && a.links === b.links && a.calendars === b.calendars && a.matches === b.matches && a.manual === b.manual && a.view.calendar === b.view.calendar && a.view.free === b.view.free;
 
 /** All mistakes, also those that are meant. `places`: the cards as the layout has them, which knows whether one is at the wrong place. */
 export function mistakesOf(p: Project, places = nothing): Mistake[] {

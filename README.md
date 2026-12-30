@@ -138,7 +138,7 @@ and a file of its own. A project can have several novels, and a scene can be in 
   removes the title and keeps the scenes.
 - **Take out of novel** (right-click a scene) leaves the entry in the project. Deleting an entry on the timeline
   or in the Write view takes it out of every novel.
-- **A scene whose file is missing or empty** has a grey row in the panel, so its place is kept. The scene is back when the file is
+- **A scene whose file is missing or can't be read** has a grey row in the panel, so its place is kept. The scene is back when the file is
   back and the project is opened again. Until then you can move the row or take it out.
 - **Several novels.** The menu at the top of the panel creates, renames, deletes and switches novels.
 - **Undo.** Ctrl+Z on the page undoes text, order, chapters and scenes, until you leave the view or open another
@@ -367,8 +367,15 @@ doesn't recognise in a header is kept when it saves. Saving is automatic (and on
 
 If the file of an entry is missing when you open the project, for example because a sync was late, nothing
 shows of that entry. Its connections and its hand placement stay in `timeline.json`, and are back when the file is
-back and the project is opened again. A file that is empty, or cut off in its header, counts as missing too: the app
-leaves it alone until the whole file is there. The app never shows connections that run in a circle: if one that comes back
+back and the project is opened again.
+
+An entry or a novel whose file can't be read does not keep the project closed. It opens without it, and a message at each opening
+and the list of mistakes name the file and what is wrong: it is empty or cut off, its header can't be read, it holds zero bytes or
+two versions at once, or it is no text in UTF-8. The app never writes to such a file, renames it or takes it away. What belongs to it
+waits: connections, places, open tabs, and its place in novels. If the entry is put back from the version history in the meantime, that gets a file
+of its own, such as `the-siege (2)--k3f9.md`. Only `project.json` and `timeline.json` have to be readable.
+
+The app never shows connections that run in a circle: if one that comes back
 would close a circle with those you made in the meantime, yours are shown, and the older one stays in the file.
 
 ### Two versions of one entry

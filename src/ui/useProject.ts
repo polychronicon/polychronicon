@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Conflict, type Settled, settleOpen } from '../core/conflicts';
+import { aboutCircles, aboutDamaged, withDamaged } from '../core/damaged';
 import { diffFiles, entryPath, findChanged, findConflicts, type Found, openProject, parseProject, rescueFiles, savedByOlderVersion, savedUnderOldName, serializeEntry, serializeProject, slugify } from '../core/format';
 import type { Project } from '../core/model';
 import { Recorder } from '../core/recorder';
@@ -301,7 +302,7 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
         continue;
       }
       end();
-      recorder.current?.saved(files); // no save waits for the history, and nothing that goes wrong there comes back here
+      recorder.current?.saved(withDamaged(p, files)); // no save waits for the history, and nothing that goes wrong there comes back here
       return;
     }
   }, [settleChanged]);
@@ -496,7 +497,7 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
     current.current = opened(dir, p, changes.current);
     recorder.current = null;
     if (dir && p) {
-      const mine = new Recorder(() => serializeProject(p), {
+      const mine = new Recorder(() => withDamaged(p, serializeProject(p)), {
         add: (files, about, check) => api.addVersion(dir, files, about, check),
         tell: (why) => recorder.current === mine && tell.current(`The version history of this project could not be written: ${reasonOf(why)}. The project itself is saved. The app tries it again.`),
         now: () => Date.now(),
@@ -511,7 +512,8 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
   const keepVersion = useCallback(async (name: string) => {
     const notPassed = handOver();
     if (notPassed) throw notPassed;
-    await recorder.current!.keep(serializeProject(current.current.project!), 'named', name);
+    const p = current.current.project!;
+    await recorder.current!.keep(withDamaged(p, serializeProject(p)), 'named', name);
   }, [handOver]);
 
   /**
@@ -527,7 +529,7 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
         if (recorder.current !== mine) throw new Error('The project was closed.');
         if (kept === current.current.project) break; // nothing was changed while it was written
         kept = current.current.project!;
-        await mine.keep(serializeProject(kept), 'restore');
+        await mine.keep(withDamaged(kept, serializeProject(kept)), 'restore');
       }
     } catch (err) {
       throw new Error(`Nothing was changed, because the present state could not be kept first: ${reasonOf(messageOf(err))}`);
@@ -542,19 +544,20 @@ export function useProject(saveEveryMinutes = 0, onMessage: (text: string | null
   /** Open a project. First the writer chooses between the versions of an entry, if there are any; null: cancelled, or another one was chosen meanwhile, and nothing was changed. */
   const load = useCallback(async (dir: string) => {
     const turn = ++chosen.current;
-    const all = await api.readAll(dir);
+    const { files: all, unreadable } = await api.readAll(dir);
     if (chosen.current !== turn) return null;
     const conflicts = findConflicts(all);
     let settled: Settled[] | null = [];
     if (conflicts.length) {
-      parseProject(all); // no questions about a project that can't be opened
+      parseProject(all, unreadable); // no questions about a project that can't be opened
       const times = await api.modified(dir, conflicts.flatMap((c) => c.versions.map((v) => v.path!)));
       if (chosen.current !== turn) return null;
       settled = await ask(findConflicts(all, times), true);
       if (!settled) return null;
     }
-    const { project: p, known, differs, dropped: left } = openProject(all, settled);
+    const { project: p, known, differs, dropped: left } = openProject(all, settled, unreadable);
     tell.current(null);
+    for (const text of [...aboutDamaged(p), ...aboutCircles(p)]) tell.current(text);
     saved.current = known;
     dropped.current = Object.fromEntries(Object.entries(left).map(([k, text]) => [nameIn(k), text]));
     asFound.current = (savedUnderOldName(known) || savedByOlderVersion(known)) && !settled.length; // an answer is a change by the writer

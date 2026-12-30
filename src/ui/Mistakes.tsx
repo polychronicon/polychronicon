@@ -25,6 +25,7 @@ export const SignOf = ({ list }: { list: Mistake[] }) => (list.length ? <Sign wh
 export type OnMeant = (m: Mistake, meant: boolean) => void;
 
 function MeantButton({ mistake: m, onMeant }: { mistake: Mistake; onMeant: OnMeant }) {
+  if (m.kind === 'damaged') return null;
   return (
     <button
       className="linklike"
@@ -72,6 +73,7 @@ export function MistakesButton({ signs, open, onClick }: { signs: Signs; open: b
 
 /** What a mistake is about, for its line in the list. */
 function nameOf(p: Project, m: Mistake): string {
+  if (m.kind === 'damaged') return m.on[0];
   if (m.kind === 'calendar') return p.calendars.find((c) => c.id === m.on[0])?.name || 'Calendar';
   const title = (id: string) => p.entries[id]?.title || 'Untitled';
   return m.kind === 'order' ? `${title(m.on[0])} → ${title(m.on[1])}` : title(m.on[0]);
@@ -81,13 +83,13 @@ function nameOf(p: Project, m: Mistake): string {
 export function MistakesList(props: { project: Project; signs: Signs; order: string[]; onGo: (m: Mistake) => void; onMeant: OnMeant; onClose: () => void }) {
   const { project, signs } = props;
   const rank = new Map(props.order.map((id, i) => [id, i]));
-  const sorted = (list: Mistake[]) => [...list].sort((a, b) => (rank.get(a.on[0]) ?? -1) - (rank.get(b.on[0]) ?? -1)); // calendars first
+  const sorted = (list: Mistake[]) => [...list].sort((a, b) => (rank.get(a.on[0]) ?? -1) - (rank.get(b.on[0]) ?? -1)); // files and calendars first
   const part = (list: Mistake[], label: string, testId: string) => (
     <div data-testid={testId}>
       <div className="field-label">{label}</div>
       {sorted(list).map((m) => (
         <div key={m.key} className={`mistake ${m.meant ? 'meant' : ''}`} data-testid="mistake" data-kind={m.kind}>
-          <button className="mistake-go" onClick={() => props.onGo(m)} title={m.kind === 'calendar' ? 'Open this calendar' : 'Go there'} data-testid="mistake-go">
+          <button className="mistake-go" onClick={() => props.onGo(m)} title={m.kind === 'damaged' ? 'Show the file in its folder' : m.kind === 'calendar' ? 'Open this calendar' : 'Go there'} data-testid="mistake-go">
             <b>{nameOf(project, m)}</b>
             <span>{m.reason}</span>
           </button>

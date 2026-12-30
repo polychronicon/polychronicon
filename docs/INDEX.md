@@ -97,10 +97,11 @@ Do not ask these again, and do not undo them.
     tick for the license, our logo on the pages, and the question in English. Public since 1.0.1; the installer of 1.0.0 has none of this. Five small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
 *   **28 December 2026, what changes after 1.0.1:** thirteen points, among them mistakes that are shown and not refused, auto-arrange off by default, a continuous count of years instead of one by era, and eras with an
     end. They change some of the decisions above. `docs/UPCOMING.md` says which are built.
-*   **29 December 2026, mistakes are shown and not refused** (point 12; built in parts: A, the signs, the list and "meant", and B, the fields of dates and the calendar editor, are there; C, damaged files, is not): what was typed or placed stays, with a sign, a reason and
+*   **29 December 2026, mistakes are shown and not refused** (point 12; built in three parts: A, the signs, the list and "meant", B, the fields of dates and the calendar editor, and C, damaged files): what was typed or placed stays, with a sign, a reason and
     a list; a mistake can be "meant"; only what can't be drawn or saved is refused. `docs/designs/show-mistakes.md` has every refusal and silent correction of the app in tables ("Everything that is refused or changed
     back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). What is built, choices not seen by
-    the author yet, and the places that wait: `docs/handover/2026-12-30-show-mistakes.md` and, for part B, `docs/handover/2026-12-30-mistakes-in-fields.md`
+    the author yet, and the places that wait: `docs/handover/2026-12-30-show-mistakes.md`, for part B `docs/handover/2026-12-30-mistakes-in-fields.md`, and for part C
+    `docs/handover/2026-12-30-damaged-files.md`
 *   **30 December 2026, who chooses the place of a card** (points 1 and 13): by hand is the standard, auto-arrange is off in every project until the writer turns it on, and a card can stand off its date with a sign and
     "Back to its date". In free placement a card can stand anywhere, its places are kept apart, and the wheel stretches only the line of years. All answers of the author: `docs/designs/free-placement.md`. Not seen by
     the author yet: eight small choices of the first part and twelve of free placement, in `docs/handover/2026-12-30-free-placement.md`
@@ -135,13 +136,17 @@ counts.
     `useProject.ts`). Until then nothing is written, not at closing or with Ctrl+S either. What happens by itself at opening
     must be `quiet`, or opening rewrites the project. `docs/handover/2026-12-26-rename.md`
 *   **What a file holds and the app can't show is in `project.aside`:** connections and places by hand of an entry whose file is
-    missing, and connections that would run in a circle. `links` and `manual` never hold it, and saving puts it back where it
+    missing or damaged, connections that would run in a circle, and the place in a damaged novel. `links` and `manual` never hold it, and saving puts it back where it
     stood. A command that takes connections away from an entry, or gives them to another one, uses `changeLinks`
     (`src/core/aside.ts`), or what was deleted comes back. `docs/handover/2026-12-26-missing-file.md`
 *   **A missing `timeline.json` can still come, so the app writes none by itself** (`aside.noTimeline`): only the first connection or place by the writer does. What gives cards places without being asked must stop for it.
-*   **An entry file that is empty, or cut off in its header, counts as missing** (`notYetThere` in `format.ts`). `openProject`
+*   **An entry or novel file that can't be read, is empty, or is cut off in its header is in `Project.damaged`, and nothing may write to it, move it or delete it.** `openProject`
     keeps it out of the files that the app counts as saved, because `diffFiles` moves what is in there and not in the project to
-    `.trash`. `docs/handover/2026-12-26-empty-file.md`
+    `.trash`. What counts as damaged is decided in `readEntry` and `parseNovel` (`format.ts`) and `readProject` (`electron/files.ts`).
+    `docs/handover/2026-12-30-damaged-files.md`; how empty files were found: `docs/handover/2026-12-26-empty-file.md`
+*   **The name of a file comes from `fileFor(p.damaged, entryPath(e))`** (`damaged.ts`), never from `entryPath` or `novelPath` alone, or a save can write over a damaged file.
+*   **What makes another calendar the main one goes through `noteMain`** (`damaged.ts`): a damaged file can have dates without the name of a calendar, and those belong to the main one of when it was last read.
+*   The files for the version history go through `withDamaged`, so a version knows what is missing in it. `canGoBack` (`restore.ts`) decides whether it can be restored as a whole.
 *   **Two or more files of one entry with something in them: the writer chooses before anything is written** (`findConflicts` and
     `openProject` in `format.ts`, `conflicts.ts`, `ui/Conflicts.tsx`). `openProject` stops with an error when an answer is missing.
     `docs/handover/2026-12-26-file-conflicts.md`, also for all of the next five points
@@ -371,7 +376,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 ### Tests
 
 *   Commands, the parts of `e2e-novel`, and times: H "Commands"
-*   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault. `e2e-fields` tries every way out of a field in which something was typed. The sign on a card waits until the fields
+*   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault. `e2e-fields` tries every way out of a field in which something was typed, and `e2e-damaged` works in a project with damaged files. The sign on a card waits until the fields
     of its date are left: a test leaves them (or presses Enter) before it looks.
 *   The parts of `e2e-novel` are in the script as `part('…')`. Newer than the list in H: `lists`, `place`, `missing`,
     `menus`, `versions`.
