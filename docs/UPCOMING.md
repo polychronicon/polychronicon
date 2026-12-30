@@ -94,7 +94,7 @@ All on 30 December 2026. What is still to be built:
 | 12 | Closing the app or the project asks first when the calendar editor has changes that are not confirmed with "Done" | To do |
 | 13 | The choices of placement and scale move from the toolbar into one "View" menu | To do |
 | 11 | The triangle of a line that lies under another card moves along the line to the nearest free spot | Done |
-| | An entry restored from an old version brings back the calendar that its date belongs to, when that is not in the project any more | To do |
+| | An entry restored from an old version brings back the calendar that its date belongs to, when that is not in the project any more | Done |
 
 What stays as it was built:
 
