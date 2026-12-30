@@ -356,7 +356,7 @@ export function Timeline(props: Props) {
     } else if (d.kind === 'connect') {
       const target = entryUnder(e.clientX, e.clientY);
       if (target && target !== d.source) props.onConnect(d.source, target);
-      else if (!target && settings.dropToCreate && d.moved) {
+      else if (!target && settings.dropToCreate && d.moved && host.current!.contains(document.elementFromPoint(e.clientX, e.clientY))) {
         const w = toWorld(e.clientX, e.clientY);
         setPrompt({ source: d.source, wx: w.x, wy: w.y });
       }
@@ -909,6 +909,8 @@ function DropPrompt(props: {
       style={{ left: props.left, top: props.top }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
+      // the timeline takes a right click for one beside the box, and closes it with what was typed
+      onContextMenu={(e) => e.stopPropagation()}
       data-testid="drop-prompt"
     >
       <div className="drop-prompt-head">New entry after “{props.sourceTitle || 'Untitled'}”</div>

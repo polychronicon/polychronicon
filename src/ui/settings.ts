@@ -23,7 +23,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  dropToCreate: false,
+  dropToCreate: true,
   emptyDrag: 'pan',
   editorFont: 'serif',
   editorSize: 18,

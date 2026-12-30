@@ -87,7 +87,7 @@ To work on the app, begin with `CLAUDE.md` and `docs/INDEX.md`: the rules, and a
   text pastes as a new entry.
 - **Axis top / Middle / Bottom** puts the time axis at the top (cards below it), the middle, or
   the bottom (cards above it). At top and bottom the axis stays put while you scroll.
-- **Settings** (apply to every project): *Create from a dropped connection* — dropping a line on
+- **Settings** (apply to every project): *Create from a dropped connection* (on as standard) — dropping a line on
   empty space asks for a new entry there; right-click while holding the line to cancel it.
   *Dragging empty space* — moves the view or box-selects (the other is on Shift+drag; the middle
   mouse button always pans).

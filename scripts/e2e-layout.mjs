@@ -339,7 +339,6 @@ await at('context-menu').waitFor();
 await look('project menu');
 await escape();
 await at('settings-btn').click();
-await at('set-drop-create').check();
 await look('settings', '.settings-panel');
 await at('settings-btn').click();
 await win.locator('.link-dot.filled').last().hover();

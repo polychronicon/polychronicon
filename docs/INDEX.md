@@ -23,8 +23,9 @@ Do not ask these again, and do not undo them.
 *   **Timeline:** a connection that would close a circle is refused; one against the dates is a mistake, which is shown (30 December 2026). One timeline per project. Cards are
     placed by hand; auto-arrange is off until the writer turns it on (30 December 2026). Selecting several cards is for moving and deleting, never for connecting
     them all. The axis can be at the top, in the middle or at the bottom, without overlaps. Any card can be hidden,
-    and a list finds it again. Copy and paste also work between projects. A setting asks for a new entry when a
-    connection is dropped on empty space.
+    and a list finds it again. Copy and paste also work between projects. A connection that is dropped on an empty
+    spot of the timeline asks for a new entry there: on as standard (30 December 2026), and a setting switches it off.
+    `docs/handover/2026-12-30-dropped-line.md`
 *   **Lists and saving:** categories, grouped by era at first. Right-click menus on cards and entries. Autosave after
     every change is the standard; intervals and "off" exist. Closing asks to save when needed.
 *   **Calendars:** all kinds, several per project, one viewing calendar, matched to each other. **No approximate

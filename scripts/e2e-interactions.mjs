@@ -12,14 +12,18 @@ const projectDir = path.join(base, 'Interactions');
 await fs.rm(base, { recursive: true, force: true });
 await fs.mkdir(shots, { recursive: true });
 
-const app = await electron.launch({
+const launch = () => electron.launch({
   args: ['.', '--no-sandbox'],
   env: { ...process.env, POLYCHRONICON_TEST_DIR: projectDir, POLYCHRONICON_USER_DATA: path.join(base, 'userdata') },
 });
-const win = await app.firstWindow();
+let app = await launch();
+let win = await app.firstWindow();
 const errors = [];
-win.on('pageerror', (e) => errors.push(String(e)));
-win.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+const watch = (w) => {
+  w.on('pageerror', (e) => errors.push(String(e)));
+  w.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+};
+watch(win);
 const step = (s) => console.log('•', s);
 const card = (t) => win.locator('.card', { hasText: t }).first();
 const cards = (t) => win.locator('.card', { hasText: t });
@@ -115,11 +119,7 @@ await settle(300);
 assert.equal(await cards('Rumours in the market').count(), 2, 'Ctrl+V pasted');
 step('Ctrl+C / Ctrl+V work');
 
-// 5. Drop-to-create setting
-await win.getByTestId('settings-btn').click();
-await win.getByTestId('set-drop-create').check();
-await win.screenshot({ path: `${shots}/03-settings.png` });
-await win.getByTestId('settings-btn').click();
+// 5. A dropped line asks for a new entry. This is the standard: the settings have not been opened in this run.
 await reveal('Mira finds the letter');
 async function startLineFrom(title) {
   const h = card(title).locator('.handle.out');
@@ -144,7 +144,80 @@ const idOf = async (title) => (await card(title).getAttribute('data-entry-id'));
 const mira = await idOf('Mira finds the letter');
 const ambush = await idOf('Ambush at the ford');
 assert.ok(tl.links.some((l) => l.source === mira && l.target === ambush), 'connected from the source');
-step('dropping a line on empty space asks for a new, connected entry');
+step('with fresh settings, dropping a line on empty space asks for a new, connected entry');
+await win.getByTestId('settings-btn').click();
+assert.ok(await win.getByTestId('set-drop-create').isChecked(), 'the setting shows it as on');
+await win.screenshot({ path: `${shots}/03-settings.png` });
+await win.getByTestId('settings-btn').click();
+
+// One Ctrl+Z takes back the card and its line together
+const count = async () => [await win.locator('.card').count(), await win.locator('g.edge').count()];
+const withAmbush = await count();
+await win.keyboard.press('Control+z');
+await settle(300);
+assert.deepEqual(await count(), [withAmbush[0] - 1, withAmbush[1] - 1], 'one undo takes back card and line');
+assert.equal(await cards('Ambush at the ford').count(), 0);
+await win.getByRole('button', { name: 'Redo' }).click();
+await settle(300);
+assert.deepEqual(await count(), withAmbush);
+step('one Ctrl+Z takes back the card and its line');
+
+// The ways out of the box that make nothing
+const dropFrom = async (title, to) => {
+  await reveal(title);
+  await startLineFrom(title);
+  const area = await tlBox();
+  const spot = to ?? { x: area.x + area.width - 40, y: area.y + 40 };
+  await win.mouse.move(spot.x, spot.y, { steps: 10 });
+  await win.mouse.up();
+  await settle(150);
+};
+const prompt = win.getByTestId('drop-prompt');
+await dropFrom('Mira finds the letter');
+await prompt.waitFor();
+await win.keyboard.type('Never made');
+await win.keyboard.press('Escape');
+await settle(300);
+assert.equal(await prompt.count(), 0, 'Escape closes the box');
+assert.deepEqual(await count(), withAmbush, 'and makes nothing');
+await dropFrom('Mira finds the letter');
+await prompt.waitFor();
+await win.keyboard.type('Never made');
+const tbx = await tlBox();
+await win.mouse.click(tbx.x + 40, tbx.y + tbx.height - 60);
+await settle(300);
+assert.equal(await prompt.count(), 0, 'a click elsewhere closes the box');
+assert.deepEqual(await count(), withAmbush, 'and makes nothing');
+step('Escape and a click elsewhere close the box and make nothing');
+
+// A line that is let go outside the timeline was not dropped on an empty spot of it
+const panel = await win.locator('aside.inspector').boundingBox();
+await dropFrom('Mira finds the letter', { x: panel.x + panel.width / 2, y: panel.y + panel.height / 2 });
+assert.equal(await prompt.count(), 0, 'no box for a line let go on the panel');
+assert.deepEqual(await count(), withAmbush);
+step('a line let go outside the timeline makes nothing');
+
+// A right click in the box is not a click elsewhere
+await dropFrom('Mira finds the letter');
+await prompt.waitFor();
+await win.keyboard.type('Half typed');
+await win.getByTestId('drop-prompt-title').click({ button: 'right' });
+await settle(150);
+assert.equal(await menu.count(), 0, 'no menu of the timeline');
+assert.equal(await win.getByTestId('drop-prompt-title').inputValue(), 'Half typed', 'the box keeps what was typed');
+await win.keyboard.press('Escape');
+step('a right click in the box keeps the box and its text');
+
+// Onto another card there is no box
+await reveal('Ambush at the ford');
+const onto = await card('Ambush at the ford').boundingBox();
+await startLineFrom('Mira finds the letter');
+await win.mouse.move(onto.x + onto.width / 2, onto.y + onto.height / 2, { steps: 10 });
+await win.mouse.up();
+await settle(200);
+assert.equal(await prompt.count(), 0, 'no box for a drop on a card');
+assert.deepEqual(await count(), withAmbush);
+step('a line dropped on another card makes no box');
 
 // 6. Right-click while holding a line cancels it: no menu, no prompt
 const edgesBefore = await win.locator('g.edge').count();
@@ -306,6 +379,42 @@ await win.keyboard.press('f');
 await settle();
 assert.equal(await win.getByTestId('entry-title').inputValue(), 'The Ember Pact', 'the key did not go into the title');
 step('an entry chosen later in the list keeps its title when a shortcut key is pressed');
+
+// 13. The setting can be switched off, and stays off
+await win.keyboard.press('Escape');
+await win.getByTestId('settings-btn').click();
+await win.getByTestId('set-drop-create').uncheck();
+await win.getByTestId('settings-btn').click();
+async function makesNothing(what) {
+  await win.getByTestId('timeline').click({ position: { x: 5, y: 5 } });
+  await settle(300);
+  await reveal('The Ember Pact');
+  const had = [await win.locator('.card').count(), await win.locator('g.edge').count()];
+  await startLineFrom('The Ember Pact');
+  const b = await card('The Ember Pact').boundingBox();
+  const tb = await tlBox();
+  await win.mouse.move(Math.min(b.x + b.width + 120, tb.x + tb.width - 40), tb.y + 40, { steps: 10 });
+  await win.mouse.up();
+  await settle(300);
+  assert.equal(await win.getByTestId('drop-prompt').count(), 0, `${what}: no box`);
+  assert.deepEqual([await win.locator('.card').count(), await win.locator('g.edge').count()], had, `${what}: nothing made`);
+}
+await makesNothing('switched off');
+await win.keyboard.press('Control+s');
+await settle();
+assert.deepEqual(errors, [], 'no renderer errors');
+await app.close();
+app = await launch();
+win = await app.firstWindow();
+watch(win);
+await win.getByTestId('open-project').click();
+await win.waitForSelector('.card');
+await settle(500);
+await win.getByTestId('settings-btn').click();
+assert.equal(await win.getByTestId('set-drop-create').isChecked(), false, 'still off after a restart');
+await win.getByTestId('settings-btn').click();
+await makesNothing('after a restart');
+step('switched off, a dropped line makes nothing, also after a restart');
 
 assert.deepEqual(errors, [], 'no renderer errors');
 await app.close();
