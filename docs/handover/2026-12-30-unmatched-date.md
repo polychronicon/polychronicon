@@ -25,3 +25,18 @@ back gives the same tags. `e2e-fields`: the choice in the window, one step of un
 
 Not changed: the list below the fields still shows a date in calendars that are not matched, with "not matched" beside it. Changes of the calendars themselves
 (`projectOps.ts`) are as before. Not tried: a Mac.
+
+## Choices
+
+1.  **"+ date in another calendar" without a match makes empty fields.** Other ways: copy the words into the second calendar (the writer would get a second date
+    that nobody wrote); hide the button (no way to type the second date by hand).
+2.  **Two calendars matched only to each other are not converted.** Other way: convert by that one match. The writer would get a converted date here, while the
+    rest of the app calls both calendars "not matched".
+3.  **The writer's words are kept where the new calendar writes the year differently.** Other way: write the year the new calendar's way, such as its name for the
+    year. Going back could then give another text, or one that can't be read.
+4.  **The field shows such a year in the writer's words.** Other way: the new calendar's way of writing it. The field would look changed although the file is not.
+5.  **With a match, a date that can't be read goes over as before** (`wordsFor`), also where the new calendar writes the year differently. Other way: keep its words
+    too, as without a match. In rare calendars (names of years, "BC") the writer then finds the same text again after going back.
+6.  **The list below the fields is as before:** a calendar that is not matched shows a date there, marked "not matched". When the date itself is written in such a calendar, the others show theirs without that mark. Other way: show no date for it, which
+    tells the writer less but invents nothing.
+7.  **Words on screen:** the tip of the choice says "Switching converts the date between matched calendars. Otherwise, and when it can’t be read, its words stay."
