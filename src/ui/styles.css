@@ -29,7 +29,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
    line, and no box in a row gets narrower than its longest word, so the app's own words stay whole. What the writer types can
    be a word of any length: the boxes that stand in a row or a menu with it may get narrower than that. */
 body { overflow-wrap: break-word; }
-.recent-item, .chip, .cal-summary b, .date-grid, .concordance, .facts, .yg-legend, .inspector .linklike, .tag-suggest, .cm-item span, .ei-title, .entry-picker-list .create, .conflict, .export-choice, .history { overflow-wrap: anywhere; }
+.recent-item, .chip, .cal-summary b, .date-grid, .concordance, .facts, .yg-legend, .inspector .linklike, .tag-suggest, .cm-item span, .ei-title, .entry-picker-list .create, .conflict, .export-choice, .history, .ei-meta, .tl-row-meta { overflow-wrap: anywhere; }
 button, input, select, textarea { font: inherit; color: inherit; }
 
 button {
@@ -654,7 +654,7 @@ td .cf-kept { display: block; width: 160px; margin-right: -95px; } /* the cells 
 .tl-group-head { display: flex; justify-content: space-between; align-items: center; }
 .tl-group-head button { padding: 2px 4px; font-size: 12px; text-transform: none; }
 .tl-group-head button:first-child { font-weight: 600; }
-.tl-row { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; user-select: none; }
+.tl-row { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; user-select: none; }
 .tl-row:hover { background: var(--panel-2); }
 .tl-row.on { border-color: var(--accent); background: var(--panel-2); }
 .tl-row input { grid-row: 1 / 3; }

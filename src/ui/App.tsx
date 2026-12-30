@@ -161,6 +161,8 @@ const limited = (p: Project) => p.view.scaleMode === 'compact' && !p.view.free;
 
 const joinPath = (a: string, b: string) => `${a.replace(/[\\/]+$/, '')}/${b}`;
 
+/** the room left beside a card that the view goes to */
+const BESIDE = 40;
 /** the furthest out that "Fit" zooms the view */
 const FIT_SCALE = 0.7;
 /** The cards without a date and a connection that stand before the first date, unless the writer put them in another row. */
@@ -278,6 +280,19 @@ function Workspace({
     setViewport((v) => {
       const by = keepInPlace(was, layout, (canvas.current.w / 2 - v.x) / v.scale);
       return by ? { ...v, x: v.x + by * v.scale } : v;
+    });
+  }, [layout, setViewport]);
+  // “+ Entry” puts a loose card where the view may not be: go sideways to it, no further than it takes
+  const comeIntoSight = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const p = comeIntoSight.current && layout.pos.get(comeIntoSight.current);
+    if (!p) return;
+    comeIntoSight.current = null;
+    setViewport((v) => {
+      const left = p.x * v.scale + v.x;
+      const past = left + CARD_W * v.scale + BESIDE - canvas.current.w;
+      const by = left < BESIDE ? BESIDE - left : past > 0 ? -past : 0;
+      return by ? { ...v, x: v.x + by } : v;
     });
   }, [layout, setViewport]);
   const noLine = freely && !!project.view.hideLine;
@@ -591,7 +606,9 @@ function Workspace({
       },
       { select: true },
     );
-  const addFloating = () => apply((p) => ops.addEntry(p), { select: true });
+  const addFloating = () => {
+    comeIntoSight.current = apply((p) => ops.addEntry(p), { select: true })?.id ?? null;
+  };
   // In the writing view a new entry opens straight away; on the timeline it is selected.
   const created = (op: (p: Project) => ops.OpResult) => {
     const r = apply(op, { select: true, focus: !writing });

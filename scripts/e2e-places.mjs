@@ -710,12 +710,12 @@ step('the first and the last year stay written beside cards without a date');
 
 // 13. A long row of cards without a date: opening and “Fit” begin at the story, and “Fit” zooms the time as without them
 const row = path.join(base, 'Row');
-const rowOf = async (loose, scaleMode) => {
+const rowOf = async (loose, scaleMode, autoLayout = true) => {
   await fs.rm(row, { recursive: true, force: true });
   await fs.mkdir(path.join(row, 'entries'), { recursive: true });
   const cards = { a: 1000, b: 1100, c: 1200, ...Object.fromEntries(Array.from({ length: loose }, (_, i) => [`u${String(i).padStart(3, '0')}`, null])) };
   for (const [k, y] of Object.entries(cards)) await fs.writeFile(path.join(row, 'entries', `card-${k}--${k}.md`), entry(k, y));
-  await fs.writeFile(path.join(row, 'project.json'), JSON.stringify({ ...sampleSettings, view: { ...sampleSettings.view, autoLayout: true, scaleMode, pxPerDay: 1 } }, null, 2) + '\n');
+  await fs.writeFile(path.join(row, 'project.json'), JSON.stringify({ ...sampleSettings, view: { ...sampleSettings.view, autoLayout, scaleMode, pxPerDay: 1 } }, null, 2) + '\n');
   await launch(row);
   await at('open-project').click();
   await win.waitForSelector('.card');
@@ -746,6 +746,49 @@ for (const scaleMode of ['compact', 'true']) {
   if (scaleMode === 'compact') assert.ok(zooms[0] < 1, 'and it did zoom out for the dates');
 }
 step('a long row of cards without a date does not push the story out of sight');
+
+// 14. “+ Entry” brings the new card into view: sideways, no further than needed, and not at all when it is in sight
+const newCard = async (where) => {
+  const tl = await at('timeline').boundingBox();
+  const c = await card('New entry').boundingBox();
+  assert.ok(c.x >= tl.x && c.x + c.width <= tl.x + tl.width, `${where}: the new card is in sight, at ${Math.round(c.x - tl.x)} of ${Math.round(tl.width)}`);
+  return { left: c.x - tl.x, right: tl.x + tl.width - c.x - c.width };
+};
+const view = () => win.locator('.world').evaluate((e) => e.style.transform);
+for (const autoLayout of [false, true]) {
+  const where = `auto-arrange ${autoLayout ? 'on' : 'off'}`;
+  await rowOf(10, 'compact', autoLayout);
+  if (!autoLayout) {
+    // a change gives every card its place, so the new one goes to the far end of the row
+    await card('Card a').click();
+    await at('entry-title').fill('Card a, first');
+    await settle(500);
+  }
+  // away from the row: the new card would be out of sight at the left
+  const tl = await at('timeline').boundingBox();
+  for (let i = 0; i < 2; i++) {
+    await win.mouse.move(tl.x + tl.width - 30, tl.y + 30);
+    await win.mouse.down();
+    await win.mouse.move(tl.x + 30, tl.y + 30, { steps: 5 });
+    await win.mouse.up();
+    await settle(100);
+  }
+  const zoomWas = (await view()).match(/scale\(.+\)/)[0];
+  await at('add-entry').click();
+  await settle(500);
+  const room = await newCard(where);
+  assert.ok(room.left > 10 && room.left < 120, `${where}: the view moved no further than needed, ${Math.round(room.left)} beside it`);
+  assert.equal((await view()).match(/scale\(.+\)/)[0], zoomWas, `${where}: the zoom stays`);
+  if (autoLayout) {
+    // the next one takes the same place: it is in sight, and the view stays
+    const before = await view();
+    await at('add-entry').click();
+    await settle(500);
+    assert.equal(await view(), before, `${where}: a card that is in sight moves nothing`);
+  }
+  await app.close();
+}
+step('“+ Entry” shows the new card');
 
 assert.deepEqual(errors, [], 'no renderer errors');
 console.log('E2E PLACES PASSED');
