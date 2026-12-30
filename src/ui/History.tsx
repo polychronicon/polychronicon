@@ -9,7 +9,7 @@ import { type ExtraEntry, readEntry, serializeProject } from '../core/format';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Project } from '../core/model';
 import { nameOfFn } from '../core/ops';
-import { canGoBack, type Difference, differencesBetween, idOfPath, projectThen, restoreAll, restoreSome, textOf } from '../core/restore';
+import { asReadIn, canGoBack, type Difference, differencesBetween, idOfPath, projectThen, restoreAll, restoreSome, textOf } from '../core/restore';
 import { forHistory, pathOf, type Version, type Why } from '../core/versionFiles';
 import { api } from '../platform/api';
 import { SideBySide } from './Conflicts';
@@ -364,22 +364,25 @@ const Head = ({ title, there }: { title: string; there: boolean }) => (
 function EntryVersions(props: Props & { title: string; entry: string }) {
   const { root, project, entry: id, title, onError, onClose } = props;
   const now: ExtraEntry = project.entries[id];
-  const [versions, setVersions] = useState<ExtraEntry[] | null>(null);
+  /** `dates`: the calendar in which its dates are read, when that was the main one then and is not now */
+  const [versions, setVersions] = useState<{ e: ExtraEntry; dates?: string }[] | null>(null);
   const [at, setAt] = useState(0);
   const { busy, run } = useRestore(props);
   useEffect(() => {
     api.versionsOfEntry(root, id).then(
       (texts) => {
-        const all = Object.entries(texts).flatMap(([name, text]) => {
+        const all = texts.flatMap(({ name, text, main }) => {
           try {
-            return [{ ...readEntry(pathOf(name), text, 0), id }];
+            const read = { ...readEntry(pathOf(name), text, 0), id };
+            const e = asReadIn(project, read, main);
+            return [{ e, ...(e.tags.some((t, i) => t !== read.tags[i]) ? { dates: project.calendars.find((c) => c.id === main)!.name } : {}) }];
           } catch {
             return []; // its file was damaged then
           }
         });
-        all.sort((a, b) => b.updated.localeCompare(a.updated));
+        all.sort((a, b) => b.e.updated.localeCompare(a.e.updated));
         // one that says the same as the version after it is no other version
-        setVersions(all.filter((e, i) => !sameContent(e, i ? all[i - 1] : now) && !sameContent(e, now)));
+        setVersions(all.filter(({ e }, i) => !sameContent(e, i ? all[i - 1].e : now) && !sameContent(e, now)));
       },
       (err) => {
         onError(reason(err));
@@ -387,7 +390,7 @@ function EntryVersions(props: Props & { title: string; entry: string }) {
       },
     );
   }, []);
-  const shown = versions?.[at];
+  const shown = versions?.[at]?.e;
   return (
     <>
       <div className="history-head">
@@ -396,10 +399,10 @@ function EntryVersions(props: Props & { title: string; entry: string }) {
       <Columns
         items={
           <>
-            {versions?.map((e, i) => (
+            {versions?.map(({ e, dates }, i) => (
               <button key={i} className={`history-item ${i === at ? 'on' : ''}`} aria-pressed={i === at} onClick={() => setAt(i)} data-testid="history-version">
                 <span>{moment(e.updated)}</span>
-                <small>{plural(wordsInMarkdown(e.body), 'word', 'words')}{e.title !== now.title && ` · ${e.title || 'Untitled'}`}</small>
+                <small>{plural(wordsInMarkdown(e.body), 'word', 'words')}{e.title !== now.title && ` · ${e.title || 'Untitled'}`}{dates && ` · dates in ${dates}`}</small>
               </button>
             ))}
             {versions?.length === 0 && <p className="muted small">There is no earlier version that is different. The app keeps one every 10 minutes while you write, and before many words are deleted.</p>}

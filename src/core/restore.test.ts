@@ -10,7 +10,7 @@ import type { Tag } from './model';
 import { newEntry, newProject } from './model';
 import * as ops from './ops';
 import { arrangeByHand, keepPlaces, layoutOf } from './places';
-import { type Chosen, differencesBetween, projectThen, restoreAll, restoreSome, textOf } from './restore';
+import { asReadIn, type Chosen, differencesBetween, projectThen, restoreAll, restoreSome, textOf } from './restore';
 import { numbers } from './testTimeline';
 import { forHistory, storedName, sumOf } from './versionFiles';
 
@@ -232,6 +232,15 @@ describe('a version with another main calendar', () => {
     expect(placeIn(places, 'u', one.id)).toBe(placeIn(now, 'u', one.id)); // made since then
     const deleted = restoreSome(ok(ops.deleteEntry(now, 'b')), then, { entries: ['b'], novels: [] }).project;
     expect(placeIn(deleted, 'b', one.id)).toBe(placeIn(then, 'b', one.id));
+  });
+  it('an old text of one entry: read in the main calendar of its time, as long as that one is there', () => {
+    const now = swapped(); // 'two' is the main one now
+    const old = { ...entry('x'), tags: [year('1200')] };
+    expect(asReadIn(now, old, one.id).tags).toEqual([year('1200', one.id)]);
+    expect(asReadIn(now, { ...old, tags: [year('1200', 'two')] }, one.id).tags).toEqual([year('1200')]);
+    for (const main of ['two', 'gone', null]) expect(asReadIn(now, old, main)).toBe(old);
+    const undated = entry('y');
+    expect(asReadIn(now, undated, one.id)).toBe(undated);
   });
   it('random projects: each date stays as it was, and a restored one is as then', () => {
     const calendars = ['c0', 'c1', 'c2'].map((id) => ({ ...one, id, name: id }));

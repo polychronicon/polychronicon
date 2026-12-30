@@ -251,7 +251,7 @@ counts.
 *   In a test, the time of the recorder moves on when `Date.now` in the window is replaced (`later` in `scripts/e2e-history.mjs`).
 *   **A save can come while a version is being written:** `Recorder.keep` must not put its older state over it. In a test, wait for the words to be in the file before
     deleting them, and for the version before opening the window: a fixed time is not enough. `docs/handover/2026-12-30-version-before-deletion.md`
-*   **A date without the name of a calendar, and a place by hand, mean something only with a main calendar.** What `restoreSome` takes over from a version, or keeps under other settings, goes through `underMain`. `docs/handover/2026-12-30-restore-main-calendar.md`, also for two ways of restoring that are not repaired
+*   **A date without the name of a calendar, and a place by hand, mean something only with a main calendar.** What `restoreSome` takes over from a version, or keeps under other settings, goes through `underMain`. `docs/handover/2026-12-30-restore-main-calendar.md`, also for restoring an entry without the settings when the main calendar of the version is gone, which is not repaired. An old text of one entry is read by the main calendar of its time (`versionsOfEntry`, `asReadIn`): `docs/handover/2026-12-30-restore-one-entry.md`
 
 ### Exporting
 

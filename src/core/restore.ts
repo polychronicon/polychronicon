@@ -250,6 +250,15 @@ function underMain(p: Project, to: Project): Project {
   return { ...p, entries, manual, ...(aside ? { aside } : {}) };
 }
 
+/**
+ * An old text of an entry, saved while `main` was the main calendar, as it reads in `p`. Unchanged when that calendar is not in `p` any more,
+ * or is not known.
+ */
+export function asReadIn<T extends Entry>(p: Project, e: T, main: string | null): T {
+  const then = p.calendars.find((c) => c.id === main);
+  return then ? (underMain({ ...p, calendars: [then], entries: { [e.id]: e }, manual: {}, aside: undefined }, p).entries[e.id] as T) : e;
+}
+
 const sceneOf = (x: NovelItem) => ('scene' in x ? x.scene : null);
 
 /** `id` back into the novel, behind the nearest item that stood before it and is still there. */

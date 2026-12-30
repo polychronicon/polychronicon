@@ -125,7 +125,7 @@ describe('the versions in the folder', () => {
     await fs.writeFile(file(name['entries/b--b.md']), text('b', 'tw'));
     expect(await readStored(root, [name['entries/a--a.md'], name['entries/b--b.md'], name['project.json']])).toEqual({ [name['entries/a--a.md']]: null, [name['entries/b--b.md']]: null, [name['project.json']]: files['project.json'] });
     expect(await readStored(root, ['../project.json', 'versions/x.txt'])).toEqual({});
-    expect(await versionsOfEntry(root, 'b')).toEqual({});
+    expect(await versionsOfEntry(root, 'b')).toEqual([]);
 
     // the last lines of a version are not there: it does not look like a version with other files
     const later = await addVersion(root, world({ a: 'new', b: 'two' }), at(1.5));
@@ -166,17 +166,37 @@ describe('the versions in the folder', () => {
     expect(await whole(id)).toEqual(files);
   });
 
+  it('every text of an entry with the main calendar of its time, once for each', async () => {
+    const under = (main: string, body: string, more: Files = {}) => world({ a: body }, { 'project.json': JSON.stringify({ calendars: [{ id: main }] }), ...more });
+    await addVersion(root, under('one', 'first'), at(1));
+    await addVersion(root, under('one', 'same'), at(2));
+    await addVersion(root, under('two', 'same'), at(3));
+    await addVersion(root, under('two', 'last'), at(4));
+    await addVersion(root, world({ a: 'unknown' }), at(5)); // its project.json names no calendar
+    const got = async () => (await versionsOfEntry(root, 'a')).map((x) => `${x.text.split('\n').at(-2)} ${x.main}`).sort();
+    expect(await got()).toEqual(['first one', 'last two', 'same one', 'same two', 'unknown null']);
+    // a kept project.json that did not arrive says nothing
+    const lost = (await kept()).filter((x) => x.startsWith('project--'));
+    await fs.writeFile(file(lost[0]), '');
+    expect((await versionsOfEntry(root, 'a')).length).toBeGreaterThanOrEqual(4);
+    for (const x of lost) await fs.writeFile(file(x), '');
+    expect(await got()).toEqual(['first null', 'last null', 'same null', 'unknown null']);
+    // without the versions, nothing is known, and the texts are there all the same
+    await fs.rm(file('versions'), { recursive: true });
+    await fs.writeFile(file('versions'), 'in the way');
+    expect(await got()).toEqual(['first null', 'last null', 'same null', 'unknown null']);
+  });
   it('all texts of one entry, also when its title changed or it was deleted', async () => {
     await addVersion(root, world({ a: 'one', b: 'x' }), at(1));
     await addVersion(root, { ...world({ b: 'x' }), 'entries/renamed--a.md': text('a', 'two') }, at(2));
     await addVersion(root, world({ b: 'y' }), at(3));
-    expect(Object.values(await versionsOfEntry(root, 'a')).sort()).toEqual([text('a', 'one'), text('a', 'two')]);
-    expect(await versionsOfEntry(root, 'nobody')).toEqual({});
+    expect((await versionsOfEntry(root, 'a')).map((x) => x.text).sort()).toEqual([text('a', 'one'), text('a', 'two')]);
+    expect(await versionsOfEntry(root, 'nobody')).toEqual([]);
   });
 
   it('a folder without versions', async () => {
     expect(await listVersions(root, 5)).toEqual({ versions: [], more: false });
-    expect(await versionsOfEntry(root, 'a')).toEqual({});
+    expect(await versionsOfEntry(root, 'a')).toEqual([]);
   });
 
   it('the sum of a text', async () => {

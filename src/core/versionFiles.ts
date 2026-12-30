@@ -78,6 +78,15 @@ export function forHistory(files: Files): Files {
 
 export const sameFiles = (a: Files, b: Files) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
 
+/** A text of one entry that was kept, and the main calendar of the project when it was: its dates without a name belong to that one. */
+export interface OfEntry {
+  /** the name under which it is kept */
+  name: string;
+  text: string;
+  /** null: not known */
+  main: string | null;
+}
+
 // ---- how much is gone ----------------------------------------------------------
 
 const WORD = /\p{L}[\p{L}\p{N}'’-]*/gu;

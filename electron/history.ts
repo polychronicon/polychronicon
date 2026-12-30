@@ -3,8 +3,8 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import {
-  type About, changesBetween, type Files, HISTORY_DIR, isOfEntry, isStored, isVersionFile, LISTS, listText, needsList, type Read, readVersion, storedName, sumIn, sumOf,
-  type Version, VERSIONS, versionFile, versionText,
+  type About, changesBetween, type Files, HISTORY_DIR, isOfEntry, isStored, isVersionFile, LISTS, listText, needsList, type OfEntry, pathOf, type Read, readVersion, storedName, sumIn,
+  sumOf, type Version, VERSIONS, versionFile, versionText,
 } from '../src/core/versionFiles';
 import { atomicWrite, inside } from './files';
 
@@ -39,8 +39,8 @@ const stored = async (root: string) => (await Promise.all(['', 'entries', 'novel
 /** the files of the versions, the last one first */
 const versionFiles = async (root: string) => (await namesIn(root, VERSIONS)).map((x) => path.basename(x)).filter(isVersionFile).sort().reverse();
 
-/** Reads versions. A list is used by many of them, so it is read once. */
-function reader(root: string) {
+/** Reads versions. A list is used by many of them, so it is read once. `keep`: of each list only these names, which is much faster. */
+function reader(root: string, keep?: (name: string) => boolean) {
   const lists = new Map<string, Promise<string | null>>();
   /** null: not there, or not all of it */
   const list = (name: string) => {
@@ -48,7 +48,8 @@ function reader(root: string) {
       lists.set(name, (async () => {
         if (!/^[0-9a-f]{16}$/.test(name)) return null;
         const text = await textOf(root, `${LISTS}/${name}.txt`);
-        return text !== null && (await sumOf(text)) === name ? text : null;
+        if (text === null || (await sumOf(text)) !== name) return null;
+        return keep ? text.split('\n').filter(keep).join('\n') : text;
       })());
     return lists.get(name)!;
   };
@@ -141,8 +142,37 @@ export async function readStored(root: string, names: string[]): Promise<Record<
   return out;
 }
 
-/** Every different text that was kept of one entry, by the name under which it is kept. Those that did not arrive whole are left out. */
-export async function versionsOfEntry(root: string, id: string): Promise<Record<string, string>> {
+/**
+ * The main calendars under which the texts of one entry were kept, by the name of the text, those of later versions first. A version that
+ * can't be read says nothing.
+ */
+async function mainsOfEntry(root: string, id: string): Promise<Map<string, Set<string>>> {
+  const { version } = reader(root, (x) => isStored(x) && (pathOf(x) === 'project.json' || isOfEntry(x, id)));
+  const projects = new Map<string, Promise<string | null>>();
+  const mainOf = (name: string) => {
+    if (!projects.has(name))
+      projects.set(name, readStored(root, [name]).then((x) => JSON.parse(x[name]!).calendars[0].id as string).catch(() => null));
+    return projects.get(name)!;
+  };
+  const ids = await versionFiles(root).catch(() => []);
+  const found: [string[], string][] = [];
+  await each(ids.map((_, i) => i), async (i) => {
+    const names = (await version(ids[i]).catch(() => null))?.names;
+    const project = names?.['project.json'];
+    const main = project ? await mainOf(project) : null;
+    if (main) found[i] = [Object.values(names!).filter((x) => x.startsWith('entries/') && isOfEntry(x, id)), main];
+  });
+  const out = new Map<string, Set<string>>();
+  found.forEach(([names, main]) => names.forEach((x) => out.set(x, (out.get(x) ?? new Set()).add(main))));
+  return out;
+}
+
+/**
+ * Every different text that was kept of one entry, once for each main calendar under which it was: with another one, a date without the name
+ * of its calendar is another date. Those that did not arrive whole are left out.
+ */
+export async function versionsOfEntry(root: string, id: string): Promise<OfEntry[]> {
   const all = await readStored(root, (await namesIn(root, 'entries')).filter((x) => isStored(x) && isOfEntry(x, id)));
-  return Object.fromEntries(Object.entries(all).filter((x): x is [string, string] => x[1] !== null));
+  const mains = await mainsOfEntry(root, id);
+  return Object.entries(all).flatMap(([name, text]) => (text === null ? [] : [...(mains.get(name) ?? [null])].map((main) => ({ name, text, main }))));
 }

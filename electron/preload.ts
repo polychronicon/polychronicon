@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { About, Files, Version } from '../src/core/versionFiles';
+import type { About, Files, OfEntry, Version } from '../src/core/versionFiles';
 import type { Flushed, Written } from '../src/platform/api';
 
 const api = {
@@ -19,7 +19,7 @@ const api = {
   listVersions: (root: string, count: number, before: string | null): Promise<{ versions: Version[]; more: boolean }> => ipcRenderer.invoke('history:list', root, count, before),
   openVersion: (root: string, id: string): Promise<{ names: Record<string, string>; missing: string[] } | null> => ipcRenderer.invoke('history:open', root, id),
   readStored: (root: string, names: string[]): Promise<Record<string, string | null>> => ipcRenderer.invoke('history:read', root, names),
-  versionsOfEntry: (root: string, id: string): Promise<Record<string, string>> => ipcRenderer.invoke('history:ofEntry', root, id),
+  versionsOfEntry: (root: string, id: string): Promise<OfEntry[]> => ipcRenderer.invoke('history:ofEntry', root, id),
   exportFile: (name: string, format: { label: string; ext: string }, content: string | Record<string, string>): Promise<string | null> => ipcRenderer.invoke('export:file', name, format, content),
   showFolder: (root: string): Promise<string> => ipcRenderer.invoke('shell:showFolder', root),
   showFile: (root: string, file: string): Promise<void> => ipcRenderer.invoke('shell:showFile', root, file),

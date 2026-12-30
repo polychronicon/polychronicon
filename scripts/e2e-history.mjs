@@ -419,7 +419,32 @@ await at('history-restore').click();
 await until('the text is back', async () => (await text('gate')) === GATE);
 step('closing right after a deletion: the project of before is in the history');
 
-// 11. ---- nothing about the computer is in the versions
+// 11. ---- one entry from a time with another main calendar: its date stays in its calendar
+await isSaved();
+await app.close();
+// as after making a second calendar the main one, which names the calendar of the old dates, and then changing the date
+const projectFile = path.join(dir, 'project.json');
+const project = JSON.parse(await fs.readFile(projectFile, 'utf8'));
+const [one] = project.calendars;
+await fs.writeFile(projectFile, JSON.stringify({ ...project, calendars: [{ ...one, id: 'two', name: 'Two' }, one] }));
+const gateFile = path.join(dir, 'entries', (await fs.readdir(path.join(dir, 'entries'))).find((x) => x.endsWith('--gate.md')));
+await fs.writeFile(gateFile, (await fs.readFile(gateFile, 'utf8')).replace('value: "100"', `value: "150"\n    calendar: ${one.id}`));
+await start();
+await goTo('2');
+await listItem('The gate').click({ button: 'right' });
+await at('cm-versions').click();
+await until('its versions', async () => (await at('history-version').count()) > 0);
+const offered = await at('history-version').first().innerText();
+await at('history-restore').click();
+await closed();
+await until('the date of then, in the calendar of then', async () => {
+  const file = await fs.readFile(gateFile, 'utf8');
+  return (file.includes('value: "100"') && file.includes(`calendar: ${one.id}`)) || file.slice(0, 300);
+});
+assert.ok(offered.includes(`dates in ${one.name}`), offered);
+step('one entry from a time with another main calendar comes back with the date in its calendar');
+
+// 12. ---- nothing about the computer is in the versions
 const inside = await Promise.all((await fs.readdir(HISTORY, { recursive: true, withFileTypes: true })).filter((x) => x.isFile() && !x.name.endsWith('.tmp')).map((x) => fs.readFile(path.join(x.parentPath, x.name), 'utf8')));
 assert.ok(inside.length > 20, `${inside.length} files`);
 for (const x of [base, path.resolve(base), JSON.stringify(path.resolve(base)).slice(1, -1), os.homedir(), os.hostname()]) assert.ok(!inside.some((y) => y.toLowerCase().includes(x.toLowerCase())), 'a path or the name of the computer');

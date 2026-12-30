@@ -2,7 +2,7 @@
 // in-memory stand-in is used instead so the app still runs.
 
 import type { Found } from '../core/format';
-import type { About, Files, Version } from '../core/versionFiles';
+import type { About, Files, OfEntry, Version } from '../core/versionFiles';
 
 /** what became of a save */
 export interface Written {
@@ -48,7 +48,7 @@ export interface Api {
   /** null: that text is not there, or not whole */
   readStored(root: string, names: string[]): Promise<Record<string, string | null>>;
   /** every different text that was kept of an entry, by the name under which it is kept */
-  versionsOfEntry(root: string, id: string): Promise<Record<string, string>>;
+  versionsOfEntry(root: string, id: string): Promise<OfEntry[]>;
   pickImage(root: string): Promise<string | null>;
   importImagePath(root: string, src: string): Promise<string>;
   readAsset(root: string, rel: string): Promise<string>;
@@ -131,7 +131,7 @@ function memoryApi(): Api {
       return {};
     },
     async versionsOfEntry() {
-      return {};
+      return [];
     },
     async pickImage() {
       return null;
