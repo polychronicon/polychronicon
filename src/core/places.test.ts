@@ -422,6 +422,29 @@ describe('a small step that covers a card placed by hand', () => {
   });
 });
 
+describe('pinned cards with auto-arrange on', () => {
+  const on = (p: Project, pins: string[]): Project => ({ ...p, view: { ...p.view, autoLayout: true }, manual: Object.fromEntries(pins.map((id) => [id, { ...p.manual[id], pinned: true }])) });
+
+  it('keep their row when one takes its small step over the other', () => {
+    const p = arranged(zoomed(timeline({ a: 1000, b: 1000, c: null }), 0.5, 'true'));
+    p.manual.b = { ...p.manual.b, lane: 1 };
+    p.manual.c = { tDay: p.manual.a.tDay, dx: CARD_W + 20, lane: 1 };
+    const { pos } = layoutOf(change(on(p, ['b', 'c']), (q) => ops.connect(q, 'a', 'b')));
+    expect([pos.get('b')!.lane, pos.get('c')!.lane]).toEqual([1, 1]);
+    expect([pos.get('b')!.stepped, pos.get('c')!.stepped]).toEqual([true, undefined]);
+  });
+
+  it('choose their row before a card without a pin, which makes way', () => {
+    const p = arranged(zoomed(timeline({ a: null, b: null }), 0.5, 'true'));
+    p.manual = { a: { tDay: 0, dx: 0, lane: 1 }, b: { tDay: 0, dx: 100, lane: 1 } }; // two cards without connections that were put somewhere
+    const q = on(p, ['b']);
+    q.manual.a = p.manual.a;
+    const { pos } = layoutOf(q);
+    expect(pos.get('b')!.lane).toBe(1);
+    expect(pos.get('a')!.lane).not.toBe(1);
+  });
+});
+
 describe('timeline.json is not there yet', () => {
   const late = (auto?: boolean) => {
     const files = serializeProject(sampleProject());

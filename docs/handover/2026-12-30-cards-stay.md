@@ -23,3 +23,5 @@ It still makes the small step beside a card of the same date. Pinning saves the 
 
 Decided by the author: neither card changes row, and the card at its own place lies on top. `byStep` in `placeLanes` leaves the rows where the two would not cover each other at their places, and
 `NodePos.stepped` says which card stepped aside. Drawing that one underneath is still to be built (`Timeline.tsx`), so until then the order of the drawing is that of the layout.
+
+With auto-arrange on this holds for pinned cards: they keep their row and choose it before the others, and a card without a pin takes another row. Decided by the author too.

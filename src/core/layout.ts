@@ -148,7 +148,7 @@ export interface NodePos {
   wrong?: { kind: 'date' } | { kind: 'before' | 'after'; other: string };
   /** its place was no longer right after a change of dates, and is worked out anew (`stoodRight`) */
   moved?: boolean;
-  /** by hand: it stepped aside from its own place. A card that stands at its place is drawn over it */
+  /** placed by hand or pinned: it stepped aside from its own place. A card that stands at its place is drawn over it */
   stepped?: boolean;
   /** keeps its own spot instead of being auto-arranged */
   held?: boolean;
@@ -370,7 +370,7 @@ const allowed = (lane: number, align: AxisAlign) => lane === clampLane(lane, ali
  * The row of every card. `docs/handover/2026-12-29-auto-arrange.md` has these rules in full.
  *
  * 1. A card placed by hand (`heldLane`) keeps its row, unless it would cover another one placed by hand. Where it is only the small step
- *    of one that makes it cover one at its own place, both keep their row (`byStep`).
+ *    of one that makes it cover one at its own place, both keep their row (`byStep`). Pinned cards choose before the others (`first`).
  * 2. Connected cards that follow each other form a line, and a line has one row. Of several cards after one card, the
  *    earliest goes on in its line; the others begin lines of their own. A card after several goes on in the line that began first.
  * 3. A line takes the nearest row that no other line uses in that time: nearest to the axis, or to the card it branches off from.
@@ -383,7 +383,7 @@ const allowed = (lane: number, align: AxisAlign) => lane === clampLane(lane, ali
  */
 function placeLanes(
   graph: Graph, order: string[], xs: Map<string, number>, heldLane: (id: string) => number | null, align: AxisAlign, back: (p: string, id: string) => boolean,
-  byStep: (a: string, b: string) => boolean,
+  byStep: (a: string, b: string) => boolean, first: (id: string) => boolean,
 ): Map<string, number> {
   const W = CARD_W + H_GAP;
   const lanes = new Map<string, number>();
@@ -412,7 +412,7 @@ function placeLanes(
 
   // 1. By hand, left to right. One that would land on another (e.g. after the axis moved to the top) moves to the nearest free row.
   const inRow = new Map<number, string[]>();
-  for (const id of sorted) {
+  for (const id of [...sorted].sort((a, b) => +first(b) - +first(a))) {
     if (!held(id)) continue;
     const x = xs.get(id)!;
     const lane = nearest(mirrorLane(heldLane(id)!, align), (l) => !inRow.get(l)?.some((other) => Math.abs(xs.get(other)! - x) < CARD_W + 8 && !byStep(id, other)));
@@ -607,11 +607,13 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     }
   }
 
-  const byHandOnly = !autoLayout && !input.asBefore;
-  const stepped = (id: string) => byHandOnly && Math.abs(xs.get(id)! - own.get(id)!) > 0.5;
-  // Of two cards one stands at its place and one stepped aside, and at their places they would not cover each other.
-  const byStep = (a: string, b: string) => stepped(a) !== stepped(b) && Math.abs(own.get(a)! - own.get(b)!) >= CARD_W + 8;
-  const lanes = input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align, input.asBefore ? () => false : back, byStep);
+  // With auto-arrange on, only a pinned card was placed by hand; a card without a pin makes way for it.
+  const pinned = (id: string) => autoLayout && !!manual[id]?.pinned;
+  const placed = (id: string) => !input.asBefore && (!autoLayout || pinned(id));
+  const stepped = (id: string) => placed(id) && Math.abs(xs.get(id)! - own.get(id)!) > 0.5;
+  // Of two cards placed by hand one stands at its place and one stepped aside, and at their places they would not cover each other.
+  const byStep = (a: string, b: string) => placed(a) && placed(b) && stepped(a) !== stepped(b) && Math.abs(own.get(a)! - own.get(b)!) >= CARD_W + 8;
+  const lanes = input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align, input.asBefore ? () => false : back, byStep, input.asBefore ? () => false : pinned);
 
   const pos = new Map<string, NodePos>();
   for (const id of order) {
