@@ -74,7 +74,7 @@ describe('copy and paste', () => {
     const { p, b, c } = chain();
     const pos = posOf(p);
     const clip = copyEntries(p, [b, c], pos, '/proj')!;
-    const r = ok(pasteClip(p, clip, { at: { x: 1000, lane: 3 }, xToDay: (x) => x }));
+    const r = ok(pasteClip(p, clip, { at: { x: 1000, lane: 3 }, placeAt: (x) => ({ tDay: x }) }));
     const [nb, nc] = r.ids;
     expect(r.project.manual[nb]).toEqual({ tDay: 1000, lane: 3 });
     expect(r.project.manual[nc].tDay - 1000).toBeCloseTo(pos.get(c)!.x - pos.get(b)!.x);
@@ -105,17 +105,18 @@ describe('copy and paste', () => {
 });
 
 describe('layout: pinning, loose entries, alignment', () => {
-  it('pinned entries keep their spot under auto-arrange, but never break order', () => {
+  it('pinned entries keep their spot under auto-arrange, also before the card that they follow', () => {
     const { p, a, b, c } = chain();
     const q: Project = { ...p, manual: { [b]: { tDay: 5000, lane: 4, pinned: true } } };
     const r = layoutTimeline({ graph: buildGraph(Object.keys(q.entries), q.links), dayOf: ops.dayOfFn(q), pxPerDay: 1, autoLayout: true, manual: q.manual });
     expect(r.pos.get(b)!.lane).toBe(4);
     expect(r.pos.get(b)!.pinned).toBe(true);
     expect(r.pos.get(c)!.x).toBeGreaterThan(r.pos.get(b)!.x);
-    // a pinned card before its predecessor is pushed right of it
+    // a pinned card before its predecessor stays there, and says so
     const q2: Project = { ...p, manual: { [b]: { tDay: -9999, lane: 2, pinned: true } } };
     const r2 = layoutTimeline({ graph: buildGraph(Object.keys(q2.entries), q2.links), dayOf: ops.dayOfFn(q2), pxPerDay: 1, autoLayout: true, manual: q2.manual });
-    expect(r2.pos.get(b)!.x).toBeGreaterThan(r2.pos.get(a)!.x);
+    expect(r2.pos.get(b)!.x).toBeLessThan(r2.pos.get(a)!.x);
+    expect(r2.pos.get(b)!.wrong).toEqual({ kind: 'before', other: a });
   });
 
   it('loose entries stay where they were put; connected unpinned ones are arranged', () => {

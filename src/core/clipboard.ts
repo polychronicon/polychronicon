@@ -6,7 +6,7 @@
 import { dateGroups, systemOf } from './cal/system';
 import { carryDate, type OwnDate, ownDate } from './dates';
 import { remapLinks } from './links';
-import { type Entry, isTimeTag, makeId, newEntry, type Project, readType, type Tag } from './model';
+import { type Entry, isTimeTag, makeId, type ManualPos, newEntry, type Project, readType, type Tag } from './model';
 import { isFormat } from './oldName';
 import { connect, type OpResult } from './ops';
 
@@ -28,6 +28,8 @@ export interface ClipEntry {
   /** position relative to the leftmost copied entry (canvas px and lanes) */
   dx: number;
   dlane: number;
+  /** it stands off its date, and so does a copy */
+  offDate?: true;
 }
 
 export interface Clip {
@@ -72,6 +74,7 @@ export function copyEntries(
       return date ? [[g.calendar, date] as const] : [];
     });
     if (own.length) c.own = Object.fromEntries(own);
+    if (p.manual[id]?.offDate) c.offDate = true;
     if (e.image) c.image = e.image;
     if (e.category) c.category = e.category;
     if (e.extra) c.extra = structuredClone(e.extra);
@@ -122,7 +125,8 @@ export interface PasteOptions {
   after?: string;
   /** where to put the group: canvas x of its leftmost entry and its lane */
   at?: { x: number; lane: number };
-  xToDay?: (x: number) => number;
+  /** the place at a canvas x */
+  placeAt?: (x: number) => Pick<ManualPos, 'tDay' | 'dx'>;
   /** image paths to swap (when pasting into another project) */
   imageMap?: Record<string, string | null>;
 }
@@ -186,7 +190,7 @@ export function pasteClip(p: Project, clip: Clip, opts: PasteOptions = {}): Past
     }
     entries[e.id] = e;
     idOf.set(c.key, e.id);
-    if (opts.at && opts.xToDay) manual[e.id] = { tDay: opts.xToDay(opts.at.x + c.dx), lane: opts.at.lane + c.dlane };
+    if (opts.at && opts.placeAt) manual[e.id] = { ...opts.placeAt(opts.at.x + c.dx), lane: opts.at.lane + c.dlane, ...(c.offDate ? { offDate: true } : {}) };
   }
   // Links in the text and tags that point at another copied entry now point at its copy.
   const newOf = new Map<string, string>();

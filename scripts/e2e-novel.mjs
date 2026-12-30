@@ -1960,7 +1960,9 @@ if (part('page')) {
   await redo();
   await shows(withTower, 'redo');
   await saved(withTower);
-  assert.deepEqual(await timeline(), linksThen, 'no connection changed');
+  const linksNow = await timeline();
+  assert.deepEqual(linksNow.links, linksThen.links, 'no connection changed');
+  for (const [id, place] of Object.entries(linksThen.manual ?? {})) assert.deepEqual(linksNow.manual[id], place, 'nor a place on the timeline');
   assert.deepEqual(await listOf('n2'), short, 'nor the other novel');
   await undo();
   await undo();

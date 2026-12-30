@@ -5,6 +5,7 @@ import { isAdditive, kbd } from './platform';
 import { chooseTickScale, describeSpan, generateTicks, labelsShown, type Tick } from '../core/cal/ticks';
 import { eraRows, stripEnd } from '../core/cal/eraSpans';
 import { dateLabel } from './dateLabel';
+import { Sign, whyWrong } from './WrongPlace';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult } from '../core/layout';
 import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
@@ -31,10 +32,14 @@ export interface Move {
   id: string;
   x: number;
   y: number;
+  /** dropped away from its date */
+  offDate: boolean;
 }
 
 /** Distance of a pinned (top/bottom) time axis from the edge of the canvas, in screen px. */
 export const AXIS_EDGE = 46;
+/** This close to its date, in screen px, a dragged card catches on it. */
+const CATCH = 24;
 /** Room left above the highest and below the lowest card when the middle button reaches the end, in screen px. */
 const PAN_EDGE = 16;
 
@@ -74,7 +79,7 @@ type Drag =
       kind: 'cards';
       anchor: string;
       ids: string[];
-      origin: Map<string, { x: number; y: number; dated: boolean }>;
+      origin: Map<string, { x: number; y: number; dateX?: number }>;
       startX: number;
       startY: number;
       dx: number;
@@ -217,10 +222,10 @@ export function Timeline(props: Props) {
     }
     const ids = current.includes(id) ? current : [id];
     if (!current.includes(id)) onSelect(selectEntries([id]));
-    const origin = new Map<string, { x: number; y: number; dated: boolean }>();
+    const origin = new Map<string, { x: number; y: number; dateX?: number }>();
     for (const i of ids) {
       const p = layout.pos.get(i);
-      if (p) origin.set(i, { x: p.x, y: p.y, dated: p.dated });
+      if (p) origin.set(i, { x: p.x, y: p.y, dateX: p.dateX });
     }
     host.current!.setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'cards', anchor: id, ids, origin, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false, collapseTo: current.length > 1 && current.includes(id) ? id : null });
@@ -313,12 +318,7 @@ export function Timeline(props: Props) {
       }
     } else if (d.kind === 'cards') {
       if (d.moved) {
-        props.onMoveMany(
-          d.ids.map((id) => {
-            const o = d.origin.get(id)!;
-            return { id, x: o.dated ? o.x : o.x + d.dx, y: o.y + d.dy };
-          }),
-        );
+        props.onMoveMany(d.ids.flatMap((id) => (d.origin.has(id) ? [{ id, ...draggedTo(d, id) }] : [])));
       } else if (d.collapseTo) onSelect(selectEntries([d.collapseTo]));
     } else if (d.kind === 'connect') {
       const target = entryUnder(e.clientX, e.clientY);
@@ -367,13 +367,30 @@ export function Timeline(props: Props) {
     props.onCreateAt(w.x - CARD_W / 2, w.y - CARD_H / 2);
   };
 
+  /**
+   * Where a dragged card is. Near its date it catches on it, or every drag up or down would put it a little off. When several are
+   * dragged, the one that is held decides that for all, so that they keep their distances.
+   */
+  const draggedTo = (d: Drag & { kind: 'cards' }, id: string) => {
+    const o = d.origin.get(id)!;
+    const held = d.origin.get(d.anchor)!;
+    const near = (dx: number) => Math.abs(dx) * viewport.scale <= CATCH;
+    let dx = d.dx;
+    if (held.dateX !== undefined) {
+      if (near(held.x + dx - held.dateX)) dx = held.dateX - held.x;
+    } else if (near(dx) && [...d.origin.values()].some((q) => q.dateX !== undefined)) dx = 0;
+    const x = o.x + dx;
+    const offDate = o.dateX !== undefined && Math.abs(x - o.dateX) > 0.5;
+    return { x: offDate || o.dateX === undefined ? x : o.dateX, y: o.y + d.dy, offDate };
+  };
+
   // ---- derived geometry
   const posOf = (id: string) => {
     const p = layout.pos.get(id);
     if (!p) return p;
     if (drag?.kind === 'cards' && drag.moved && drag.origin.has(id)) {
-      const o = drag.origin.get(id)!;
-      return { ...p, x: o.dated ? o.x : o.x + drag.dx, y: o.y + drag.dy };
+      const { x, y, offDate } = draggedTo(drag, id);
+      return { ...p, x, y, wrong: offDate ? ({ kind: 'date' } as const) : p.wrong?.kind === 'date' ? undefined : p.wrong };
     }
     return p;
   };
@@ -422,7 +439,7 @@ export function Timeline(props: Props) {
   const datedRange = useMemo(() => {
     let minD = Infinity;
     let maxD = -Infinity;
-    for (const p of layout.pos.values()) if (p.dated) (minD = Math.min(minD, p.x)), (maxD = Math.max(maxD, p.x));
+    for (const p of layout.pos.values()) if (p.dateX !== undefined) (minD = Math.min(minD, p.dateX)), (maxD = Math.max(maxD, p.dateX));
     if (minD === Infinity) return { from: -Infinity, to: Infinity, leftLabel: -Infinity, rightLabel: Infinity };
     let leftUndated = -Infinity;
     let rightUndated = Infinity;
@@ -705,6 +722,7 @@ export function Timeline(props: Props) {
               entry={e}
               x={p.x}
               y={p.y}
+              why={p.wrong ? whyWrong(project, e.id, p.wrong) : null}
               pinned={!!layout.pos.get(e.id)?.pinned && project.view.autoLayout}
               selected={sel.has(e.id)}
               extraClass={connectState}
@@ -817,6 +835,8 @@ function Card(props: {
   y: number;
   selected: boolean;
   pinned: boolean;
+  /** what is wrong with its place */
+  why: string | null;
   dragging: boolean;
   extraClass: string;
   onPointerDown: (e: React.PointerEvent) => void;
@@ -842,6 +862,7 @@ function Card(props: {
       <div className="card-shade" />
       <div className="card-top">
         <span className="card-type">{TYPE_LABEL[e.type]}</span>
+        {props.why && <Sign why={props.why} />}
         <span className={`card-date ${date ? '' : 'undated'}`}>
           {props.pinned && <span className="pin" title="Excluded from auto-arrange">📌</span>}
           {label ? <span title={label.title}>{label.text}</span> : 'undated'}

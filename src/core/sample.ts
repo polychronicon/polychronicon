@@ -7,6 +7,7 @@ import { DEFAULT_FORMATS } from './cal/types';
 import { tagsForLocal } from './dates';
 import { makeId } from './id';
 import { connect, setTags } from './ops';
+import { takeOverPlaces } from './places';
 import { type EntryType, newEntry, newProject, type Project, type Tag } from './model';
 
 export function sampleProject(name = 'Sample World'): Project {
@@ -46,7 +47,7 @@ export function sampleProject(name = 'Sample World'): Project {
   elven.festivals = [{ id: 'moonfeast', name: 'Moonfeast', rule: { kind: 'moon', moon: elvenMoon.id, phase: 'full', item: 0, day: 1 }, every: 1, offset: 0 }];
 
   p = { ...p, calendars: [aldmoor, elven], view: { ...p.view, calendar: aldmoor.id } };
-  p.view = { ...p.view, pxPerDay: 0.004, autoLayout: true, scaleMode: 'compact', axisAlign: 'middle' };
+  p.view = { ...p.view, pxPerDay: 0.004, autoLayout: false, scaleMode: 'compact', axisAlign: 'middle' };
 
   const ids: Record<string, string> = {};
   const add = (key: string, title: string, type: EntryType, tags: Tag[], body = '') => {
@@ -111,5 +112,5 @@ export function sampleProject(name = 'Sample World'): Project {
   link('s1', 's3', 'The council learns the letter is missing.');
   link('s2', 's4');
   link('s3', 's4');
-  return p;
+  return takeOverPlaces(p, true); // arranged once, and then left alone
 }

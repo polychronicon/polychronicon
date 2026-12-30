@@ -21,6 +21,7 @@ import { type Conflict, copyOf, dated, readDate, sameContent, type Settled, take
 import { inCircles } from './graph';
 import { defaultWorkspace, ENTRY_TYPES, readType, type WorkspaceState } from './model';
 import { isFormat, isOldFormat } from './oldName';
+import { takeOverPlaces } from './places';
 import { isBlank } from './synced';
 import { type Aside, type Entry, FORMAT_ID, FORMAT_VERSION, type Link, makeId, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
 
@@ -267,7 +268,7 @@ export function serializeProject(p: Project): Record<string, string> {
         categories: p.categories,
         view: {
           pxPerDay: p.view.pxPerDay,
-          autoLayout: p.view.autoLayout,
+          ...(p.view.autoLayout ? { arrange: true } : {}),
           scaleMode: p.view.scaleMode,
           axisAlign: p.view.axisAlign,
           workspace: aside?.tabs?.shown === workspace.panes ? { ...workspace, panes: aside.tabs.inFile } : workspace,
@@ -329,13 +330,17 @@ export function parseProject(files: Record<string, string>): Project {
   const links = putAside(allLinks, (l) => there(l) && !circles.has(l), linkId);
   const allPlaces = Object.entries((tl.manual && typeof tl.manual === 'object' ? tl.manual : {}) as Record<string, any>)
     .filter(([, m]) => typeof m?.tDay === 'number' && typeof m?.lane === 'number')
-    .map(([id, m]): [string, ManualPos] => [id, m.pinned === true ? { tDay: m.tDay, lane: m.lane, pinned: true } : { tDay: m.tDay, lane: m.lane }]);
+    .map(([id, m]): [string, ManualPos] => [
+      id,
+      { tDay: m.tDay, ...(typeof m.dx === 'number' ? { dx: m.dx } : {}), lane: m.lane, ...(m.pinned === true ? { pinned: true } : {}), ...(m.offDate === true ? { offDate: true } : {}) },
+    ]);
   const manual = putAside(allPlaces, ([id]) => !!entries[id], placeId);
 
   const novels = parseNovels(files);
   const workspace = parseWorkspace(proj.view?.workspace, (id) => !!entries[id], novels);
   const inFile = parseWorkspace(proj.view?.workspace, () => true, novels).panes;
   const aside: Aside = { links: links.aside, manual: manual.aside };
+  if (files[TIMELINE_FILE] === undefined) aside.noTimeline = true;
   if (inFile.some((x, i) => x.tabs.length !== workspace.panes[i].tabs.length)) aside.tabs = { shown: workspace.panes, inFile };
 
   // calendars: version 1 had a single `calendar`
@@ -364,7 +369,7 @@ export function parseProject(files: Record<string, string>): Project {
   const viewCal = typeof proj.view?.calendar === 'string' && ids.has(proj.view.calendar) ? proj.view.calendar : calendars[0].id;
   const prevCal = typeof proj.view?.prevCalendar === 'string' && ids.has(proj.view.prevCalendar) ? proj.view.prevCalendar : undefined;
 
-  return {
+  const project: Project = {
     name: typeof proj.name === 'string' ? proj.name : 'Untitled project',
     calendars,
     matches,
@@ -384,11 +389,11 @@ export function parseProject(files: Record<string, string>): Project {
     entries,
     links: links.shown,
     manual: Object.fromEntries(manual.shown),
-    ...(aside.links.length || aside.manual.length || aside.tabs ? { aside } : {}),
+    ...(aside.links.length || aside.manual.length || aside.tabs || aside.noTimeline ? { aside } : {}),
     novels,
     view: {
       pxPerDay: typeof proj.view?.pxPerDay === 'number' && proj.view.pxPerDay > 0 ? proj.view.pxPerDay : 0.5,
-      autoLayout: proj.view?.autoLayout !== false,
+      autoLayout: proj.view?.arrange === true,
       scaleMode: proj.view?.scaleMode === 'true' ? 'true' : 'compact',
       axisAlign: proj.view?.axisAlign === 'top' || proj.view?.axisAlign === 'bottom' ? proj.view.axisAlign : 'middle',
       workspace,
@@ -396,6 +401,9 @@ export function parseProject(files: Record<string, string>): Project {
       ...(prevCal ? { prevCalendar: prevCal } : {}),
     },
   };
+  // Up to 1.0.1 `autoLayout` was in every file, on or off. That it is on says nothing: it was so from the start.
+  const before = proj.view?.arrange === undefined && (typeof proj.view?.autoLayout === 'boolean' || !(proj.version >= FORMAT_VERSION));
+  return before && !aside.noTimeline ? takeOverPlaces(project, proj.view?.autoLayout !== false) : project;
 }
 
 /** What `openProject` makes of the files in a folder. */

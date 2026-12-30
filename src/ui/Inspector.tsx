@@ -4,12 +4,14 @@ import { systemOf } from '../core/cal/system';
 import { DateEditor } from './DateEditor';
 import { backlinks, matchEntries } from '../core/links';
 import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Project, startsOnTimeline, type Tag, TIME_TAG_TYPES } from '../core/model';
+import type { NodePos } from '../core/layout';
 import { ALIAS_TYPE } from '../core/tagTypes';
 import { api } from '../platform/api';
 import { type Selection, selectEntries } from './Timeline';
 import { TitleField } from './TitleField';
 import { useAsset } from './useAsset';
 import { useWhenNew } from './useWhenNew';
+import { Sign, whyWrong } from './WrongPlace';
 
 interface Props {
   root: string;
@@ -43,6 +45,8 @@ interface Props {
   onNewCategory: (ids: string[]) => void;
   isPinned: (id: string) => boolean;
   onSetPinned: (ids: string[], pinned: boolean) => void;
+  wrongPlace: (id: string) => NonNullable<NodePos['wrong']> | null;
+  onPutBack: (id: string) => void;
   onSetHidden: (ids: string[], hidden: boolean) => void;
   onLinkNote: (id: string, note: string) => void;
   onDeleteLink: (id: string) => void;
@@ -224,6 +228,8 @@ function EntryPanel(props: Props & { entry: Entry }) {
   const back = useMemo(() => backlinks(project, entry.id), [project, entry.id]);
   const tagTypeOptions = project.tagTypes;
 
+  const wrong = props.wrongPlace(entry.id);
+
   const incoming = project.links.filter((l) => l.target === entry.id);
   const outgoing = project.links.filter((l) => l.source === entry.id);
   const title = (id: string) => project.entries[id]?.title || 'Untitled';
@@ -303,6 +309,17 @@ function EntryPanel(props: Props & { entry: Entry }) {
       </section>
 
       <DateEditor project={project} entry={entry} onSetTags={props.onSetTags} onDropped={props.onDateDropped} />
+      {wrong && (
+        <section className="wrong" data-testid="wrong-place">
+          <Sign why="" />
+          <div>
+            {whyWrong(project, entry.id, wrong)}{' '}
+            <button className="linklike" onClick={() => props.onPutBack(entry.id)} data-testid="put-back">
+              {wrong.kind === 'date' ? 'Back to its date' : 'Back to its place'}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section>
         <label className="field-label">Tags</label>

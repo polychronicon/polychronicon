@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import logo from '../../build/logo-with-name.svg';
-import { buildGraph } from '../core/graph';
 import { type Clip, copyEntries, insertOnLink, parseClip, pasteClip, serializeClip, setTypes } from '../core/clipboard';
 import { addCategory, deleteCategory, type Group, moveCategory, renameCategory, setCategory } from '../core/categories';
-import { AXIS_HALF, CARD_H, CARD_W, clampLane, keepInPlace, layoutTimeline, STEP_PX, yToLane } from '../core/layout';
+import { AXIS_HALF, CARD_H, CARD_W, clampLane, keepInPlace, placeAt, STEP_PX, yToLane, zoomToFit } from '../core/layout';
 import { type Entry, ENTRY_TYPES, type EntryType, makeId, type ManualPos, type PaneLayout, type Place, type Project, newProject, VISIBLE_PANES, type WorkspaceState } from '../core/model';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Editor } from '@tiptap/react';
@@ -16,6 +15,7 @@ import { insertScenes } from '../core/novel';
 import { addScenes, newScene } from '../core/novelDoc';
 import { follow, timelineOrder } from '../core/order';
 import * as ops from '../core/ops';
+import { arrangeByHand, backToPlace, keepPlaces, layoutOf } from '../core/places';
 import { sampleProject } from '../core/sample';
 import { api } from '../platform/api';
 import { Conflicts } from './Conflicts';
@@ -168,7 +168,7 @@ function useTimelineOrder(p: Project): string[] {
 
 function Workspace({
   project,
-  store,
+  store: outer,
   toast,
   settings,
   updateSettings,
@@ -180,6 +180,11 @@ function Workspace({
   settings: Settings;
   updateSettings: (p: Partial<Settings>) => void;
 }) {
+  // Whatever changes the project here, every card keeps its place, and a new one gets one.
+  const { update: change0, restore: restore0 } = outer;
+  const update = useCallback<Store['update']>((fn, opts) => change0((p) => keepPlaces(p, fn(p)), opts), [change0]);
+  const restore = useCallback<Store['restore']>((make) => restore0((p) => keepPlaces(p, make(p))), [restore0]);
+  const store = { ...outer, update, restore };
   const root = store.root!;
   const [selection, setSelection] = useState<Selection>(null);
   const [viewport, setViewportRaw] = useState<Viewport>({ x: 120, y: 360, scale: 1 });
@@ -216,20 +221,7 @@ function Workspace({
 
   const layoutFor = useCallback(
     (p: Project, pxPerDay = p.view.pxPerDay, autoLayout = p.view.autoLayout, axisHalf = AXIS_HALF) =>
-      layoutTimeline({
-        axisHalf,
-        // hidden entries are left out; the cards around them stay in order through bridges
-        graph: (() => {
-          const v = timelineView(p);
-          return buildGraph(v.visible, [...v.links, ...v.bridges.map((b) => ({ id: b.id, source: b.source, target: b.target, note: '' }))]);
-        })(),
-        dayOf: ops.dayOfFn(p),
-        pxPerDay,
-        autoLayout,
-        manual: p.manual,
-        scaleMode: p.view.scaleMode,
-        axisAlign: p.view.axisAlign,
-      }),
+      layoutOf(p, { axisHalf, pxPerDay, autoLayout }),
     [],
   );
   // Keep the band around the time axis, with the strip of the eras, readable at any view zoom.
@@ -449,7 +441,7 @@ function Workspace({
   // ---- positions <-> stored spots
   const toSpot = useCallback(
     (x: number, y: number, pinned = false): ManualPos => {
-      const spot: ManualPos = { tDay: layout.scale.xToDay(x), lane: clampLane(yToLane(y, axisHalf), align) };
+      const spot: ManualPos = { ...placeAt(layout.scale, x), lane: clampLane(yToLane(y, axisHalf), align) };
       if (pinned) spot.pinned = true;
       return spot;
     },
@@ -467,10 +459,7 @@ function Workspace({
       let px = p.view.pxPerDay;
       const dayOf = ops.dayOfFn(p);
       const days = timelineView(p).visible.map(dayOf).filter((d): d is number => d !== null);
-      if (days.length > 1 && p.view.scaleMode === 'true') {
-        const span = Math.max(...days) - Math.min(...days);
-        if (span > 0) px = Math.min(300, Math.max(1e-7, (W * 0.8 - CARD_W) / span));
-      }
+      if (p.view.scaleMode === 'true') px = zoomToFit(days, W) ?? px;
       const half = axisHalfAt(p, 1);
       const l = layoutFor(p, px, p.view.autoLayout, half);
       const xs = [...l.pos.values()];
@@ -584,10 +573,13 @@ function Workspace({
       for (const id of list) {
         const pos = layout.pos.get(id);
         if (pinned) {
-          if (pos) manual[id] = toSpot(pos.x, pos.y, true);
+          if (pos) manual[id] = { ...toSpot(pos.own, pos.y, true), ...(pos.wrong?.kind === 'date' ? { offDate: true } : {}) };
         } else if (manual[id]) {
           if (p.view.autoLayout) delete manual[id];
-          else manual[id] = { tDay: manual[id].tDay, lane: manual[id].lane };
+          else {
+            const { pinned: _, ...rest } = manual[id];
+            manual[id] = rest;
+          }
         }
       }
       return { ...p, manual };
@@ -596,9 +588,18 @@ function Workspace({
   const moveMany = (moves: Move[]) =>
     store.update((p) => {
       const manual = { ...p.manual };
-      for (const m of moves) manual[m.id] = toSpot(m.x, m.y, p.view.autoLayout || !!p.manual[m.id]?.pinned);
+      for (const m of moves) {
+        manual[m.id] = toSpot(m.x, m.y, p.view.autoLayout || !!p.manual[m.id]?.pinned);
+        if (m.offDate) manual[m.id].offDate = true;
+      }
       return { ...p, manual };
     });
+  const putBack = (list: string[]) => store.update((p) => backToPlace(p, list));
+  const backItem = (list: string[]): MenuItem[] => {
+    const kinds = list.flatMap((id) => layout.pos.get(id)?.wrong?.kind ?? []);
+    if (!kinds.length || !onTimeline) return [];
+    return [{ label: kinds.every((k) => k === 'date') ? (kinds.length > 1 ? 'Back to their dates' : 'Back to its date') : kinds.length > 1 ? 'Back to their places' : 'Back to its place', onSelect: () => putBack(list), testId: 'cm-back' }];
+  };
 
   // ---- clipboard
   const copy = async (list: string[], cut = false) => {
@@ -634,7 +635,7 @@ function Workspace({
           }
         }
     }
-    const r = change((p) => pasteClip(p, clip, { ...opts, xToDay: layout.scale.xToDay, imageMap }));
+    const r = change((p) => pasteClip(p, clip, { ...opts, placeAt: (x) => placeAt(layout.scale, x), imageMap }));
     if (!r) return toast(`The paste was not finished, because “${project.name}” was closed while its pictures were copied.`, 'error');
     if (!r.ok) return toast(r.reason, 'error');
     setSelection(selectEntries(r.ids));
@@ -668,18 +669,13 @@ function Workspace({
       store.update((p) => ({ ...p, view: { ...p.view, autoLayout: true } }));
       return;
     }
-    // Entering manual mode: entries without a spot start where auto-arrange put them.
-    store.update((p) => {
-      const manual = { ...p.manual };
-      for (const [id, q] of layout.pos) if (!manual[id]) manual[id] = toSpot(q.x, q.y);
-      return { ...p, manual, view: { ...p.view, autoLayout: false } };
-    });
+    store.update(arrangeByHand); // a card without a place of its own gets the one where auto-arrange put it
   };
   const rearrange = () =>
     store.update((p) => {
       const auto = layoutFor(p, p.view.pxPerDay, true, axisHalf);
-      const manual: Project['manual'] = {};
-      for (const [id, q] of auto.pos) manual[id] = toSpot(q.x, q.y, !!p.manual[id]?.pinned);
+      const manual = { ...p.manual }; // a hidden card keeps its place
+      for (const [id, q] of auto.pos) manual[id] = { ...toSpot(q.own, q.y, !!p.manual[id]?.pinned), ...(q.wrong?.kind === 'date' ? { offDate: true } : {}) };
       return { ...p, manual };
     });
   const releaseAllPins = () =>
@@ -844,6 +840,7 @@ function Workspace({
         { separator: true },
         ...novelItems(list),
         typeRow(list),
+        ...backItem(list),
         pinItem(list),
         hideItem(list),
         { separator: true },
@@ -881,6 +878,7 @@ function Workspace({
       { separator: true },
       ...novelItems([id]),
       typeRow([id]),
+      ...backItem([id]),
       pinItem([id]),
       hideItem([id]),
       { separator: true },
@@ -1357,6 +1355,8 @@ function Workspace({
             onNewCategory={(list) => askNewCategory(list)}
             isPinned={isPinned}
             onSetPinned={setPinned}
+            wrongPlace={(id) => layout.pos.get(id)?.wrong ?? null}
+            onPutBack={(id) => putBack([id])}
             onSetHidden={setHidden}
             onLinkNote={(id, note) => apply((p) => ops.setLinkNote(p, id, note), { coalesce: `note:${id}` })}
             onDeleteLink={(id) => apply((p) => ops.disconnect(p, id))}

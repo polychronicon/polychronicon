@@ -204,7 +204,8 @@ await settle(300);
 assert.equal(await cards('Rumours in the market').count(), 0, 'both deleted');
 step('Shift+drag box-selects; Delete removes the whole selection');
 
-// 8. Per-entry exclude from auto-arrange
+// 8. Per-entry exclude from auto-arrange, which is off until it is turned on
+await win.getByTestId('auto-toggle').check();
 await reveal('The Ember Pact');
 await card('The Ember Pact').click();
 await win.getByTestId('follow-auto').uncheck();
@@ -218,6 +219,7 @@ await win.getByTestId('cm-follow').click();
 await settle();
 tl = await readTl();
 assert.ok(!tl.manual[pact]?.pinned, 'unpinned');
+await win.getByTestId('auto-toggle').uncheck();
 step('an entry can be excluded from and returned to auto-arrange');
 
 // 9. Insert entry on a connection

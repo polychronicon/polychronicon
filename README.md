@@ -46,7 +46,7 @@ from then still work: see [Projects from before v0.9](#projects-from-before-v09)
 3. To make an installer and a portable zip: `npm run dist:win` (output in `release/`).
 
 Other commands: `npm run build` (makes the app without opening it), `npm test` (unit tests), `npm run e2e` (builds, then
-drives the real app through all thirteen suites; needs a display, but its windows stay out of sight), `npm run typecheck`,
+drives the real app through all fourteen suites; needs a display, but its windows stay out of sight), `npm run typecheck`,
 `npm run icons` (makes the icon files again from the drawings in `build/`). On a Mac the commands are the same (not tried yet);
 see [macOS](#macos).
 
@@ -65,8 +65,9 @@ To work on the app, begin with `CLAUDE.md` and `docs/INDEX.md`: the rules, and a
 - Scroll to zoom through time, Ctrl+scroll to zoom the view, drag empty space to pan, F to fit.
 - **Compact** squeezes long empty stretches of history (the axis shows how much time each
   squeezed gap covers); **True scale** keeps time strictly proportional.
-- Turn **Auto-arrange** off to place cards by hand. Dated cards keep their date and only move
-  up or down; nothing can be dragged out of order. **Re-arrange** resets the hand placement.
+- Drag a card to place it. A dated card that is dragged away from its date gets an orange sign, and
+  **Back to its date** in the side panel or the right-click menu returns it. **Re-arrange** tidies up all cards.
+- Turn **Auto-arrange** on to let the app place the cards.
 - With auto-arrange on, moving a card excludes it from auto-arrange (📌). Untick **Follow
   auto-arrange** in the side panel, or use the right-click menu, to exclude or return any card.
 - **Right-click** the canvas, a card or a connection for its options: new entry here, paste here,
@@ -420,7 +421,7 @@ of the window and the words added to the dictionary are copied from the old sett
 - `src/core/cal/` — the calendar engine: rule counters, year structures and reforms, layers (weeks, eras, moons, …), checks, templates, several calendars and matching
 - `src/ui/` — React interface: timeline canvas, inspector, app shell; `src/ui/calendar/` is the calendar editor
 - `electron/` — the desktop shell: file access, dialogs, saving on close
-- `scripts/e2e*.mjs` — end-to-end tests that drive the real app (`npm run e2e` runs all thirteen)
+- `scripts/e2e*.mjs` — end-to-end tests that drive the real app (`npm run e2e` runs all fourteen)
 - `build/` — the logo, and the icon files and the picture of the installer made from it with `npm run icons`; and `installer.nsh`, what the installer for Windows does before it installs
 - `scripts/licenses.mjs` — collects the license texts of the packages in the app, each time that it is packed
 - `website/` — the web page and the guide on the web; the app does not use it

@@ -42,6 +42,8 @@ export interface TimeScale {
   mode: ScaleMode;
   pxPerDay: number;
   originDay: number;
+  /** the last date in use; null when there is none */
+  lastDay: number | null;
   segments: Segment[];
   dayToX(d: number): number;
   xToDay(x: number): number;
@@ -108,7 +110,29 @@ export function makeTimeScale(days: number[], pxPerDay: number, mode: ScaleMode,
     const s = segments.find((g) => d <= g.d1) ?? segments[segments.length - 1];
     return (s.x1 - s.x0) / Math.max(1e-9, s.d1 - s.d0);
   };
-  return { mode, pxPerDay, originDay, segments, dayToX, xToDay, localPx };
+  return { mode, pxPerDay, originDay, lastDay: uniq.length ? lastDay : null, segments, dayToX, xToDay, localPx };
+}
+
+/** Where a place is on the canvas. */
+export function placeX(scale: TimeScale, m: Pick<ManualPos, 'tDay' | 'dx'>): number {
+  if (m.dx === undefined) return scale.dayToX(m.tDay);
+  if (scale.lastDay === null) return m.dx;
+  return m.dx + scale.dayToX(Math.min(scale.lastDay, Math.max(scale.originDay, m.tDay)));
+}
+
+/** The place at `x`: a moment between the first and the last date, and a distance to the nearest of those outside. */
+export function placeAt(scale: TimeScale, x: number): Pick<ManualPos, 'tDay' | 'dx'> {
+  if (scale.lastDay === null) return { tDay: 0, dx: x };
+  const end = scale.dayToX(scale.lastDay);
+  if (x < 0) return { tDay: scale.originDay, dx: x };
+  if (x > end) return { tDay: scale.lastDay, dx: x - end };
+  return { tDay: scale.xToDay(x) };
+}
+
+/** The zoom at which all dates fit in the true scale, in a window `width` wide. Null: there are no two dates. */
+export function zoomToFit(days: number[], width: number): number | null {
+  const span = days.length > 1 ? Math.max(...days) - Math.min(...days) : 0;
+  return span > 0 ? Math.min(300, Math.max(1e-7, (width * 0.8 - CARD_W) / span)) : null;
 }
 
 export interface NodePos {
@@ -116,6 +140,14 @@ export interface NodePos {
   y: number;
   lane: number;
   dated: boolean;
+  /** where a card with a date stands when it is at that date */
+  dateX?: number;
+  /** where its place is. It can stand further right, when there is no room beside a card before it at this zoom. This is what is saved */
+  own: number;
+  /** what does not fit about its place: it is off its date, or on the wrong side of a card that it is connected with */
+  wrong?: { kind: 'date' } | { kind: 'before' | 'after'; other: string };
+  /** its place was no longer right after a change of dates, and is worked out anew (`stoodRight`) */
+  moved?: boolean;
   /** keeps its own spot instead of being auto-arranged */
   held?: boolean;
   /** explicitly excluded from auto-arrange */
@@ -132,6 +164,10 @@ export interface LayoutInput {
   /** half-height of the clear band around the time axis, in canvas units */
   axisHalf?: number;
   axisAlign?: AxisAlign;
+  /** place the cards as version 1.0.1 did, to take over where they stand */
+  asBefore?: boolean;
+  /** cards without a date that stood on the right side of the cards they are connected with: one that no longer does goes there */
+  stoodRight?: Set<string>;
 }
 
 export interface LayoutResult {
@@ -171,17 +207,22 @@ export function keepInPlace(was: LayoutResult, now: LayoutResult, middle: number
   if (a.originDay === b.originDay && a.segments.length === b.segments.length && a.segments.every((s, i) => s.d1 === b.segments[i].d1 && s.x1 === b.segments[i].x1)) return 0;
   const both = [...now.pos].flatMap(([id, q]) => (was.pos.has(id) ? [{ p: was.pos.get(id)!, q }] : []));
   // best a card whose date stayed; when the only date is new or changed, that card itself; without any date, any card
-  const stayed = both.filter(({ p, q }) => p.dated && q.dated && Math.abs(a.xToDay(p.x) - b.xToDay(q.x)) < 1e-3);
+  const stayed = both.filter(({ p, q }) => p.dated && q.dated && p.x === p.dateX && q.x === q.dateX && Math.abs(a.xToDay(p.x) - b.xToDay(q.x)) < 1e-3);
   const dated = both.filter(({ q }) => q.dated);
   const off = (x: number) => Math.abs(x + CARD_W / 2 - middle);
   const [best] = (stayed.length ? stayed : dated.length ? dated : both).sort((m, n) => off(m.p.x) - off(n.p.x));
   return best ? best.p.x - best.q.x : 0;
 }
 
-/** Horizontal positions only (auto mode). */
-export function computeX(input: LayoutInput, order: string[], scale: TimeScale): Map<string, number> {
+/**
+ * Horizontal positions only (auto mode). `own`: the same as moments, so cards between two dates that are too close at this zoom
+ * stand between them there. `tight`: those cards.
+ */
+function computeX(input: LayoutInput, order: string[], scale: TimeScale): { xs: Map<string, number>; own: Map<string, number>; tight: Set<string> } {
   const { graph, dayOf } = input;
   const xs = new Map<string, number>();
+  const own = new Map<string, number>();
+  const tight = new Set<string>();
   const dayX = (d: number) => scale.dayToX(d);
 
   // Forward pass: nearest dated ancestor (by x) and steps from it; or rank from a root.
@@ -225,17 +266,24 @@ export function computeX(input: LayoutInput, order: string[], scale: TimeScale):
     const d = dayOf(id);
     if (d !== null) {
       xs.set(id, dayX(d));
+      own.set(id, dayX(d));
       continue;
     }
     const f = fwd.get(id)!;
     const b = bwd.get(id)!;
     let x: number;
+    let at: number | null = null;
     if (f.ax !== null && b.bx !== null) {
       const span = b.bx - f.ax;
       x = span >= (f.steps + b.steps) * MIN_ORDER_GAP ? f.ax + (span * f.steps) / (f.steps + b.steps) : f.ax + f.steps * MIN_ORDER_GAP;
+      if (span >= 0 && span < (f.steps + b.steps) * MIN_ORDER_GAP) {
+        at = f.ax + (span * f.steps) / (f.steps + b.steps);
+        tight.add(id);
+      }
     } else if (f.ax !== null) x = f.ax + f.steps * STEP_PX;
     else if (b.bx !== null) x = b.bx - b.steps * STEP_PX;
     else x = f.steps * STEP_PX;
+    own.set(id, Math.max(at ?? x, ...graph.preds.get(id)!.map((p) => (dayOf(p) === null ? own.get(p)! : -Infinity))));
     // Never left of a predecessor.
     for (const p of graph.preds.get(id)!) {
       const px = xs.get(p);
@@ -243,7 +291,7 @@ export function computeX(input: LayoutInput, order: string[], scale: TimeScale):
     }
     xs.set(id, x);
   }
-  return xs;
+  return { xs, own, tight };
 }
 
 /**
@@ -411,7 +459,7 @@ function placeLanes(
 
   // 5. Loose cards, which stay off every connection that runs within a row.
   for (const id of order)
-    for (const p of graph.preds.get(id)!) if (lanes.get(p) === lanes.get(id)) add(lines, lanes.get(id)!, xs.get(p)!, xs.get(id)! + W);
+    for (const p of graph.preds.get(id)!) if (lanes.get(p) === lanes.get(id)) add(lines, lanes.get(id)!, Math.min(xs.get(p)!, xs.get(id)!), Math.max(xs.get(p)!, xs.get(id)!) + W);
   for (const id of sorted) {
     if (held(id) || !loose(id)) continue;
     const x = xs.get(id)!;
@@ -431,7 +479,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   const axisHalf = input.axisHalf ?? AXIS_HALF;
   const originDay = scale.originDay;
   const hasDates = days.length > 0;
-  const autoX = computeX(input, order, scale);
+  const { xs: autoX, own: autoOwn, tight } = computeX(input, order, scale);
 
   // "Held" entries keep their own spot: everything placed by hand in manual mode, and in
   // auto mode the entries excluded from auto-arrange (pinned) plus loose, unconnected
@@ -443,27 +491,79 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     return !autoLayout || !!m.pinned || isLoose(id);
   };
 
-  // x in order: held entries from their spot or date, the rest from auto placement; never left of a predecessor.
-  const xs = new Map<string, number>();
+  // Where a card with a date stands when it is at that date: there, but never closer to a dated card before it than there is room for.
+  const dateX = new Map<string, number>();
+  const push = new Map<string, number>();
   for (const id of order) {
-    const dated = dayOf(id) !== null;
-    let x = held(id) && !dated ? scale.dayToX(manual[id].tDay) : autoX.get(id)!;
-    for (const p of graph.preds.get(id)!) {
-      const px = xs.get(p);
-      if (px !== undefined && x < px + MIN_ORDER_GAP) x = px + MIN_ORDER_GAP;
-    }
-    xs.set(id, x);
+    const from = Math.max(-Infinity, ...graph.preds.get(id)!.map((p) => (push.get(p) ?? -Infinity) + MIN_ORDER_GAP));
+    if (dayOf(id) !== null) dateX.set(id, Math.max(autoX.get(id)!, from));
+    push.set(id, dateX.get(id) ?? from);
   }
-  // Undated held entries must also stay left of dated successors.
-  for (let i = order.length - 1; i >= 0; i--) {
-    const id = order[i];
-    if (!held(id) || dayOf(id) !== null) continue;
-    for (const sId of graph.succs.get(id)!) {
-      if (dayOf(sId) === null) continue;
-      const sx = xs.get(sId)!;
-      if (xs.get(id)! > sx - MIN_ORDER_GAP) {
+  // With auto-arrange on, only a card with a pin stays off its date.
+  const offDate = (id: string) => dateX.has(id) && !!manual[id]?.offDate && !input.asBefore && (!autoLayout || !!manual[id].pinned);
+
+  const xs = new Map<string, number>();
+  const autoArranged = (id: string) => autoLayout && !dateX.has(id) && !held(id);
+  const own = new Map<string, number>();
+  const wrong = new Map<string, NodePos['wrong']>();
+  const moved = new Set<string>();
+  if (input.asBefore) placeAsBefore();
+  else for (const id of order) xs.set(id, place(id));
+
+  function place(id: string): number {
+    const at = ownPlace(id);
+    own.set(id, at);
+    if (dateX.has(id)) return offDate(id) ? at : dateX.get(id)!;
+    // Beside a card that had to make room, on the same side of it as in time.
+    const preds = wrong.has(id) ? [] : graph.preds.get(id)!.filter((p) => !offDate(p) && (tight.has(id) || autoArranged(id) || xs.get(p)! > own.get(p)!));
+    return Math.max(autoArranged(id) ? autoX.get(id)! : at, ...preds.map((p) => xs.get(p)! + MIN_ORDER_GAP));
+  }
+
+  /** Sides are told by the places themselves and not by where the cards stand, so that nothing is wrong at one zoom and right at another. */
+  function ownPlace(id: string): number {
+    if (dateX.has(id)) {
+      if (!offDate(id)) return autoX.get(id)!;
+      wrong.set(id, { kind: 'date' });
+      return placeX(scale, manual[id]);
+    }
+    const preds = graph.preds.get(id)!;
+    const lo = Math.max(-Infinity, ...preds.map((p) => own.get(p)!));
+    const auto = autoOwn.get(id)!;
+    if (held(id)) {
+      const x = placeX(scale, manual[id]);
+      // A card off its date has a mark of its own, so it makes no other card wrong.
+      const before = preds.find((p) => !offDate(p) && x < own.get(p)! - 0.5);
+      const after = graph.succs.get(id)!.find((s) => dateX.has(s) && !offDate(s) && x > autoX.get(s)! + 0.5);
+      const other = before ?? after;
+      if (other === undefined) return x;
+      if (!input.stoodRight?.has(id)) {
+        wrong.set(id, { kind: before ? 'before' : 'after', other });
+        return x;
+      }
+      moved.add(id);
+    } else if (autoLayout) return Math.max(auto, lo);
+    // Without a place of its own: as auto-arrange has it, unless the cards around it were put somewhere else. Then beside those.
+    const hi = Math.min(Infinity, ...graph.succs.get(id)!.map((s) => (dateX.has(s) && !offDate(s) ? autoX.get(s)! : manual[s] ? placeX(scale, manual[s]) : Infinity)));
+    if (auto >= lo && auto <= hi && (tight.has(id) || (auto > lo && auto < hi))) return auto;
+    if (hi > lo && lo > -Infinity && hi < Infinity) return (lo + hi) / 2;
+    return lo > -Infinity ? lo + STEP_PX : hi - STEP_PX;
+  }
+
+  /** Up to 1.0.1 a card was never left of one before it, whatever its place or its date. */
+  function placeAsBefore() {
+    for (const id of order) {
+      let x = held(id) && dayOf(id) === null ? placeX(scale, manual[id]) : autoX.get(id)!;
+      for (const p of graph.preds.get(id)!) x = Math.max(x, (xs.get(p) ?? -Infinity) + MIN_ORDER_GAP);
+      own.set(id, held(id) ? x : autoOwn.get(id)!);
+      xs.set(id, x);
+    }
+    for (const id of [...order].reverse()) {
+      if (!held(id) || dayOf(id) !== null) continue;
+      for (const s of graph.succs.get(id)!) {
+        if (dayOf(s) === null || xs.get(id)! <= xs.get(s)! - MIN_ORDER_GAP) continue;
         const lower = Math.max(-Infinity, ...graph.preds.get(id)!.map((q) => xs.get(q)! + MIN_ORDER_GAP));
-        xs.set(id, Math.max(lower, sx - MIN_ORDER_GAP));
+        xs.set(id, Math.max(lower, xs.get(s)! - MIN_ORDER_GAP));
+        own.set(id, xs.get(id)!);
       }
     }
   }
@@ -473,7 +573,11 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   const pos = new Map<string, NodePos>();
   for (const id of order) {
     const lane = lanes.get(id)!;
-    pos.set(id, { x: xs.get(id)!, y: laneToY(lane, axisHalf), lane, dated: dayOf(id) !== null, held: held(id), pinned: !!manual[id]?.pinned });
+    const node: NodePos = { x: xs.get(id)!, own: own.get(id)!, y: laneToY(lane, axisHalf), lane, dated: dateX.has(id), held: held(id), pinned: !!manual[id]?.pinned };
+    if (dateX.has(id)) node.dateX = dateX.get(id);
+    if (wrong.has(id)) node.wrong = wrong.get(id);
+    if (moved.has(id)) node.moved = true;
+    pos.set(id, node);
   }
   return { pos, originDay, hasDates, scale };
 }

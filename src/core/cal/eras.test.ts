@@ -73,7 +73,14 @@ describe('dates of a project from version 1.0.1', () => {
       expect(savedByOlderVersion(known)).toBe(true); // so that opening writes nothing
       const now = serializeProject(project);
       expect(savedByOlderVersion(now)).toBe(false);
-      for (const [k, text] of Object.entries(now)) expect(text.replace(`"version": ${FORMAT_VERSION}`, '"version": 2'), k).toBe(files[k]);
+      // and the places that auto-arrange gave, with the setting that says that it is off now
+      const rest = (k: string, text: string) => {
+        if (!k.endsWith('.json')) return text;
+        const { manual: _, version: __, view, ...all } = JSON.parse(text);
+        const { autoLayout: ___, ...looks } = view ?? {};
+        return JSON.stringify({ ...all, looks });
+      };
+      for (const [k, text] of Object.entries(now)) expect(rest(k, text), k).toBe(rest(k, files[k]));
     }
   });
 

@@ -120,7 +120,7 @@ assert.deepEqual(errors, [], errors.join('\n'));
 await app.close();
 
 // 8. A project of version 0.7, with the old name of the app in its files and with “Bible” entries. Looking at it changes no file. The
-// first real change writes the new name and the new type: no entry gets lost, and nothing else changes.
+// first real change writes the new name, the new type and the place of every card: no entry gets lost, and nothing else changes.
 const oldDir = path.join(base, 'Old world');
 const N = 48;
 const pad = (i) => String(i).padStart(2, '0');
@@ -149,7 +149,7 @@ await put('novels/the-book--n1.json', json({ format: 'chronicle-novel', version:
 await put('timeline.json', json({ format: 'polychronicon-project', // as if a save was cut short after this file
    version: 2, links: Array.from({ length: N - 1 }, (_, i) => ({ id: `k${i}`, source: id(i >> 1), target: id(i + 1), note: i % 5 ? '' : `Because ${i}` })), manual: { [id(1)]: { tDay: 12.5, lane: 2, pinned: true }, [id(3)]: { tDay: 40, lane: -1 } } }));
 const oldProject = { ...fromSample, format: 'chronicle-project', version: 2, name: 'Old world', typeDefaults: { bible: { timeline: false }, map: { timeline: false } }, categories: ['People'] };
-oldProject.view = { ...fromSample.view, scaleMode: 'true', workspace: { ...fromSample.view.workspace, mode: 'write', panes: [{ tabs: [id(1), id(3)], active: id(3) }, ...fromSample.view.workspace.panes.slice(1).map(() => ({ tabs: [], active: null }))], listGroup: 'type', collapsed: ['type:bible', 'type:map'] } };
+oldProject.view = { ...fromSample.view, autoLayout: true, scaleMode: 'true', workspace: { ...fromSample.view.workspace, mode: 'write', panes: [{ tabs: [id(1), id(3)], active: id(3) }, ...fromSample.view.workspace.panes.slice(1).map(() => ({ tabs: [], active: null }))], listGroup: 'type', collapsed: ['type:bible', 'type:map'] } };
 await put('project.json', json(oldProject));
 const then = await filesIn(oldDir);
 const had = { all: N, lore: count(then, 'lore'), bible: count(then, 'bible'), hidden: Object.keys(then).filter((k) => count({ [k]: then[k] }, 'bible') && then[k].includes('\ntimeline: hidden\n')).length };
@@ -196,8 +196,13 @@ await win.waitForSelector('.card');
 await settle(900);
 assert.deepEqual(await filesIn(oldDir), then, 'and after opening it once more');
 assert.ok(!(await fs.readdir(oldDir)).includes('.history'), 'nor is there a version yet');
+const standing = () => win.$$eval('.card', (els) => els.map((e) => [e.dataset.entryId, e.style.left, e.style.top]).sort());
+const stood = await standing();
 await win.getByTestId('add-entry').click();
 await settle(1500);
+const stand = await standing();
+assert.deepEqual(stand.filter(([k]) => stood.some(([s]) => s === k)), stood, 'every card stands where it stood');
+assert.equal(stand.length, stood.length + 1);
 await app.close();
 assert.ok((await fs.readdir(oldDir)).includes('.history'), 'there is one after the first change');
 const now = await filesIn(oldDir);
@@ -211,12 +216,20 @@ let changed = 0;
 for (const k of Object.keys(then)) {
   if (k === 'project.json') continue;
   if (now[k] !== then[k]) changed++;
-  const [from, to] = k === 'timeline.json' ? ['"version": 2', '"version": 3'] : k.startsWith('entries/') ? ['\ntype: bible\n', '\ntype: lore\n'] : ['{\n  "format": "chronicle-', '{\n  "format": "polychronicon-'];
+  if (k === 'timeline.json') {
+    const [a, b] = [JSON.parse(then[k]), JSON.parse(now[k])];
+    assert.deepEqual({ ...b, manual: 0 }, { ...a, version: 3, manual: 0 }, 'the same connections');
+    assert.deepEqual(b.manual[id(1)], a.manual[id(1)], 'the place by hand of a card that is hidden');
+    const placed = Object.keys(b.manual).filter((x) => then[`entries/entry-${x.slice(1)}--${x}.md`]);
+    assert.deepEqual(placed.sort(), [...stood.map(([x]) => x), id(1)].sort(), 'and a place for every card that shows');
+    continue;
+  }
+  const [from, to] = k.startsWith('entries/') ? ['\ntype: bible\n', '\ntype: lore\n'] : ['{\n  "format": "chronicle-', '{\n  "format": "polychronicon-'];
   assert.equal(now[k], then[k].replace(from, to), k);
 }
-assert.equal(changed, had.bible + 2, 'the Bible entries, the novel, and the version in timeline.json');
+assert.equal(changed, had.bible + 2, 'the Bible entries, the novel, and timeline.json');
 const { typeDefaults, view, ...rest } = JSON.parse(now['project.json']);
-const { typeDefaults: _, view: oldView, ...oldRest } = JSON.parse(then['project.json']);
+const { typeDefaults: _, view: { autoLayout: __, ...oldView }, ...oldRest } = JSON.parse(then['project.json']);
 assert.deepEqual(rest, { ...oldRest, format: 'polychronicon-project', version: 3 });
 assert.deepEqual(typeDefaults, { map: { timeline: false } }, 'the old setting for Bible is gone, the others stay');
 assert.notEqual(view.pxPerDay, oldView.pxPerDay, 'the scale was fitted to the window at opening');
@@ -277,7 +290,7 @@ const file = Object.keys(whole).find((k) => k.includes('flight-from-kessel'));
 const lostId = file.match(/--(.+)\.md$/)[1];
 const spot = timelineOf(whole).manual[lostId];
 const own = timelineOf(whole).links.filter((l) => l.source === lostId || l.target === lostId);
-assert.equal(spot?.pinned, true, 'it is placed by hand');
+assert.ok(spot?.lane > 0, 'it is placed by hand, below the line of years');
 assert.deepEqual(own.map((l) => l.note), ['Because of the letter', '']);
 assert.ok(whole['project.json'].includes(lostId), 'and open in a tab');
 
@@ -301,11 +314,10 @@ await fs.rename(path.join(base, 'away.md'), path.join(gapDir, file));
 await open();
 await card(lost).click();
 assert.deepEqual(await connections(), ['← Mira finds the letter', '→ The gates close for good'], 'its connections are back');
-assert.equal(await win.getByTestId('follow-auto').isChecked(), false, 'and its place by hand');
 await win.getByTestId('entry-inspector').locator('.link-list .ghost').first().click();
 assert.equal(await win.getByPlaceholder('Optional').inputValue(), 'Because of the letter');
 const after = await saveAndClose();
-assert.deepEqual(timelineOf(after).manual[lostId], spot);
+assert.deepEqual(timelineOf(after).manual[lostId], spot, 'and its place by hand');
 assert.deepEqual(timelineOf(after).links.filter((l) => own.some((o) => o.id === l.id)), own);
 assert.ok(!Object.keys(after).some((k) => /^entries\/meanwhile/.test(k)), 'what was deleted stays deleted');
 
@@ -369,7 +381,6 @@ assert.deepEqual((await inTrash()).map((x) => x.split('--')[0]), ['the-gates-clo
 await open(emptyDir);
 await card(lost).click();
 assert.deepEqual(await connections(), ['← Mira finds the letter', '→ The gates close at last']);
-assert.equal(await win.getByTestId('follow-auto').isChecked(), false);
 const back9 = await saveAndClose(emptyDir);
 assert.deepEqual(timelineOf(back9), timelineOf(whole));
 
@@ -412,6 +423,7 @@ step('an entry file that is empty, or cut off in its header, counts as missing a
 
 // 10. More than one file of an entry, as sync programs leave them: the writer chooses before the project opens
 const versionsDir = path.join(base, 'Versions');
+const placeOfLost = async () => timelineOf(await filesIn(versionsDir)).manual[lostId];
 const body = (f) => f.split('\n---\n').slice(1).join('\n---\n');
 const version = (text, day) => whole[file].slice(0, whole[file].lastIndexOf('\n---\n') + 5).replace(/updated: .*/, `updated: 2026-12-${day}T10:00:00.000Z`) + text;
 const [newer, older] = [version('The NEWER text.\n', 24), version('The older text.\n', 20)];
@@ -474,7 +486,7 @@ for (const [k, choose, entries, trash] of [
   assert.deepEqual(await texts(), { entries, trash }, `${k}, ${choose}`);
   await card(lost).click();
   assert.deepEqual(await connections(), ['← Mira finds the letter', '→ The gates close']);
-  assert.equal(await win.getByTestId('follow-auto').isChecked(), false, 'its place by hand');
+  assert.deepEqual(await placeOfLost(), timelineOf(whole).manual[lostId], 'its place by hand');
   await closeIt();
 }
 
@@ -574,7 +586,7 @@ for (const [k, text] of [[capitals, newer], [file, '\uFEFF' + newer]]) {
     await settle(700);
     await card(lost).click();
     assert.deepEqual(await connections(), ['← Mira finds the letter', '→ The gates close']);
-    assert.equal(await win.getByTestId('follow-auto').isChecked(), false);
+    assert.deepEqual(await placeOfLost(), timelineOf(whole).manual[lostId]);
     assert.equal(await card('Untitled').count(), 0);
     await closeIt();
   }

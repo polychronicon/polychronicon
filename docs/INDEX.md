@@ -20,8 +20,8 @@ corrected at once. Finished files are not changed. The main chat checks this whe
 
 Do not ask these again, and do not undo them.
 
-*   **Timeline:** connections against the dates or the order are refused. One timeline per project. Cards arrange
-    themselves, with an opt-out per card. Selecting several cards is for moving and deleting, never for connecting
+*   **Timeline:** connections against the dates or the order are refused. One timeline per project. Cards are
+    placed by hand; auto-arrange is off until the writer turns it on (30 December 2026). Selecting several cards is for moving and deleting, never for connecting
     them all. The axis can be at the top, in the middle or at the bottom, without overlaps. Any card can be hidden,
     and a list finds it again. Copy and paste also work between projects. A setting asks for a new entry when a
     connection is dropped on empty space.
@@ -100,6 +100,8 @@ Do not ask these again, and do not undo them.
 *   **29 December 2026, mistakes are shown and not refused** (point 12, designed, not built yet; until then the refusals above are in the code): what was typed or placed stays, with a sign, a reason and
     a list; a mistake can be "meant"; only what can't be drawn or saved is refused. `docs/designs/show-mistakes.md` has every refusal and silent correction of the app in tables ("Everything that is refused or changed
     back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). It is built after "Years and eras" and "Free placement".
+*   **30 December 2026, who chooses the place of a card** (points 1 and 13): by hand is the standard, auto-arrange is off in every project until the writer turns it on, and a card can stand off its date with a sign and
+    "Back to its date". Free placement comes as a second part. All answers of the author: `docs/designs/free-placement.md`. Eight small choices, not seen by the author yet: `docs/handover/2026-12-30-free-placement.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.
@@ -132,6 +134,7 @@ counts.
     missing, and connections that would run in a circle. `links` and `manual` never hold it, and saving puts it back where it
     stood. A command that takes connections away from an entry, or gives them to another one, uses `changeLinks`
     (`src/core/aside.ts`), or what was deleted comes back. `docs/handover/2026-12-26-missing-file.md`
+*   **A missing `timeline.json` can still come, so the app writes none by itself** (`aside.noTimeline`): only the first connection or place by the writer does. What gives cards places without being asked must stop for it.
 *   **An entry file that is empty, or cut off in its header, counts as missing** (`notYetThere` in `format.ts`). `openProject`
     keeps it out of the files that the app counts as saved, because `diffFiles` moves what is in there and not in the project to
     `.trash`. `docs/handover/2026-12-26-empty-file.md`
@@ -177,7 +180,7 @@ counts.
 *   An editor that holds a text by itself, like the page of the novel, needs `useReplaced`: it gets the version that was chosen.
 *   **Only a save that worked tells the version history** (`recorder.current?.saved(files)` at the end of `saveAll`), and no save waits for it.
     "Version history" below
-*   After a change here, run all thirteen suites. The unit tests miss faults.
+*   After a change here, run all fourteen suites. The unit tests miss faults.
 
 ### Novel view
 
@@ -305,6 +308,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **The row of a card** follows six rules, in `placeLanes` (`layout.ts`): connected cards that follow each other are a line with one row, and no other card stands on it. A card
     leaves the row only without room, and cards without connections come last. Cards with the same date go in the order in which they were made, which
     `timelineView` takes care of. Rules, reasons, and five choices not seen by the author yet: `docs/handover/2026-12-29-auto-arrange.md`
+*   **The places of cards** come from `src/core/places.ts`: `keepPlaces` runs on every change through the `store` of `App.tsx`, and `layoutOf` is the one way to a layout. Never read `tDay` of a place alone: use `placeX` and
+    `placeAt`. The place of a dated card counts only with `offDate`. Whether a card stands on the wrong side is told by `own`, never by `x`. `docs/handover/2026-12-30-free-placement.md`
 *   **How a line between two cards runs** is `lineBetween` (`src/core/lines.ts`): from side to side when the cards stand beside each other, from bottom to top when
     above each other, round a card that is in the way. `needsMoreBends` says when a line is not the normal S. The arrow head there is 12 long: a change of the marker in `Timeline.tsx`
     belongs there too. Choices not seen by the author yet: `docs/handover/2026-12-29-lines.md`
@@ -427,7 +432,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (636 since the eras on the timeline) | `--dir src` is missing |
+| Far more unit tests than expected (666 since the places by hand) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |

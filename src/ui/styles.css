@@ -11,6 +11,7 @@
   --accent: #e0a458;
   --accent-2: #f2c58a;
   --danger: #e06c5c;
+  --warn: #ff9440;
   --ok: #5cc49a;
   --scene: #7b93ff;
   --lore: #e0a458;
@@ -306,6 +307,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 .title-input.static { padding: 4px 0; }
 .pin { margin-right: 4px; font-size: 10px; }
+.sign { flex: none; display: inline-flex; align-items: center; color: var(--warn); }
+.card-top .sign { margin-left: auto; }
+.inspector section.wrong { flex-direction: row; font-size: 13px; }
+.wrong .sign { height: 18px; }
 
 /* ---------------------------------------------------------------- pinned axis (top / bottom) */
 .axis.sticky { z-index: 3; }

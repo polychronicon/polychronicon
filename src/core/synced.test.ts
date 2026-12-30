@@ -39,7 +39,7 @@ describe('a file says the same', () => {
       tagTypesInAnotherOrder: changed(PROJECT, (x) => x.tagTypes.reverse()),
       categories: changed(PROJECT, (x) => x.categories.push('Book One')),
       calendar: changed(PROJECT, (x) => (x.calendars[0].name = 'Of the moon')),
-      autoLayout: view((v) => ({ autoLayout: !v.autoLayout })),
+      arrange: changed(PROJECT, (x) => (x.view.arrange = true)),
       scaleMode: view(() => ({ scaleMode: 'true' })),
       axis: view(() => ({ axisAlign: 'top' })),
       unknownField: changed(PROJECT, (x) => (x.later = 1)),

@@ -293,8 +293,8 @@ await win.getByTestId('scale-compact').click();
 await win.keyboard.press('f');
 await win.waitForTimeout(300);
 
-// Manual mode: drag a card down two lanes
-await win.getByTestId('auto-toggle').uncheck();
+// Cards are placed by hand: drag one down two lanes
+assert.equal(await win.getByTestId('auto-toggle').isChecked(), false, 'auto-arrange is off in a new project');
 await reveal('Meanwhile, the council');
 const mc = card(win, 'Meanwhile, the council');
 const mb = await mc.boundingBox();
@@ -334,7 +334,7 @@ assert.deepEqual(positions2.map((p) => p[0]), positions.map((p) => p[0]), 'same 
 const tl2 = JSON.parse(await fs.readFile(path.join(projectDir, 'timeline.json'), 'utf8'));
 assert.ok(tl2.links.some((l) => l.note === 'They flee the same fire.'), 'note persisted');
 const proj2 = JSON.parse(await fs.readFile(path.join(projectDir, 'project.json'), 'utf8'));
-assert.equal(proj2.view.autoLayout, false, 'manual mode persisted');
+assert.deepEqual([proj2.view.arrange, proj2.view.autoLayout], [undefined, undefined], 'auto-arrange is off, which is not written');
 await win.waitForTimeout(900);
 assert.equal(await win.getByTestId('save-state').innerText(), 'Saved', 'reopening does not rewrite anything');
 for (const f of ['timeline.json']) assert.equal(await fs.readFile(path.join(projectDir, f), 'utf8'), snapshot[f], `${f} unchanged by reopen`);

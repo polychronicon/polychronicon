@@ -91,7 +91,7 @@ describe('layout', () => {
     expect(r.pos.get('u1')!.lane).toBe(0);
   });
 
-  it('respects manual positions but never breaks order', () => {
+  it('respects manual positions, also of a card that is put before the one it follows', () => {
     const g = buildGraph(['a', 'b'], [L('a', 'b')]);
     const r = layoutTimeline({
       graph: g,
@@ -101,6 +101,7 @@ describe('layout', () => {
       manual: { a: { tDay: 500, lane: 2 }, b: { tDay: 100, lane: -1 } },
     });
     expect(r.pos.get('a')!.lane).toBe(2);
-    expect(r.pos.get('b')!.x).toBeGreaterThan(r.pos.get('a')!.x);
+    expect(r.pos.get('b')).toMatchObject({ x: 100, wrong: { kind: 'before', other: 'a' } });
+    expect(r.pos.get('a')!.wrong).toBeUndefined();
   });
 });

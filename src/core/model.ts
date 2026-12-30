@@ -59,12 +59,23 @@ export interface Link {
   note: string;
 }
 
-/** Manual placement: a time coordinate in (fractional) day numbers plus a lane. */
+/**
+ * The place of a card: a row, and a moment on the line of years. A card with a date stands at its date all the same, unless it is off it.
+ * docs/designs/free-placement.md
+ */
 export interface ManualPos {
+  /** a (fractional) day number */
   tDay: number;
+  /**
+   * Before the first date or after the last one: the distance to that date (`tDay`) in canvas pixels, the same at every zoom. Without any date
+   * in the project: the distance to where the drawing starts. Missing: the place is at `tDay` itself.
+   */
+  dx?: number;
   lane: number;
   /** excluded from auto-arrange: keeps this spot even when auto-arrange is on */
   pinned?: boolean;
+  /** a card with a date that the writer dragged away from it. A `tDay` beside the date says nothing without this: older files are full of those. */
+  offDate?: boolean;
 }
 
 /** One item of a novel: a scene (any entry), or the start of a chapter that runs until the next one. */
@@ -134,6 +145,7 @@ export function defaultWorkspace(): WorkspaceState {
 
 export interface ViewSettings {
   pxPerDay: number;
+  /** auto-arrange, which only the writer turns on. In `project.json` it is `arrange`; the `autoLayout` of older files says nothing. */
   autoLayout: boolean;
   /** 'compact' squeezes long empty stretches of time; 'true' keeps time strictly to scale */
   scaleMode: 'compact' | 'true';
@@ -173,6 +185,8 @@ export interface Aside {
   manual: Put<[id: string, ManualPos]>[];
   /** the open tabs as the file has them, with those of missing entries; counts as long as `shown` is what is open */
   tabs?: { shown: WorkspaceState['panes']; inFile: WorkspaceState['panes'] };
+  /** timeline.json was not there. It can still come, so nothing is written in its place until the writer connects or places a card. */
+  noTimeline?: true;
 }
 
 export const FORMAT_ID = 'polychronicon-project';
@@ -193,7 +207,7 @@ export function newProject(name: string): Project {
     links: [],
     manual: {},
     novels: [],
-    view: { pxPerDay: 0.5, autoLayout: true, scaleMode: 'compact', axisAlign: 'middle', workspace: defaultWorkspace(), calendar: cal.id },
+    view: { pxPerDay: 0.5, autoLayout: false, scaleMode: 'compact', axisAlign: 'middle', workspace: defaultWorkspace(), calendar: cal.id },
   };
 }
 
