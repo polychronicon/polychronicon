@@ -835,6 +835,40 @@ step('the app is gone from the screen while it asks: it can still be closed, say
   assert.equal((await calendar()).name, first);
   step('the calendar editor without changes: closing the project or the window asks nothing');
 
+  // nothing changed although keys were pressed and buttons clicked: nothing is asked, and Done takes nothing back
+  await open();
+  await reopenProject();
+  const shown = () => at('view-calendar').inputValue();
+  const before = await shown();
+  await openEditor();
+  await win.keyboard.press('Control+Shift+C');
+  assert.notEqual(await shown(), before, 'the key swaps the calendar behind the editor');
+  assert.equal(await at('cal-cancel').innerText(), 'Close', 'Ctrl+Shift+C is no change in the editor');
+  await at('cal-done').click();
+  await editor().waitFor({ state: 'detached' });
+  assert.notEqual(await shown(), before, 'Done does not swap it back');
+  await openEditor();
+  await at('cal-main').locator('.segmented button.on').first().click(); // what is on already
+  assert.equal(await at('cal-cancel').innerText(), 'Close', 'a choice that is on already is no change');
+  await at('cf-yearzero').click();
+  assert.equal(await at('cal-cancel').innerText(), 'Cancel');
+  await at('cf-yearzero').click();
+  await rename('For a moment');
+  await rename(first);
+  assert.equal(await at('cal-cancel').innerText(), 'Close', 'changed and changed back is no change');
+  await closeProjectNow();
+  await at('open-project').waitFor();
+  await reopenProject();
+  // a calendar picked here is a change, and stays one
+  await openEditor();
+  await at('cal-item').nth(1).click();
+  if (await at('cal-view-this').isChecked()) await at('cal-item').first().click();
+  await at('cal-view-this').check();
+  assert.equal(await at('cal-cancel').innerText(), 'Cancel', 'picking the calendar to show is a change');
+  await at('cal-cancel').click();
+  await gone(closeWindow);
+  step('keys and clicks that change nothing in the calendar editor: nothing is asked, and Done takes nothing back');
+
   // the window: back, drop, save
   await open();
   await reopenProject();
