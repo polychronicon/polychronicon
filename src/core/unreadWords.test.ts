@@ -1,12 +1,12 @@
 // Words of a date that no field holds: a second year, or a year in a calendar that counts days. docs/UPCOMING.md
 import { describe, expect, it, vi } from 'vitest';
-import { CalSystem, switchedDate } from './cal/system';
+import { CalSystem, switchedDate, systemOf } from './cal/system';
 import { TEMPLATES } from './cal/templates';
 import { resolveLocal } from './dates';
 import { draftOf, tagsFromDraft } from '../ui/DateEditor';
 import { convertedDate, dateGroups } from './cal/system';
 import { applyCalendars } from './cal/projectOps';
-import { inNewForm, ownDate, splitDate, unreadWords, withoutWord } from './dates';
+import { inNewForm, ownDate, shownWord, splitDate, unreadWords, withoutWord } from './dates';
 import { parseProject, serializeProject } from './format';
 import { mistakesOf, setMeant } from './mistakes';
 import { setTags } from './ops';
@@ -71,6 +71,8 @@ function holds(many: string[], few: string[]) {
   const left = [...many];
   return few.every((w) => left.includes(w) && !!left.splice(left.indexOf(w), 1));
 }
+/** the unread words of a date as they go to another calendar: a year in the writer's words */
+const carried = (id: string, tags: Tag[]) => unreadWords(world.engine(id), tags).map((w) => (w.atYear ? `era ${w.value}` : `${w.type} ${shownWord(world.engine(id), tags, tags[w.at])}`));
 const reading = (id: string, tags: Tag[]) => resolveLocal(world.engine(id)!, tags).date;
 
 describe('random dates', () => {
@@ -122,8 +124,9 @@ describe('random dates', () => {
       const [from, to] = [pick(cals).id, pick(cals).id];
       if (from === to) continue;
       const out = switchedDate(world, from, to, tags);
-      const unread = unreadWords(world.engine(from), tags).map((w) => (w.atYear ? `era ${w.value}` : `${w.type} ${w.value}`));
       const plain = convertedDate(world, from, to, tags);
+      // only a conversion writes a second year anew, as the writer sees it
+      const unread = plain ? carried(from, tags) : unreadWords(world.engine(from), tags).map((w) => (w.atYear ? `era ${w.value}` : `${w.type} ${w.value}`));
       // without a conversion the words go over, and the year can be written in the words of the other calendar
       const year = tags.find((t) => t.type === 'year');
       const kept = plain || !year ? unread : unread.filter((w) => w !== `year ${year.value}`);
@@ -194,6 +197,14 @@ describe('the sign of a date with two years', () => {
     expect(twice(project(T(['year', '1204'], ['year', ''])))).toEqual([]);
     expect(twice(project(T(['count', '5', count.id], ['year', '1204', count.id])))).toEqual([]);
   });
+  it('names each year as the writer sees it, and keeps it so in another calendar', () => {
+    // a calendar that begins to count 3001 years before the years of the files
+    const shifted = TEMPLATES.map((x) => x.build()).find((d) => d.structure.mode !== 'count')!;
+    const late = { ...shifted, id: 'late', name: 'Late', firstYear: undefined, eras: [] };
+    const p = project(T(['year', '260', 'late'], ['year', '265', 'late']), [solar, late]);
+    const shown = (y: string) => shownWord(systemOf(p).engine('late'), [], { type: 'year', value: y });
+    expect(twice(p)[0].reason).toContain(`“${shown('260')}” and “${shown('265')}”`);
+  });
   it('reads a file of 1.0.1, with the era in its own tag', () => {
     const p = project(T(['era', 'AD'], ['year', '4'], ['year', '5']));
     expect(twice(p).map((m) => m.reason)).toEqual(['This date has two years: “4” and “5”. The first one counts.']);
@@ -263,7 +274,7 @@ describe('changes of the calendars, on random dates', () => {
         continue;
       }
       converted++;
-      const unread = unreadWords(world.engine(gone.id === 'two' ? 'matched' : gone.id), was.get(gone.id)!).map((w) => (w.atYear ? `era ${w.value}` : `${w.type} ${w.value}`));
+      const unread = carried(gone.id === 'two' ? 'matched' : gone.id, was.get(gone.id)!);
       expect(holds(words(after.entries.a.tags), unread), JSON.stringify([gone.id, p.entries.a.tags, after.entries.a.tags])).toBe(true);
     }
     expect(converted).toBeGreaterThan(150);

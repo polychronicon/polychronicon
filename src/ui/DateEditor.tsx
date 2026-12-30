@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CalendarEngine } from '../core/cal/engine';
 import { convertedDate, dateGroups, switchedDate, systemOf } from '../core/cal/system';
-import { inNewForm, ownDate, resolveLocal, splitDate, type UnreadWord, unreadWords, withExtras, withoutWord, yearTag, yearToField } from '../core/dates';
+import { inNewForm, ownDate, resolveLocal, shownWord, splitDate, type UnreadWord, unreadWords, withExtras, withoutWord, yearTag, yearToField } from '../core/dates';
 import { aboutEra } from '../core/mistakes';
 import { type Entry, isTimeTag, type Project, type Tag } from '../core/model';
 import { useHandOver } from './editor/links';
@@ -245,16 +245,19 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
           return (
             <div className="unread small" data-testid={noPlace ? 'date-no-place' : 'date-second'}>
               <span className="muted">{heading}</span>
-              {list.map((w) => (
-                <span className="unread-word" key={`${w.at} ${w.atYear ?? ''}`}>
-                  <span>
-                    {w.type} “{w.value}”{w.era ? `, era “${w.era}”` : ''}
+              {list.map((w) => {
+                const value = shownWord(eng, g.tags, w.atYear ? w : g.tags[w.at]);
+                return (
+                  <span className="unread-word" key={`${w.at} ${w.atYear ?? ''}`}>
+                    <span>
+                      {w.type} “{value}”{w.era ? `, era “${w.era}”` : ''}
+                    </span>
+                    <button className="link-btn" onClick={() => removeWord(g.calendar, w)} title="Take this word away" aria-label={`Take away ${w.type} ${value}`}>
+                      ×
+                    </button>
                   </span>
-                  <button className="link-btn" onClick={() => removeWord(g.calendar, w)} title="Take this word away" aria-label={`Take away ${w.type} ${w.value}`}>
-                    ×
-                  </button>
-                </span>
-              ))}
+                );
+              })}
             </div>
           );
         };

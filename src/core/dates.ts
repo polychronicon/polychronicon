@@ -381,6 +381,11 @@ function ownYearAlone(cal: CalendarEngine, tags: Tag[]): number | null {
   return ownDate(cal, tags.filter((t) => t.type === 'era' || t.type === 'year'))?.year ?? null;
 }
 
+/** A word of a date as the writer sees it: a year of `tags` as its field would show it. A count of days has no years, so there it is as in the file. */
+export function shownWord(cal: CalendarEngine | undefined, tags: Tag[], t: { type: string; value: string; typed?: true }): string {
+  return t.type === 'year' && cal && !cal.isCount ? yearToField(cal, [...splitDate(tags).read.filter((x) => x.type === 'era'), { type: 'year', value: t.value, ...(t.typed ? { typed: true } : {}) }]) : t.value;
+}
+
 /** A year for a field: as in a label, but -5 where the calendar has no word for years before year 1. */
 export function yearText(cal: CalendarEngine, own: number, names = true): string {
   const n = cal.overallOf(own);

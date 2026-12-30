@@ -7,7 +7,7 @@ import type { CalendarEngine } from './cal/engine';
 import { faultsOf } from './cal/checks';
 import { dateLabel, shownDate } from './cal/dateLabel';
 import { type CalSystem, type ReadDate, type ResolvedDate, systemOf } from './cal/system';
-import { type LocalDate, splitDate } from './dates';
+import { type LocalDate, shownWord, splitDate } from './dates';
 import { type Nearest, nearestDates } from './graph';
 import type { NodePos } from './layout';
 import { type Entry, isTimeTag, type Meant, type Project, type Tag } from './model';
@@ -67,14 +67,15 @@ const listOf = (words: string[]) => (words.length < 2 ? words.join('') : `${word
 function doubled(eng: CalendarEngine | undefined, tags: Tag[]): string[] {
   const { read, extra } = splitDate(tags);
   return Object.keys(PLURAL).flatMap((type) => {
-    const more = extra.filter((t) => t.type === type).map((t) => `“${t.value}”`);
+    const said = (t: Tag) => `“${shownWord(eng, tags, t)}”`;
+    const more = extra.filter((t) => t.type === type).map(said);
     if (!more.length) return [];
-    const first = read.find((t) => t.type === type)?.value.trim();
+    const first = read.find((t) => t.type === type && t.value.trim());
     if (!first) return [`This date also holds the ${type === 'era' ? 'era' : type} ${listOf(more)}, which does not count.`];
     const n = more.length + 1;
     // in a count of days a year counts for nothing, the first one neither
     const counts = !eng || (eng.isCount ? ['count', 'hour', 'minute'].includes(type) : type !== 'count');
-    return [`This date has ${n === 2 ? 'two' : n} ${PLURAL[type]}: ${listOf([`“${first}”`, ...more])}.${counts ? ' The first one counts.' : ''}`];
+    return [`This date has ${n === 2 ? 'two' : n} ${PLURAL[type]}: ${listOf([said(first), ...more])}.${counts ? ' The first one counts.' : ''}`];
   });
 }
 

@@ -6,7 +6,7 @@
 // calendars. Matches are worked through outwards from the main calendar; the first
 // match that reaches a calendar sets its offset, and any further matches are checks.
 
-import { type ChosenEra, keptWords, type LocalDate, type LocalResult, type Problem, resolveLocal, tagsForLocal, unreadWords, withExtras, wordsFor, writtenDate } from '../dates';
+import { type ChosenEra, keptWords, type LocalDate, type LocalResult, type Problem, resolveLocal, shownWord, tagsForLocal, unreadWords, withExtras, wordsFor, writtenDate } from '../dates';
 import type { Entry, Tag } from '../model';
 import { isTimeTag } from '../model';
 import { type CalendarEngine, compile, type EraShow, type Precision } from './engine';
@@ -261,7 +261,11 @@ export function convertedDate(sys: CalSystem, from: string, to: string, tags: Ta
 
 /** `made`, the date converted from `tags`, with the words that the conversion did not read. */
 export function withUnread(from: CalendarEngine, tags: Tag[], made: Tag[]): Tag[] {
-  const unread = unreadWords(from, tags).map((w): Tag => (w.atYear ? { type: 'era', value: w.value } : tags[w.at]));
+  // a second year goes over in the writer's own words: the other calendar can count its years from somewhere else
+  const unread = unreadWords(from, tags).map((w): Tag => {
+    const t: Tag = w.atYear ? { type: 'era', value: w.value } : tags[w.at];
+    return t.type === 'year' ? { ...t, value: shownWord(from, tags, t), typed: true } : t;
+  });
   const calendar = made.find((t) => t.calendar)?.calendar;
   return withExtras(
     made,
