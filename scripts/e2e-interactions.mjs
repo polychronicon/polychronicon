@@ -5,7 +5,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base } from './testFolder.mjs';
+import { base, choose, inView } from './testFolder.mjs';
 
 const shots = path.join(base, 'shots');
 const projectDir = path.join(base, 'Interactions');
@@ -205,7 +205,7 @@ assert.equal(await cards('Rumours in the market').count(), 0, 'both deleted');
 step('Shift+drag box-selects; Delete removes the whole selection');
 
 // 8. Per-entry exclude from auto-arrange, which is off until it is turned on
-await win.getByTestId('auto-toggle').check();
+await inView(win, () => win.getByTestId('auto-toggle').check());
 await reveal('The Ember Pact');
 await card('The Ember Pact').click();
 await win.getByTestId('follow-auto').uncheck();
@@ -219,7 +219,7 @@ await win.getByTestId('cm-follow').click();
 await settle();
 tl = await readTl();
 assert.ok(!tl.manual[pact]?.pinned, 'unpinned');
-await win.getByTestId('auto-toggle').uncheck();
+await inView(win, () => win.getByTestId('auto-toggle').uncheck());
 step('an entry can be excluded from and returned to auto-arrange');
 
 // 9. Insert entry on a connection
@@ -241,7 +241,7 @@ step('right-click a connection → Insert entry here');
 
 // 10. Axis alignment
 async function axisCheck(which) {
-  await win.getByTestId(`align-${which}`).click();
+  await choose(win, `align-${which}`);
   await win.keyboard.press('f');
   await settle(400);
   const tb = await tlBox();
@@ -258,7 +258,7 @@ async function axisCheck(which) {
 }
 await axisCheck('top');
 await axisCheck('bottom');
-await win.getByTestId('align-middle').click();
+await choose(win, 'align-middle');
 await win.keyboard.press('f');
 await settle();
 const projJson = JSON.parse(await fs.readFile(path.join(projectDir, 'project.json'), 'utf8'));

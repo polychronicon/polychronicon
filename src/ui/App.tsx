@@ -36,12 +36,14 @@ import { axisRoom } from '../core/cal/eraSpans';
 import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
-import { hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
+import { chooseTickScale, hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
 import { fewestBends, findRoom, leftText, type RoomInput } from '../core/room';
 import { type ZoomInput, zoomStep, zoomToShow } from '../core/zoomLimit';
 import { shownDate } from '../core/cal/dateLabel';
 import { type Mistake, mistakesOf, setMeant, signsOf } from '../core/mistakes';
 import { MistakesButton, MistakesList } from './Mistakes';
+import { type JumpItem, viewItems } from './viewItems';
+import { ViewMenu } from './ViewMenu';
 import { type LinkApi, LinkContext } from './editor/links';
 import { TagTypeManager } from './TagTypes';
 
@@ -217,7 +219,7 @@ function Workspace({
   const [showSettings, setShowSettings] = useState(false);
   const [calendarsOpen, setCalendarsOpen] = useState<string | null>(null);
   const [tagTypesOpen, setTagTypesOpen] = useState(false);
-  const canvas = useRef({ w: 1000, h: 700 });
+  const canvas = useRef<{ w: number; h: number; top?: number }>({ w: 1000, h: 700 });
   const pointerWorld = useRef<{ x: number; y: number } | null>(null);
   const hintsShown = useRef(new Set<string>());
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
@@ -984,23 +986,27 @@ function Workspace({
     if (!rest && mode === p.view.scaleMode && px === p.view.pxPerDay) toast('The lines have room already.');
     if (rest) toast(rest);
   };
-  const openScaleMenu = (present: string, client: { x: number; y: number }) => {
-    const p = store.latest();
-    if (!p) return;
+  /** the scales that can be jumped to; the one with the name `present` is shown now */
+  const jumpItems = (p: Project, present: string): JumpItem[] => {
     const sys = systemOf(p);
     const { v, at } = scaleAnchor(p);
     const compact = p.view.scaleMode === 'compact' ? at('compact') : null;
+    return scalesOf(sys.engine(sys.pick(p.view.calendar))!, MIN_PX * v.scale, MAX_PX * v.scale).map((stop) => ({
+      label: stop.name[0].toUpperCase() + stop.name.slice(1),
+      checked: stop.name === present,
+      note: compact && !hasZoom(compact, stop, MIN_PX, MAX_PX) ? 'in true scale' : undefined,
+      testId: `jump-${stop.name}`,
+      onSelect: () => jumpToScale(stop),
+    }));
+  };
+  const openScaleMenu = (present: string, client: { x: number; y: number }) => {
+    const p = store.latest();
+    if (!p) return;
     setMenu({
       ...client,
       items: [
         { header: 'Jump to a scale' },
-        ...scalesOf(sys.engine(sys.pick(p.view.calendar))!, MIN_PX * v.scale, MAX_PX * v.scale).map((stop) => ({
-          label: stop.name[0].toUpperCase() + stop.name.slice(1),
-          checked: stop.name === present,
-          note: compact && !hasZoom(compact, stop, MIN_PX, MAX_PX) ? 'in true scale' : undefined,
-          testId: `jump-${stop.name}`,
-          onSelect: () => jumpToScale(stop),
-        })),
+        ...jumpItems(p, present),
         { separator: true },
         {
           label: 'Room for the lines',
@@ -1012,6 +1018,28 @@ function Workspace({
         },
       ],
     });
+  };
+  /** what the View menu of the toolbar shows, made anew each time the menu is drawn */
+  const viewMenuItems = (): MenuItem[] => {
+    const p = project;
+    const v = newest.current;
+    const sys = systemOf(p);
+    // the name of the scale at the middle of the view, as the badge of the timeline has it
+    const day = layout.scale.xToDay((canvas.current.w / 2 - v.x) / v.scale - (freely ? (p.view.lineAt ?? 0) : 0));
+    const present = chooseTickScale(sys.engine(sys.pick(p.view.calendar))!, layout.scale.localPx(day) * v.scale).description;
+    return viewItems(
+      {
+        autoLayout: p.view.autoLayout,
+        free: freely,
+        hideLine: !!p.view.hideLine,
+        scaleMode: p.view.scaleMode,
+        align,
+        hasDates: layout.hasDates,
+        roomNote: layout.hasDates && !freely && roomMode(p) !== p.view.scaleMode ? 'in true scale' : undefined,
+        jumps: layout.hasDates && !noLine ? jumpItems(p, present) : [],
+      },
+      { setAuto, setFreely, toggleLine, setScaleMode, roomForLines, setAlign },
+    );
   };
 
   /** the window with the versions of the project, or of one entry */
@@ -1417,33 +1445,8 @@ function Workspace({
               <button onClick={store.redo} disabled={!store.canRedo} title={kbd("Redo (Ctrl+Shift+Z)")}>Redo</button>
             </div>
             <div className="tb-group">
-              <label className={`switch ${freely ? 'off' : ''}`} title={freely ? 'Auto-arrange has no effect while free placement is on' : 'Arrange cards automatically (cards you exclude keep their spot)'}>
-                <input type="checkbox" disabled={freely} checked={project.view.autoLayout} onChange={(e) => setAuto(e.target.checked)} data-testid="auto-toggle" />
-                <span>Auto-arrange</span>
-              </label>
-              <label className="switch" title="Put cards anywhere, whatever their dates. These places are kept apart from the others.">
-                <input type="checkbox" checked={freely} onChange={(e) => setFreely(e.target.checked)} data-testid="free-toggle" />
-                <span>Free placement</span>
-              </label>
-              {freely && (
-                <button onClick={toggleLine} title="The line of years, with its eras. It says nothing about where the cards stand." data-testid="line-toggle">
-                  {project.view.hideLine ? 'Show line' : 'Hide line'}
-                </button>
-              )}
+              <ViewMenu items={viewMenuItems} />
               {(freely || !project.view.autoLayout) && <button onClick={rearrange} title="Put every card back where auto-arrange would">Re-arrange</button>}
-            </div>
-            <div className="tb-group">
-              <div className="segmented small-seg" title="Compact squeezes long empty stretches of time; True keeps time strictly to scale">
-                <button className={project.view.scaleMode === 'compact' ? 'on' : ''} disabled={noLine} onClick={() => setScaleMode('compact')} data-testid="scale-compact">Compact</button>
-                <button className={project.view.scaleMode === 'true' ? 'on' : ''} disabled={noLine} onClick={() => setScaleMode('true')} data-testid="scale-true">True scale</button>
-              </div>
-              <div className="segmented small-seg" title="Where the time axis sits">
-                {(['top', 'middle', 'bottom'] as const).map((a) => (
-                  <button key={a} className={align === a ? 'on' : ''} disabled={noLine} onClick={() => setAlign(a)} data-testid={`align-${a}`}>
-                    {a === 'top' ? 'Axis top' : a === 'middle' ? 'Middle' : 'Bottom'}
-                  </button>
-                ))}
-              </div>
               <button onClick={() => fit()} title="Fit everything in view (F)">Fit</button>
             </div>
             <div className="tb-group">
@@ -1540,8 +1543,10 @@ function Workspace({
             onContextMenu={(t, c, w) => void openContextMenu(t, c, w)}
             onPointerWorld={(w) => (pointerWorld.current = w)}
             onResize={(s) => {
+              // a toolbar that gets or loses a row, as a new sign can make it do at any time, moves nothing on the screen
+              const by = (canvas.current.top ?? s.top) - s.top;
               canvas.current = s;
-              setViewport((v) => v);
+              setViewport((v) => (by ? { ...v, y: v.y + by } : v));
             }}
             onEditLinkNote={(id, note) => apply((p) => ops.setLinkNote(p, id, note))}
             onDeleteLink={(id) => apply((p) => ops.disconnect(p, id))}

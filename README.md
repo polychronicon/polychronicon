@@ -66,6 +66,7 @@ To work on the app, begin with `CLAUDE.md` and `docs/INDEX.md`: the rules, and a
 - Give an entry a year (and optionally month, day and era) in the panel on the right and it
   snaps to its place on the time axis. Undated entries sit between their neighbours.
 - Scroll to zoom through time, Ctrl+scroll to zoom the view, drag empty space to pan, F to fit.
+- The **View** menu of the timeline's toolbar holds the choices of placement, scale and time axis, and ticks what is on.
 - **Compact** squeezes long empty stretches of history (the axis shows how much time each
   squeezed gap covers); **True scale** keeps time strictly proportional.
 - Drag a card to place it. A dated card that is dragged away from its date gets an orange sign, and

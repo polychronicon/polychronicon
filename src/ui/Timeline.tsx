@@ -68,7 +68,8 @@ interface Props {
   onCreateFromDrop: (source: string, title: string, type: EntryType, x: number, y: number) => void;
   onContextMenu: (target: ContextTarget, client: { x: number; y: number }, world: { x: number; y: number }) => void;
   onPointerWorld: (w: { x: number; y: number }) => void;
-  onResize: (size: { w: number; h: number }) => void;
+  /** `top`: where the timeline begins on the screen */
+  onResize: (size: { w: number; h: number; top: number }) => void;
   onEditLinkNote: (id: string, note: string) => void;
   onDeleteLink: (id: string) => void;
   onHint: (key: string, msg: string) => void;
@@ -117,7 +118,7 @@ export function Timeline(props: Props) {
     const measure = () => {
       const s = { w: el.clientWidth, h: el.clientHeight };
       setSize(s);
-      props.onResize(s);
+      props.onResize({ ...s, top: el.getBoundingClientRect().top });
     };
     const ro = new ResizeObserver(measure);
     ro.observe(el);

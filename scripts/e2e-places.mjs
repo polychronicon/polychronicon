@@ -5,7 +5,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base } from './testFolder.mjs';
+import { base, choose, inView } from './testFolder.mjs';
 
 const shots = path.join(base, 'shots');
 await fs.rm(base, { recursive: true, force: true });
@@ -71,7 +71,7 @@ await launch(dir);
 await at('new-sample').click();
 await win.waitForSelector('.card');
 await settle(500);
-assert.equal(await at('auto-toggle').isChecked(), false);
+await inView(win, async () => assert.equal(await at('auto-toggle').isChecked(), false));
 assert.equal(await win.locator('.card [data-testid=sign]').count(), 0, 'no card is marked');
 step('auto-arrange is off in a new project, and no card has a sign');
 
@@ -148,17 +148,17 @@ step('a card can stand before the one that it follows: marked, with a line to th
 await bring(MAN);
 await drag(MAN, 130, 60);
 const own = await standing();
-await at('auto-toggle').check();
+await inView(win, () => at('auto-toggle').check());
 await settle();
 assert.equal(await win.locator('.card [data-testid=sign]').count(), 0, 'auto-arrange takes the card to its date');
 await save();
 assert.equal((await json(dir, 'project.json')).view.arrange, true);
-await at('auto-toggle').uncheck();
+await inView(win, () => at('auto-toggle').uncheck());
 await settle();
 assert.deepEqual(await standing(), own, 'and off again, all stand where the writer had them');
 const signs = await win.locator('.card [data-testid=sign]').count();
 for (const scale of ['true', 'compact']) {
-  await at(`scale-${scale}`).click();
+  await choose(win, `scale-${scale}`);
   await fit();
   assert.equal(await win.locator('.card [data-testid=sign]').count(), signs, `the same signs in the scale ${scale}`);
 }
@@ -177,7 +177,7 @@ step('auto-arrange brings cards to their date, and off again each is back; the p
 // 6. No card under the strip of the eras, wherever it is dropped
 assert.ok(await at('era-strip').count());
 for (const where of ['top', 'bottom', 'middle']) {
-  await at(`align-${where}`).click();
+  await choose(win, `align-${where}`);
   await fit();
   await bring(MAN);
   const strip = await at('era-strip').boundingBox();
@@ -232,7 +232,7 @@ for (const auto of [true, false]) {
   await settle(900);
   const seen = await standing();
   assert.deepEqual(Object.keys(seen).sort(), Object.keys(years), 'every card is there');
-  assert.equal(await at('auto-toggle').isChecked(), false, 'auto-arrange is off');
+  await inView(win, async () => assert.equal(await at('auto-toggle').isChecked(), false, 'auto-arrange is off'));
   assert.equal(await win.locator('.card [data-testid=sign]').count(), 0, 'no card is off its date, whatever an old place says');
   const xs = Object.keys(years).map((k) => seen[k][0]);
   assert.deepEqual(xs, [...xs].sort((p, q) => p - q), 'in their order');
@@ -264,7 +264,7 @@ const ELVES = 'The Decline of the Elves';
 const boxAt = (t) => card(t).boundingBox();
 for (const scale of ['compact', 'true', 'free placement'])
   for (const wheel of ['time', 'view']) {
-    if (scale === 'free placement') await at('free-toggle').check();
+    if (scale === 'free placement') await inView(win, () => at('free-toggle').check());
     const same = (what, a, b, within = 1.5) => Math.abs(a - b) <= within || amiss.push(`${what} (${scale}, ${wheel}): ${Math.round(a)} instead of ${Math.round(b)}`);
     const turn = async () => {
       if (wheel === 'view') await win.keyboard.down('Control');
@@ -274,7 +274,7 @@ for (const scale of ['compact', 'true', 'free placement'])
     };
     const start = async () => {
       await win.keyboard.press('Escape');
-      await at(`scale-${scale === 'true' ? 'true' : 'compact'}`).click();
+      await choose(win, `scale-${scale === 'true' ? 'true' : 'compact'}`);
       await fit();
       await bring(MAN);
     };
@@ -388,12 +388,12 @@ await app.close();
   assert.equal(await signs(), 1);
   await save();
   const placed = (await json(freeDir, 'timeline.json')).manual;
-  assert.equal(await at('line-toggle').count(), 0, 'the button is only there in free placement');
-  await at('free-toggle').check();
+  await inView(win, async () => assert.equal(await at('line-toggle').count(), 0, 'the button is only there in free placement'));
+  await inView(win, () => at('free-toggle').check());
   await settle();
   near(await screen(), handOnScreen, 'every card starts where it stands');
   assert.equal(await signs(), 0, 'nothing is marked');
-  assert.equal(await at('auto-toggle').isDisabled(), true);
+  await inView(win, async () => assert.equal(await at('auto-toggle').isDisabled(), true));
   await card(MAN).click();
   assert.equal(await at('follow-auto').isDisabled(), true);
   assert.equal(await at('wrong-place').count(), 0);
@@ -431,8 +431,8 @@ await app.close();
   const years = () => win.$$eval('.axis text', (els) => els.map((t) => ({ text: t.textContent, x: t.getBoundingClientRect().x + t.getBoundingClientRect().width / 2 })));
   const cards0 = await screen();
   const area = await at('timeline').boundingBox();
-  const inView = (await years()).filter((y) => /\d/.test(y.text) && y.x > area.x + 250 && y.x < area.x + area.width - 250);
-  const mark = inView[Math.floor(inView.length / 2)];
+  const onScreen = (await years()).filter((y) => /\d/.test(y.text) && y.x > area.x + 250 && y.x < area.x + area.width - 250);
+  const mark = onScreen[Math.floor(onScreen.length / 2)];
   assert.ok(mark, 'a year is written on the line');
   const others = async () => (await years()).filter((y) => y.text !== mark.text && /\d/.test(y.text)).map((y) => `${y.text} ${Math.round(y.x)}`).join();
   const first0 = await others();
@@ -457,13 +457,13 @@ await app.close();
   // the scale, and where the line is, move no card either
   for (const id of ['scale-true', 'scale-compact', 'align-top', 'align-bottom']) {
     const then = await screen();
-    await at(id).click();
+    await choose(win, id);
     await settle();
     assert.deepEqual(await screen(), then, `${id} moves no card`);
   }
   const axisAt = async () => (await win.locator('.axis-line').first().boundingBox()).y - area.y;
   assert.ok((await axisAt()) > area.height - 120, 'the line is at the bottom');
-  await at('align-middle').click();
+  await choose(win, 'align-middle');
   await win.mouse.move(area.x + 30, area.y + 30);
   await win.mouse.down();
   await win.mouse.move(area.x + 30, area.y + area.height + 900, { steps: 5 });
@@ -475,9 +475,9 @@ await app.close();
 
   // Without the line
   assert.equal(await win.locator('.axis').count(), 1);
-  await at('line-toggle').click();
+  await choose(win, 'line-toggle');
   assert.equal(await win.locator('.axis').count() + (await win.locator('.zoom-badge').count()), 0, 'the line is gone, with all that belongs to it');
-  assert.equal(await at('scale-true').isDisabled(), true);
+  await inView(win, async () => assert.equal(await at('scale-true').isDisabled(), true));
   const small = await screen();
   await win.mouse.move(area.x + 300, area.y + 200);
   await win.mouse.wheel(0, -100);
@@ -530,7 +530,7 @@ await app.close();
   await win.keyboard.press('Control+d');
   await settle();
   assert.equal(await count(), n + 3);
-  await at('line-toggle').click();
+  await choose(win, 'line-toggle');
   await save();
   const kept = await json(freeDir, 'timeline.json');
   const all = await standing();
@@ -542,13 +542,13 @@ await app.close();
   await at('open-project').click();
   await win.waitForSelector('.card');
   await settle(900);
-  assert.equal(await at('free-toggle').isChecked(), true);
+  await inView(win, async () => assert.equal(await at('free-toggle').isChecked(), true));
   assert.deepEqual(await standing(), all, 'the same after opening again');
   assert.doesNotMatch(await at('save-state').innerText(), /unsaved/i, 'opening changes nothing');
   await win.screenshot({ path: `${shots}/02-free.png` });
   await bring(MAN);
   const middle = await boxAt(MAN);
-  await at('free-toggle').uncheck();
+  await inView(win, () => at('free-toggle').uncheck());
   await settle();
   near({ m: Object.values(await boxAt(MAN)).slice(0, 2) }, { m: Object.values(middle).slice(0, 2) }, 'the card in the middle of the view stays there');
   // not in pixels: the wheel changed the zoom, and a card between two dates stands at a moment
@@ -561,13 +561,13 @@ await app.close();
     assert.equal(await signs(), 1, what);
   };
   await asPlaced('by hand all is as it was');
-  await at('free-toggle').check();
+  await inView(win, () => at('free-toggle').check());
   await settle();
   assert.deepEqual(await standing(), all, 'and in free placement too');
   await win.getByRole('button', { name: 'Re-arrange' }).click();
   await settle();
   assert.notDeepEqual(await standing(), all);
-  await at('free-toggle').uncheck();
+  await inView(win, () => at('free-toggle').uncheck());
   await settle();
   await asPlaced('“Re-arrange” in free placement leaves the places by hand alone');
   step('hiding the line, new cards and copies; both sets of places are kept apart, also after opening again');
@@ -655,7 +655,7 @@ const anew = await standing();
 assert.ok(anew.d[0] < wide.d[0] - 100, 'the line has the room that the connections ask for');
 await save();
 assert.equal('room' in (await json(over, 'timeline.json')), false);
-await at('auto-toggle').check();
+await inView(win, () => at('auto-toggle').check());
 await settle();
 assert.deepEqual(await standing(), anew, 'as auto-arrange has them');
 await app.close();
@@ -689,9 +689,9 @@ const zoom = async (t, clicks, view) => {
   await bring(t);
 };
 for (const axis of ['Middle', 'Axis top', 'Bottom']) {
-  await win.getByRole('button', { name: axis, exact: true }).click();
+  await inView(win, () => win.getByRole('menuitemradio', { name: axis, exact: true }).click());
   for (const scale of ['Compact', 'True scale']) {
-    await win.getByRole('button', { name: scale, exact: true }).click();
+    await inView(win, () => win.getByRole('menuitemradio', { name: scale, exact: true }).click());
     await fit();
     for (const [t, year] of [['Card a', '1000'], ['Card d', '1010']]) {
       // as it opens, far out and far in as the view goes, and with more time on the screen and less

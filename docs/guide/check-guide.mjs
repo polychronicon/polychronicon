@@ -13,7 +13,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
-import { base as temp } from '../../scripts/testFolder.mjs';
+import { base as temp, choose, inView } from '../../scripts/testFolder.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const repo = path.resolve(path.dirname(self), '../..');
@@ -249,11 +249,18 @@ const parts = {
       // "Fit" zooms this world out until no stretch is shortened: the picture shows the zigzag, so zoom back in, at the first card
       const one = await card('The Creation of the World').boundingBox(); await win.mouse.move(one.x + 1, one.y - 60); await win.mouse.wheel(0, -1436); await settle(300);
       await picture('timeline', { marks: [
-        [id('mode-write'), 1], [id('add-entry'), 2], [id('auto-toggle'), 3], [id('toggle-entry-list'), 4, 'right'], [id('view-calendar'), 5], [id('project-menu'), 6],
+        [id('mode-write'), 1], [id('add-entry'), 2], [id('view-menu'), 3], [id('toggle-entry-list'), 4, 'right'], [id('view-calendar'), 5], [id('project-menu'), 6],
         [win.getByText('500', { exact: true }), 7, 'right'], [card('The Coming of Man'), 8, 'corner'], [win.locator('.link-dot.filled').first(), 9], [id('entry-title'), 10, 'left'],
       ] });
       await t.height(960);
       await key('Escape');
+      // the View menu
+      await id('view-menu').click(); await settle(200);
+      const rows = await win.locator('.context-menu [role^=menuitem]').allTextContents();
+      for (const x of ['Auto-arrange', 'Free placement', 'Compact', 'True scale', 'Room for the lines', 'Axis top', 'Middle', 'Bottom', 'Centuries']) is(`View menu: ${x}`, rows.some((r) => r.replace('✓', '').startsWith(x)), true);
+      is('…which ticks what is on', (await win.locator('.context-menu [aria-checked=true]').allTextContents()).map((r) => r.replace('✓', '')).slice(0, 2), ['Compact', 'Middle']);
+      await picture('view-menu', { around: [id('view-menu'), win.locator('.context-menu')], pad: 8 });
+      await key('Escape'); is('Esc closes it', await win.locator('.context-menu').count(), 0);
       // moving around
       const tl = await id('timeline').boundingBox();
       await inList(t, 'Mira finds the letter'); const m = await card('Mira finds the letter').boundingBox(); await win.mouse.move(m.x + 10, m.y - 60);
@@ -267,10 +274,10 @@ const parts = {
       a = await box('Mira finds the letter'); await win.keyboard.down('Shift'); await win.mouse.wheel(0, 200); await win.keyboard.up('Shift'); await settle(200); is('Shift+scroll moves sideways', (await box('Mira finds the letter')).x !== a.x);
       await key('f'); await settle(300); a = await box('The Coming of Man'); await t.drag([tl.x + 700, tl.y + 80], [tl.x + 500, tl.y + 80]); await win.mouse.up(); await settle(200); is('dragging empty space moves the view', (await box('The Coming of Man')).x < a.x - 100);
       await key('f'); await settle(300); const first = await box('The Creation of the World'); is('F goes back to the start of the story', first.x > tl.x && first.x < tl.x + 200);
-      for (const x of ['top', 'bottom', 'middle']) { await id(`align-${x}`).click(); await settle(100); }
+      for (const x of ['top', 'bottom', 'middle']) { await choose(win, `align-${x}`); await settle(100); }
       // zoomed out as far as "Fit" left it, no stretch is shortened
       await win.mouse.move(tl.x + tl.width / 2, tl.y + 80); await win.mouse.wheel(0, -1436); await settle(300);
-      await id('scale-true').click(); await settle(200); is('True scale', (await badge()).includes('compact'), false); await id('scale-compact').click(); await settle(200);
+      await choose(win, 'scale-true'); await settle(200); is('True scale', (await badge()).includes('compact'), false); await choose(win, 'scale-compact'); await settle(200);
       is('Compact says how much time a shortened stretch covers', await win.locator('.break-label').allTextContents().then((x) => x.join(' ')), '≈');
       await card('The First Crown').click(); await key('f'); await settle(300); await card('The Creation of the World').click(); const stays = (await box('The First Crown')).x; await key('Delete'); await settle(300); is('a date that goes does not move the cards in view', Math.abs((await box('The First Crown')).x - stays) < 1); await key('Control+z'); await settle(300);
       // connections
@@ -296,29 +303,29 @@ const parts = {
       // auto-arrange
       const pact = (await box('The Ember Pact')).y; a = await box('The Coming of Man'); await t.drag([a.x + 50, a.y + 20], [a.x + 50, a.y - 170]); await win.mouse.up(); await settle(300); is('the card was dragged to another row', Math.abs((await box('The Coming of Man')).y - a.y) > 50); is('the rest of its story line keeps its row', (await box('The Ember Pact')).y, pact); await key('Control+z'); await settle(300);
       // placing cards
-      const elves = 'The Decline of the Elves'; const signs = () => card(elves).getByTestId('sign').count(); is('auto-arrange is off until it is turned on', await id('auto-toggle').isChecked(), false);
+      const elves = 'The Decline of the Elves'; const signs = () => card(elves).getByTestId('sign').count(); await inView(win, async () => is('auto-arrange is off until it is turned on', await id('auto-toggle').isChecked(), false));
       a = await box(elves); await t.drag([a.x + 50, a.y + 20], [a.x + 130, a.y + 20]); await win.mouse.up(); await settle(300); is('a card that is dragged away from its date gets a sign', await signs(), 1); await card(elves).click(); is('…and the panel says why', await id('wrong-place').innerText(), 'does not stand at its date'); await id('put-back').click(); await settle(300); is('“Back to its date” returns it', await signs(), 0); is('…to where it stood', Math.round((await box(elves)).x), Math.round(a.x));
-      await id('auto-toggle').check(); await settle(300);
-      a = await box('The Decline of the Elves'); await t.drag([a.x + 50, a.y + 20], [a.x + 50, a.y + 190]); await win.mouse.up(); await settle(300); is('a dragged card stops following auto-arrange', await card('The Decline of the Elves').innerText(), '📌'); is('…and the box says so', await id('follow-auto').isChecked(), false); await id('follow-auto').check(); await settle(200); is('ticking it again lets go of the pin', (await card('The Decline of the Elves').innerText()).includes('📌'), false); await id('auto-toggle').uncheck(); await settle(300);
+      await inView(win, () => id('auto-toggle').check()); await settle(300);
+      a = await box('The Decline of the Elves'); await t.drag([a.x + 50, a.y + 20], [a.x + 50, a.y + 190]); await win.mouse.up(); await settle(300); is('a dragged card stops following auto-arrange', await card('The Decline of the Elves').innerText(), '📌'); is('…and the box says so', await id('follow-auto').isChecked(), false); await id('follow-auto').check(); await settle(200); is('ticking it again lets go of the pin', (await card('The Decline of the Elves').innerText()).includes('📌'), false); await inView(win, () => id('auto-toggle').uncheck()); await settle(300);
       // free placement
-      await key('f'); await settle(200); const stood = (await box(elves)).x; await id('free-toggle').check(); await settle(300); is('free placement: the cards start where they stand', Math.round((await box(elves)).x), Math.round(stood)); is('…and auto-arrange is grey', await id('auto-toggle').isDisabled(), true);
+      await key('f'); await settle(200); const stood = (await box(elves)).x; await inView(win, () => id('free-toggle').check()); await settle(300); is('free placement: the cards start where they stand', Math.round((await box(elves)).x), Math.round(stood)); await inView(win, async () => is('…and auto-arrange is grey', await id('auto-toggle').isDisabled(), true));
       a = await box(elves); await t.drag([a.x + 50, a.y + 20], [a.x + 250, a.y + 60]); await win.mouse.up(); await settle(300); is('…a card stays where it is put', Math.abs((await box(elves)).x - a.x - 200) < 1); is('…without a sign', await signs(), 0);
       a = await box(elves); const years = () => win.locator('.axis').first().innerHTML(); const line = await years(); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, -100); await settle(300); is('…scrolling stretches the time axis', (await years()) !== line); is('…and leaves the cards', (await box(elves)).x, a.x);
-      await id('line-toggle').click(); is('Hide line', await win.locator('.axis').count(), 0); is('…becomes Show line', await id('line-toggle').innerText(), 'Show line'); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, 40); await settle(200); is('…and scrolling makes everything smaller', (await box(elves)).width < a.width); await id('line-toggle').click();
-      await win.getByRole('button', { name: 'Re-arrange' }).click(); await settle(200); await key('Control+z'); await settle(200); await id('free-toggle').uncheck(); await settle(200); await id('scale-compact').click(); await key('f'); await settle(300); is('without free placement the cards are back at their dates', Math.round((await box(elves)).x), Math.round((await box('The Coming of Man')).x));
+      await choose(win, 'line-toggle'); is('Hide line', await win.locator('.axis').count(), 0); await inView(win, async () => is('…becomes Show line', await id('line-toggle').innerText(), 'Show line')); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, 40); await settle(200); is('…and scrolling makes everything smaller', (await box(elves)).width < a.width); await choose(win, 'line-toggle');
+      await win.getByRole('button', { name: 'Re-arrange' }).click(); await settle(200); await key('Control+z'); await settle(200); await inView(win, () => id('free-toggle').uncheck()); await settle(200); await choose(win, 'scale-compact'); await key('f'); await settle(300); is('without free placement the cards are back at their dates', Math.round((await box(elves)).x), Math.round((await box('The Coming of Man')).x));
       // copies, with the stand-in clipboard
       await card('The Decline of the Elves').click(); const n = await win.locator('.card').count(); await key('Control+c'); await settle(150); await key('Control+v'); await settle(200); await key('Control+d'); await settle(300); is('copy, paste and duplicate cards', await win.locator('.card').count(), n + 2);
       // delete and undo
       await inList(t, 'The First Crown'); await key('Delete'); await settle(150); is('delete says how to get it back', await t.toast(), '.trash'); await settle(1100); is('the file is in .trash', !!(await t.file('.trash', 'crown'))); await key('Control+z'); await settle(300); is('undo brings the card back', await card('The First Crown').count(), 1);
-      is('Timeline toolbar', (await bar.innerText()).replace(/\s+/g, ' '), 'Auto-arrange Free placement Re-arrange Compact True scale Axis top Middle Bottom Fit');
+      is('Timeline toolbar', (await bar.innerText()).replace(/\s+/g, ' '), 'View ▾ Re-arrange Fit');
       // last, because a jump changes the zoom
       const jumpTo = async (name) => { await id('scale-badge').click(); await id(`jump-${name}`).click(); await settle(200); };
       await jumpTo('Centuries'); is('the box at the bottom left jumps to a scale', (await badge()).startsWith('Centuries'));
       await jumpTo('Days'); is('a scale that the compact view can’t show switches to the true scale', await badge(), 'Days');
-      await id('scale-compact').click(); await key('f'); await settle(200);
-      await id('scale-true').click(); await key('f'); await settle(200); const wide = (await box('The Coming of Man')).x - (await box('The Creation of the World')).x;
+      await choose(win, 'scale-compact'); await key('f'); await settle(200);
+      await choose(win, 'scale-true'); await key('f'); await settle(200); const wide = (await box('The Coming of Man')).x - (await box('The Creation of the World')).x;
       await id('scale-badge').click(); await id('room-for-lines').click(); await settle(300); is('“Room for the lines” zooms in', (await box('The Coming of Man')).x - (await box('The Creation of the World')).x > wide);
-      await id('scale-compact').click(); await key('f'); await settle(200);
+      await choose(win, 'scale-compact'); await key('f'); await settle(200);
     } catch (e) { await t.stopped(e); }
     return t.close();
   },

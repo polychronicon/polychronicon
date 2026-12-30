@@ -275,6 +275,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
   display: flex; flex-direction: column; user-select: none; max-height: calc(100vh - 8px); overflow-y: auto;
 }
 .context-menu > * { flex-shrink: 0; }
+.context-menu:focus { outline: none; } /* the View menu has the focus itself until a row is chosen */
 .cm-item {
   display: flex; justify-content: space-between; align-items: center; gap: 18px;
   background: none; border: none; border-radius: 6px; padding: 6px 10px; text-align: left; font-size: 13px;

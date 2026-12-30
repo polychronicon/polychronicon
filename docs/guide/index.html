@@ -236,7 +236,7 @@
     <ol class="legend">
       <li>Switch between <b>Timeline</b>, <b>Write</b> and <b>Novel</b>.</li>
       <li><b>+ Entry</b> adds a loose card. <b>Undo</b> and <b>Redo</b> are next to it.</li>
-      <li><b>Auto-arrange</b> places the cards for you. It is off until you turn it on. <b>Free placement</b>, next to it, lets you <a href="#free">put cards anywhere</a>.</li>
+      <li><b>View</b> opens the <a href="#view">choices of how the timeline looks</a>: <b>Auto-arrange</b>, <b>Free placement</b>, the scale and the place of the time axis. <b>Re-arrange</b> and <b>Fit</b> are next to it.</li>
       <li><b>Entries</b> opens a list of everything, also of hidden cards.</li>
       <li>The calendar in which dates are shown. It is only there if the project has more than one.</li>
       <li>The <b>Project</b> menu, with <b>Settings</b> on its left and the save badge on its right.</li>
@@ -250,29 +250,34 @@
       <tr><td>Move the view</td><td>Drag an empty spot, or <kbd>Shift+scroll</kbd> to go sideways</td></tr>
       <tr><td>Move the view sideways only</td><td>Drag with the middle mouse button. It goes up and down only when there are more cards than fit, or some are out of sight, and never past the highest or lowest card.</td></tr>
       <tr><td>Zoom through time, from centuries to days</td><td>Scroll</td></tr>
-      <tr><td><a href="#jump">Jump to a scale</a></td><td>Click the scale at the bottom left, then choose one</td></tr>
-      <tr><td><a href="#room">Zoom until the lines have room</a></td><td>Click the scale at the bottom left, then <b>Room for the lines</b></td></tr>
+      <tr><td><a href="#jump">Jump to a scale</a></td><td>Click the scale at the bottom left, or <b>View</b> at the top, then choose one</td></tr>
+      <tr><td><a href="#room">Zoom until the lines have room</a></td><td>Click <b>View</b> at the top, or the scale at the bottom left, then <b>Room for the lines</b></td></tr>
       <tr><td>Make everything larger or smaller</td><td><kbd>Ctrl+scroll</kbd><span class="mac" hidden> or pinch</span></td></tr>
       <tr><td>Go back to the start of the story</td><td><kbd>F</kbd> or the <b>Fit</b> button. A short story fits on the screen as a whole. In the compact view, Fit also zooms out through time if the cards need that.</td></tr>
       <tr><td>Find one card</td><td>Click <b>Entries</b>, then the title</td></tr>
     </table>
     <h3 id="jump">Jumping to a scale</h3>
-    <p>The box at the bottom left says what scale the time axis has in the middle of the view, such as <b>Years</b> or <b>Centuries · compact</b>. Click it to go straight to another one: days, months, years, decades, centuries and so on. The list shows the scales of the calendar that you are viewing, and ticks the present one.</p>
+    <p>The box at the bottom left says what scale the time axis has in the middle of the view, such as <b>Years</b> or <b>Centuries · compact</b>. Click it to go straight to another one: days, months, years, decades, centuries and so on. The list shows the scales of the calendar that you are viewing, and ticks the present one. The <a href="#view">View menu</a> ends with the same list.</p>
     <ul>
       <li>The card that is nearest to the middle of the view comes to the middle, also when it is out of sight, so a jump never ends on an empty stretch. It keeps its height, unless it has to move up or down to be in view. A selected card does not count more than another. Choosing the scale that is ticked brings the nearest card to the middle too.</li>
-      <li>The compact view can't show every scale everywhere: it squeezes long empty times and keeps close cards apart. Such a scale says <b>in true scale</b> in the list, and choosing it switches to <b>True scale</b>. Click <b>Compact</b> to go back.</li>
+      <li>The compact view can't show every scale everywhere: it squeezes long empty times and keeps close cards apart. Such a scale says <b>in true scale</b> in the list, and choosing it switches to <b>True scale</b>. Choose <b>Compact</b> in the View menu to go back.</li>
       <li>In <a href="#free">free placement</a> only the time axis changes, and the cards stand still.</li>
     </ul>
     <h3 id="room">Room for the lines</h3>
-    <p>When two connected cards are very close, the line between them has to bend round. <b>Room for the lines</b>, at the end of the list of scales, zooms in just far enough that no line needs those extra bends. That can be very far in.</p>
+    <p>When two connected cards are very close, the line between them has to bend round. <b>Room for the lines</b>, in the View menu and at the end of the list of scales, zooms in just far enough that no line needs those extra bends. That can be very far in.</p>
     <ul>
       <li>It zooms once, when you choose it. It does not stay on, and nothing moves by itself when you add or move cards. It never zooms out.</li>
       <li>The nearest card comes to the middle, like with a jump to a scale. Where only <b>True scale</b> can make the room, the list says <b>in true scale</b> and switches to it.</li>
       <li>Some lines can't get room at any zoom: between two cards of the same date, or to a card without a date that stands before the first date or after the last. A short message says how many are left, and why.</li>
       <li>In <a href="#free">free placement</a> it is grey, because zooming moves no card there.</li>
     </ul>
-    <h3>Choosing how it looks</h3>
+    <h3 id="view">Choosing how it looks</h3>
+    <p><b>View</b>, at the top, holds these choices. A tick shows what is on.</p>
+    <figure class="small"><img src="images/view-menu.png" alt="The View menu under its button, with Compact and Middle ticked" width="295" height="733"></figure>
     <ul>
+      <li>The menu stays open, so that you can set several things. <kbd>Esc</kbd>, a click elsewhere or <b>View</b> again closes it. A jump to a scale closes it too.</li>
+      <li>What has no effect now is grey, and says why.</li>
+      <li>With the keyboard: go to <b>View</b> with <kbd>Tab</kbd> and press <kbd>Enter</kbd>. The arrow keys move through the menu, <kbd>Enter</kbd> or <kbd>Space</kbd> chooses, and <kbd>Tab</kbd> or <kbd>Esc</kbd> leaves it.</li>
       <li><b>Compact</b> squeezes long empty times together, and says on the time axis how much time each such stretch covers. <b>True scale</b> gives every year the same width. Switching between them does not zoom, and brings the card nearest to the middle of the view to the middle, like <a href="#jump">jumping to a scale</a>. In free placement the cards stand still.</li>
       <li>In the <b>Compact</b> view, zooming out through time stops when every stretch between two dates is as short as the cards allow.</li>
       <li>When you add, change or take away a date, the cards you are looking at stay where they are on the screen.</li>
@@ -284,16 +289,16 @@
       <li><b>A card with a date starts at its date.</b> You can drag it up and down, and also away from its date. It then gets an orange sign, and the panel on the right says why. To return it, drag it close to its date, or choose <b>Back to its date</b> in the panel or the right-click menu.</li>
       <li><b>A card off its date stays where it is when you give it another date,</b> until you bring it back.</li>
       <li><b>A card without a date can stand anywhere.</b> If you drag it before a card that it follows, it gets the sign too, and the connection points to the left. <b>Back to its place</b> puts it beside its connections again.</li>
-      <li><b>Turn on Auto-arrange to let the app place the cards.</b> Cards off their date then go to their date. If you drag a card while it is on, that card stays where you put it and gets a 📌. To let it go again, tick <b>Follow auto-arrange</b> in the panel on the right. When you turn auto-arrange off, all cards are back where you had them.</li>
+      <li><b>Turn on Auto-arrange, in the View menu, to let the app place the cards.</b> Cards off their date then go to their date. If you drag a card while it is on, that card stays where you put it and gets a 📌. To let it go again, tick <b>Follow auto-arrange</b> in the panel on the right. When you turn auto-arrange off, all cards are back where you had them.</li>
       <li><b>In a project from version 1.0.1 or older, auto-arrange is off too.</b> The cards stay where they stood. Only a card that stood beside its date goes to its date.</li>
     </ul>
     <h3 id="free">Free placement</h3>
     <p class="what">Your cards as on a table: each one lies where you put it, whatever its date.</p>
     <ul>
-      <li><b>Tick Free placement at the top.</b> The first time, all cards start where they stand. After that you can drag each one anywhere, also over another card or on the time axis. The dates stay on the cards, and nothing gets a sign.</li>
+      <li><b>Tick Free placement in the View menu.</b> The first time, all cards start where they stand. After that you can drag each one anywhere, also over another card or on the time axis. The dates stay on the cards, and nothing gets a sign.</li>
       <li><b>Nothing is lost when you switch.</b> Free placement has its own places. Untick it, and all cards are back where they were. Tick it again, and your free places are there too.</li>
       <li><b>The time axis only stretches.</b> Scroll to stretch it around the mouse pointer. The cards stay where they are. <kbd>Ctrl+scroll</kbd> still makes everything larger or smaller.</li>
-      <li><b>Hide line</b> takes the time axis and the eras away, and <b>Show line</b> brings them back. While they are hidden, scrolling makes everything larger or smaller.</li>
+      <li><b>Hide line</b>, in the View menu, takes the time axis and the eras away, and <b>Show line</b> brings them back. While they are hidden, scrolling makes everything larger or smaller.</li>
       <li><b>Re-arrange</b> puts the cards in order by date, only in free placement. <kbd>Ctrl+Z</kbd> takes that back.</li>
       <li><b>Auto-arrange is grey</b> because it does nothing in free placement.</li>
     </ul>
