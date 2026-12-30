@@ -433,6 +433,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     editor's 300 ms timer (`handOver`). A test that depends on that timer presses Ctrl+S first. `docs/handover/2026-12-30-writing-stall.md`
 *   At its end a test stops only the apps that still run. Windows gives the number of an app that has ended to another program.
 *   A run that passes may have tested nothing: check the number of steps.
+*   After `mouse.move`, wait until the row under the mouse is lit before pressing a key: a mouse move noticed late takes
+    the choice back from the keys. `docs/handover/2026-12-30-late-mouse.md`
 *   The editor takes over a key or the focus some milliseconds later. A check that reads the cursor or types right after
     it can fail on a busy computer: use `cursorAfter`, which waits, and `editor.view.focus()` instead of `page.focus()`.
 *   Trials of the checks so far, with the gaps that no test covers: H "Lessons so far"
