@@ -509,6 +509,13 @@ assert.deepEqual(await yearsOf('twice'), ['260']);
 await win.keyboard.press('Control+z');
 await settle();
 assert.equal(await second().count(), 1, 'undo brings it back');
+await at('date-add-calendar').click();
+await settle();
+assert.equal(await at('date-calendar-1').inputValue(), 'days');
+await at('entry-inspector').getByTitle('Remove this date').nth(1).click();
+await settle();
+await save();
+assert.deepEqual([await at('date-calendar-1').count(), await yearsOf('twice')], [0, ['260', '265']], 'a second calendar that goes again leaves both years');
 step('a date with two years is read by the first, has a sign that names both, and keeps both until the writer takes one away');
 
 await card('counted').click();

@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { CalSystem, switchedDate } from './cal/system';
 import { TEMPLATES } from './cal/templates';
 import { resolveLocal } from './dates';
-import type { Tag } from './model';
 import { draftOf, tagsFromDraft } from '../ui/DateEditor';
-import { convertedDate } from './cal/system';
+import { convertedDate, dateGroups } from './cal/system';
 import { applyCalendars } from './cal/projectOps';
 import { inNewForm, ownDate, splitDate, unreadWords, withoutWord } from './dates';
 import { parseProject, serializeProject } from './format';
 import { mistakesOf, setMeant } from './mistakes';
 import { setTags } from './ops';
+import type { Project, Tag } from './model';
 import { numbers, timeline } from './testTimeline';
 
 // the editor's module reaches the window of the app
@@ -205,5 +205,77 @@ describe('the sign of a date with two years', () => {
     expect(after.entries.a.tags.map((t) => t.value).filter((v) => v === '1205')).toEqual(['1205']);
     expect(twice(after)).toHaveLength(1);
     expect(report.other).toBe(0);
+  });
+});
+
+// ---- changes of the calendars ----------------------------------------------------------------
+
+describe('changes of the calendars, on random dates', () => {
+  const two = { ...solar, id: 'two', name: 'Two' };
+  const asCount = (d: typeof solar) => ({ ...d, eras: [], reforms: [], structure: { ...count.structure } });
+  const matches = [
+    { id: 'm1', kind: 'dates', a: solar.id, b: count.id, aDate: day, bCount: 500000 },
+    { id: 'm2', kind: 'dates', a: solar.id, b: two.id, aDate: day, bDate: { ...day, year: 1000 } },
+  ] as Project['matches'];
+  const all = [solar, count, two];
+  /** an entry with a random date in one calendar, sometimes in a second one too */
+  const random = () => {
+    const [a, b] = [pick(all).id, pick(all).id];
+    const date = (id: string) => randomDate().map((t) => (id === solar.id ? t : { ...t, calendar: id }));
+    return { ...project([...date(a), ...(a !== b && !rnd(3) ? date(b) : [])], all), matches };
+  };
+  const groups = (p: ReturnType<typeof random>) => new Map(dateGroups(p.entries.a.tags, p.calendars[0].id).map((g) => [g.calendar, g.tags]));
+
+  /** every word. A year that was typed before the calendar had it becomes the calendar's number when a calendar changes: left out */
+  const stable = (tags: Tag[], was = tags) => {
+    const year = splitDate(was).read.some((t) => t.typed) ? tags.findIndex((t) => t.type === 'year') : -1;
+    return words(tags.filter((_, i) => i !== year)).sort();
+  };
+  const dates = (after: ReturnType<typeof random>, before: ReturnType<typeof random>) => [...groups(before)].map(([id, tags]) => stable(groups(after).get(id) ?? [], tags));
+
+  it('a new main calendar, and a calendar that counts days and back, lose no word', () => {
+    for (let n = 0; n < 4000; n++) {
+      const p = random();
+      const main = applyCalendars(p, [pick([count, two]), ...all], p.matches).project;
+      const reordered = applyCalendars(p, [...new Set(main.calendars)], p.matches).project;
+      expect(dates(reordered, p), JSON.stringify(p.entries.a.tags)).toEqual(dates(p, p));
+      const id = pick([solar, two]).id;
+      const counting = applyCalendars(p, all.map((c) => (c.id === id ? asCount(c) : c)), p.matches).project;
+      expect(dates(counting, p), JSON.stringify(p.entries.a.tags)).toEqual(dates(p, p));
+      const back = applyCalendars(counting, all, p.matches).project;
+      expect(dates(back, p), JSON.stringify(p.entries.a.tags)).toEqual(dates(p, p));
+    }
+  });
+
+  it('a calendar that goes takes its own dates along, and a date that is converted keeps the words that it did not use', () => {
+    let converted = 0;
+    for (let n = 0; n < 6000; n++) {
+      const p = random();
+      const gone = pick(all);
+      const { project: after, report } = applyCalendars(p, all.filter((c) => c !== gone), p.matches);
+      const [was, is] = [groups(p), groups(after)];
+      const staying = [...was].filter(([id]) => id !== gone.id);
+      // another date of the entry stays as it is
+      for (const [id, tags] of staying) expect(stable(is.get(id) ?? [], tags), JSON.stringify([gone.id, p.entries.a.tags])).toEqual(stable(tags));
+      if (staying.length || !was.size) continue;
+      if (!report.converted.length) {
+        expect(words(after.entries.a.tags).sort()).toEqual(words(p.entries.a.tags).sort());
+        continue;
+      }
+      converted++;
+      const unread = unreadWords(world.engine(gone.id === 'two' ? 'matched' : gone.id), was.get(gone.id)!).map((w) => (w.atYear ? `era ${w.value}` : `${w.type} ${w.value}`));
+      expect(holds(words(after.entries.a.tags), unread), JSON.stringify([gone.id, p.entries.a.tags, after.entries.a.tags])).toBe(true);
+    }
+    expect(converted).toBeGreaterThan(150);
+  });
+
+  it('a second calendar that is added takes no word along, so taking it away leaves all', () => {
+    for (let n = 0; n < 5000; n++) {
+      const tags = randomDate();
+      const before = JSON.stringify(tags);
+      const made = convertedDate(world, pick(cals).id, pick(cals).id, tags);
+      expect(JSON.stringify(tags)).toBe(before);
+      if (made) expect(splitDate(made).extra).toEqual([]);
+    }
   });
 });
