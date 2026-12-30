@@ -256,7 +256,8 @@ calendars, running counts with day cycles, calendars that were reformed part-way
   Dates that only have a year or month get a “≈” when shown in another calendar, because a year in
   one calendar usually spans two in another.
 - **Dating an entry.** In an entry's *When* section, pick which calendar the date is written in; switching
-  converts the date. *+ date in another calendar* records the same moment in a second calendar (handy
+  converts the date between matched calendars, and otherwise leaves its words as they are.
+  *+ date in another calendar* records the same moment in a second calendar (handy
   for documents written by another culture); if the two dates disagree you’ll see by how many days.
   Every entry also shows its date in all the other calendars.
 - **Matching.** The first calendar is the main one. Every other calendar is matched to it, directly or

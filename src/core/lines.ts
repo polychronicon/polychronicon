@@ -20,6 +20,8 @@ export interface Line {
   my: number;
   /** the four points of the curve: the start, two that pull it, and the end, where the arrow is */
   curve: Curve;
+  /** how far along the curve the point is, from 0 to 1 */
+  part: number;
 }
 
 /** Cards in one row that are closer than this have no room for a line between them. */
@@ -55,7 +57,89 @@ function at([a, b, c, d]: Curve, t: number): Point {
 function cubic(curve: Curve, point = 0.5): Line {
   const [a, b, c, d] = curve;
   const [mx, my] = at(curve, point);
-  return { d: `M ${a[0]} ${a[1]} C ${b[0]} ${b[1]}, ${c[0]} ${c[1]}, ${d[0]} ${d[1]}`, mx, my, curve };
+  return { d: `M ${a[0]} ${a[1]} C ${b[0]} ${b[1]}, ${c[0]} ${c[1]}, ${d[0]} ${d[1]}`, mx, my, curve, part: point };
+}
+
+/** A point nearer to a card than this lies on it: the point is 12 to 21 wide, and may touch a card. */
+const COVER = 7;
+/** A point that has to move gets this much room, when it is to be had this close by (`FURTHER`). */
+const ROOM = 12;
+const FURTHER = 24;
+/** Points that have to move keep this far from other points. */
+const POINTS = 18;
+/** The steps of the search along a line. */
+const STEP = 3;
+/** Cells that are wider and higher than a card with its room, so that a card is in four of them at most. */
+const CELL_W = CARD_W + 56;
+const CELL_H = CARD_H + 56;
+
+/** Which of these cards are near a place, without going through all of them. */
+function grid<T extends Spot>(items: T[], reach: number, w: number, h: number) {
+  const cells = new Map<string, T[]>();
+  const add = (item: T) => {
+    for (let i = Math.floor((item.x - reach) / CELL_W); i <= Math.floor((item.x + w + reach) / CELL_W); i++)
+      for (let j = Math.floor((item.y - reach) / CELL_H); j <= Math.floor((item.y + h + reach) / CELL_H); j++) {
+        const cell = cells.get(`${i} ${j}`);
+        if (cell) cell.push(item);
+        else cells.set(`${i} ${j}`, [item]);
+      }
+  };
+  items.forEach(add);
+  return { add, near: (x: number, y: number): T[] => cells.get(`${Math.floor(x / CELL_W)} ${Math.floor(y / CELL_H)}`) ?? [] };
+}
+
+/** How fast a curve moves at `t`. */
+function speed([a, b, c, d]: Curve, t: number): number {
+  const u = 1 - t;
+  const along = (k: 0 | 1) => 3 * (u * u * (b[k] - a[k]) + 2 * u * t * (c[k] - b[k]) + t * t * (d[k] - c[k]));
+  return Math.hypot(along(0), along(1));
+}
+
+/**
+ * A point that lies on a card moves along its own line to the nearest spot that no card covers, and off the arrow head. The line
+ * stays as it is, and so does a point that is free. When no spot is free, the point stays where it was. Points that move also keep
+ * off the other points, where the line has room for that. The window plays no part, so the points stay put while it moves.
+ */
+export function freePoints<T extends Line>(lines: T[], cards: Spot[]): T[] {
+  const byCard = grid(cards, ROOM, CARD_W, CARD_H);
+  const free = (x: number, y: number, room: number) =>
+    !byCard.near(x, y).some((c) => Math.hypot(Math.max(c.x - x, 0, x - c.x - CARD_W), Math.max(c.y - y, 0, y - c.y - CARD_H)) < room);
+  const taken = grid<Spot>([], POINTS, 0, 0);
+  const alone = (x: number, y: number) => !taken.near(x, y).some((p) => Math.hypot(p.x - x, p.y - y) < POINTS);
+
+  // the points that stay come first: those that move keep off them
+  const stays = lines.map((l) => free(l.mx, l.my, COVER));
+  lines.forEach((l, i) => stays[i] && taken.add({ x: l.mx, y: l.my }));
+  return lines.map((line, i) => {
+    if (stays[i]) return line;
+    const end = line.curve[3];
+    let [back, on] = [line.part, line.part];
+    let found: Point | undefined; // the nearest free spot that no other point has
+    let crowded: Point | undefined; // the nearest free spot
+    let until = Infinity;
+    for (let far = STEP; far <= until && (back > 0 || on < 1); far += STEP) {
+      back -= Math.min(0.05, STEP / (speed(line.curve, Math.max(0, back)) || 1));
+      on += Math.min(0.05, STEP / (speed(line.curve, Math.min(1, on)) || 1));
+      for (const t of [back, on]) {
+        if (t < 0 || t > 1) continue;
+        const [x, y] = at(line.curve, t);
+        if (!free(x, y, COVER) || Math.hypot(end[0] - x, end[1] - y) < ARROW + COVER) continue;
+        crowded ??= [x, y];
+        if (!alone(x, y)) continue;
+        if (!found) until = far + FURTHER;
+        found ??= [x, y];
+        if (free(x, y, ROOM)) {
+          found = [x, y];
+          until = 0;
+          break;
+        }
+      }
+    }
+    const spot = found ?? crowded;
+    if (!spot) return line;
+    taken.add({ x: spot[0], y: spot[1] });
+    return { ...line, mx: spot[0], my: spot[1] };
+  });
 }
 
 /** A level S from one place to another, to the right (`way` 1) or to the left (-1). */

@@ -56,17 +56,28 @@ export function entryPath(e: Entry): string {
   return `${ENTRIES_DIR}/${slugify(e.title)}--${e.id}.md`;
 }
 
+const isText = (v: unknown) => typeof v === 'string' && v !== '';
+
+/**
+ * The fields of a tag beside its type and value, in the order in which they are written, with what each can hold. Writing, reading and
+ * what counts as damaged go by this list, and the type checker asks for a line here for each new field of a `Tag`.
+ */
+const TAG_FIELDS: Record<Exclude<keyof Tag, 'type' | 'value'>, (value: unknown, type: unknown) => boolean> = {
+  calendar: isText,
+  entry: isText,
+  era: (v, type) => type === 'year' && isText(v),
+  typed: (v, type) => type === 'year' && v === true,
+};
+const TAG_KEYS = Object.keys(TAG_FIELDS) as (keyof typeof TAG_FIELDS)[];
+
 export function serializeEntry(e: ExtraEntry): string {
   const head: Record<string, unknown> = { id: e.id, title: e.title, type: e.type };
   if (e.category) head.category = e.category;
   if (e.hidden) head.timeline = 'hidden';
   if (e.image) head.image = e.image;
   head.tags = e.tags.map((t) => {
-    const out: Record<string, string | true> = { type: t.type, value: t.value };
-    if (t.calendar) out.calendar = t.calendar;
-    if (t.entry) out.entry = t.entry;
-    if (t.era && t.type === 'year') out.era = t.era;
-    if (t.typed && t.type === 'year') out.typed = true;
+    const out: Record<string, unknown> = { type: t.type, value: t.value };
+    for (const k of TAG_KEYS) if (TAG_FIELDS[k](t[k], t.type)) out[k] = t[k];
     return out;
   });
   head.created = e.created;
@@ -81,21 +92,39 @@ const FRONT = /^---\r?\n(?:([\s\S]*?)\r?\n)?---(?:\r?\n|$)/;
 /** Some editors put a byte order mark at the start of a file. It is no part of the text. */
 const withoutMark = (text: string) => text.replace(/^\uFEFF/, '');
 
-const isTag = (t: unknown) => !!t && typeof t === 'object' && ['type', 'value'].every((k) => ['string', 'number'].includes(typeof (t as Record<string, unknown>)[k]));
+/**
+ * Why this item of the list of tags can't be read as a whole, or null. Whatever would be dropped, and so lost with the next save, counts.
+ * A field with nothing in it loses nothing, and neither does `typed: false`.
+ */
+function wrongTag(t: unknown): string | null {
+  const tag = (t && typeof t === 'object' ? t : {}) as Record<string, unknown>;
+  if (!['type', 'value'].every((k) => ['string', 'number'].includes(typeof tag[k]))) return '';
+  for (const [k, v] of Object.entries(tag)) {
+    if (k === 'type' || k === 'value') continue;
+    const field = TAG_KEYS.find((x) => x === k);
+    if (!field) return `a field that is not known here, “${k}”`;
+    const nothing = v === null || v === '' || (field === 'typed' && v === false);
+    if (!nothing && !TAG_FIELDS[field](v, tag.type)) return `something in “${k}” that can’t be there`;
+  }
+  return null;
+}
+const isTag = (t: unknown) => wrongTag(t) === null;
 
 /** a field that the app knows, with something in it that it can't be */
 const wrongField = (head: Record<string, unknown>) =>
-  KNOWN_KEYS.find((k) => (k === 'tags' ? !!head.tags && !(Array.isArray(head.tags) && head.tags.every(isTag)) : !!head[k] && typeof head[k] === 'object')) ??
+  KNOWN_KEYS.find((k) => (k === 'tags' ? ![undefined, null, ''].includes(head.tags as string) && !(Array.isArray(head.tags) && head.tags.every(isTag)) : !!head[k] && typeof head[k] === 'object')) ??
   // the end of the header is gone, and a line further down was taken for it
   ['created', 'updated'].find((k) => typeof head[k] === 'string' && /^\d{4}-\d\d-\d\dT\S+\s+\S/.test(head[k] as string));
 
-/** Where the list of tags holds something that is no tag, with that line. */
-function noTag(text: string, header: string, tags: unknown): string {
+/** What is wrong with the list of tags, with the line where that item begins. */
+function aboutTags(text: string, header: string, tags: unknown): string {
   const list = parseDocument(header).get('tags', true)!;
   const i = Array.isArray(tags) ? tags.findIndex((t) => !isTag(t)) : -1;
   const node = (isSeq(list) && i >= 0 ? list.items[i] : list) as { range: [number, number, number] };
   // the header starts in line 2 of the file
   const line = header.slice(0, node.range[0]).split('\n').length + 1;
+  const what = i >= 0 ? wrongTag((tags as unknown[])[i]) : '';
+  if (what) return `Its list of tags holds a tag with ${what}, in the tag that begins in line ${line}.`;
   const words = text.split(/\r?\n/)[line - 1].trim();
   return `Its list of tags holds something that is no tag, in line ${line}: “${words.length > 60 ? `${words.slice(0, 60)}…` : words}”. A tag has a type and a value.`;
 }
@@ -125,7 +154,7 @@ function splitHeader(text: string, id: string): { head: Record<string, unknown>;
   }
   if (!head || typeof head !== 'object' || Array.isArray(head)) return { head: {}, body: text }; // only fields make a header
   const wrong = wrongField(head as Record<string, unknown>);
-  if (wrong === 'tags') throw new FormatError(noTag(text, m[1], (head as Record<string, unknown>).tags));
+  if (wrong === 'tags') throw new FormatError(aboutTags(text, m[1], (head as Record<string, unknown>).tags));
   if (wrong) throw new FormatError(`The field “${wrong}” in its header holds something that can’t be there.`);
   return { head: head as Record<string, unknown>, body: text.slice(m[0].length) };
 }
@@ -141,10 +170,7 @@ export function parseEntry(file: string, fallbackId: string, time = Date.now()):
         .map((t) => {
           const r = t as Record<string, unknown>;
           const tag: Tag = { type: str(r.type, 'tag'), value: str(r.value) };
-          if (typeof r.calendar === 'string' && r.calendar) tag.calendar = r.calendar;
-          if (typeof r.entry === 'string' && r.entry) tag.entry = r.entry;
-          if (tag.type === 'year' && typeof r.era === 'string' && r.era) tag.era = r.era;
-          if (tag.type === 'year' && r.typed === true) tag.typed = true;
+          for (const k of TAG_KEYS) if (TAG_FIELDS[k](r[k], tag.type)) Object.assign(tag, { [k]: r[k] });
           return tag;
         })
     : [];
