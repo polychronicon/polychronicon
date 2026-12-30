@@ -240,7 +240,7 @@
       <li><b>Entries</b> opens a list of everything, also of hidden cards.</li>
       <li>The calendar in which dates are shown. It is only there if the project has more than one.</li>
       <li>The <b>Project</b> menu, with <b>Settings</b> on its left and the save badge on its right.</li>
-      <li>The time axis. A zigzag marks a long time in which nothing happens.</li>
+      <li>The time axis. A zigzag marks a long time in which nothing happens. The strip along it shows the <a href="#eras">eras</a>.</li>
       <li>A card. Its colour shows the type.</li>
       <li>A connection. An orange <i>i</i> means it has a note.</li>
       <li>The details of the selected card.</li>
@@ -324,7 +324,7 @@
       <li>A card without date and connections is loose. Use it for ideas that have no place yet.</li>
       <li>Fill in a year later, and the card takes its place on the axis.</li>
     </ul>
-    <figure class="small"><img src="images/undated.png" alt="The card The road north stands on the dashed part of the axis, after The gates close" width="561" height="294"></figure>
+    <figure class="small"><img src="images/undated.png" alt="The card The road north stands on the dashed part of the axis, after The gates close" width="561" height="309"></figure>
   </section>
 
   <section id="hiding">
@@ -526,7 +526,7 @@
           <li>Drag entries onto that name. If you selected <a href="#several">several entries</a>, they all go along.</li>
           <li>To take an entry out, drag it onto an era.</li>
         </ol>
-        <p>Entries without a category are grouped by era. Right-click a category to rename, move or delete it. Click its name to fold it in.</p>
+        <p>Entries without a category are grouped by era. Those from years between eras are under <b>Without an era</b>. Right-click a category to rename, move or delete it. Click its name to fold it in.</p>
         <p>With <b>Group</b> you can also sort the list by era, by type, in <a href="#order">timeline order</a>, or by a tag such as character.</p>
         <h3>Tags: who, where and anything else</h3>
         <ol class="steps">
@@ -581,7 +581,7 @@
       <li>Click <b>Done</b>.</li>
     </ol>
     <div class="tip"><p>Do this before you date many entries. If you delete a calendar that is not matched, the dates that were written in it are lost. Polychronicon warns you first, and <kbd>Ctrl+Z</kbd> on the timeline brings everything back.</p></div>
-    <h3>Years and eras</h3>
+    <h3 id="eras">Years and eras</h3>
     <p>The years of a calendar count on. They do not start again when a new era begins. An era is a name for a part of the years, and has a count of its own.</p>
     <ul>
       <li>Type the year of the calendar in <b>Year</b>. The year of the era stands beside it, for example <b>= 312 AM</b>.</li>
@@ -590,9 +590,12 @@
     <p>Everything else is in the calendar window, under <b>Years &amp; eras</b>:</p>
     <ul>
       <li><b>Year 1 is</b> chooses where the count begins, for example with the first year of an era.</li>
+      <li><b>Eras on the timeline</b> shows the eras as a strip along the time axis, as a tint behind the cards, or both. Eras that overlap get strips above each other. Where a strip is too short for the name, point at it.</li>
       <li><b>Eras in dates</b> shows the era in every date: its year, its name, or neither.</li>
+      <li>The colour box beside the name of an era sets the colour of its strip and tint.</li>
       <li><b>Ends</b> says when an era is over: when the next one begins, in a year, on a date, or not at all. Eras can overlap, such as a war within an age.</li>
       <li><b>Year … of this era is year …</b> sets the count of an era. Fill in one year that you know.</li>
+      <li><b>There can be years without an era</b> is ticked at first. Untick it if every year must have one. The strip then shows the empty stretches with red lines.</li>
     </ul>
     <p>No entry moves when you add, change or remove an era, or choose another year 1.</p>
     <figure><a href="images/calendar-editor.png"><img src="images/calendar-editor.png" alt="The calendar editor: calendars on the left, months in the middle, a preview of the year on the right" width="2049" height="1178"></a><figcaption>The calendar editor. The right side shows a whole year and warns you if something does not add up. In a narrow window, the parts stand below each other.</figcaption></figure>

@@ -96,7 +96,7 @@ Do not ask these again, and do not undo them.
 *   **27 December 2026, the installer:** before it installs anything, it asks whether the person wants to install, and to agree to the license. The author wants a box to
     tick for the license, our logo on the pages, and the question in English. Public since 1.0.1; the installer of 1.0.0 has none of this. Five small choices, not seen by the author yet: `docs/handover/2026-12-27-installer-consent.md`
 *   **28 December 2026, what changes after 1.0.1:** thirteen points, among them mistakes that are shown and not refused, auto-arrange off by default, a continuous count of years instead of one by era, and eras with an
-    end. They change some of the decisions above. Not built yet. `docs/UPCOMING.md`
+    end. They change some of the decisions above. `docs/UPCOMING.md` says which are built.
 *   **29 December 2026, mistakes are shown and not refused** (point 12, designed, not built yet; until then the refusals above are in the code): what was typed or placed stays, with a sign, a reason and
     a list; a mistake can be "meant"; only what can't be drawn or saved is refused. `docs/designs/show-mistakes.md` has every refusal and silent correction of the app in tables ("Everything that is refused or changed
     back now"), what is still refused, and "Damaged files". Four small points in it wait for the author ("Open Questions"). It is built after "Years and eras" and "Free placement".
@@ -330,8 +330,11 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **Saved dates are read by the eras of before their first change** (`erasAtFirst`, `readerOf`), so that no change of eras moves a date. What replaces the calendars of a project
     goes through `keepErasAtFirst` and `entriesAfter` (`projectOps.ts`), or dates move. `src/core/cal/dates-1.0.1.json` holds 7,390 dates as 1.0.1 read them: never make it anew.
 *   A date is written as one `year` tag, with the chosen era in its field `era`. The app still reads an `era` tag with a year inside it, and leaves it until the writer changes that date.
-*   **The line of years, the strip, the tint and the lists do not know the new eras yet** (part B of `docs/designs/years-and-eras.md`): round marks are round in own years,
-    and an entry between two eras stands under "Before the first era".
+*   **Eras on the timeline:** `eraSpans.ts` works out the strip, its rows, the tint and the colors, and `EraStrip.tsx` draws them. The marks on the line stand at round overall years. **What is
+    drawn beside the line of years needs room in `stripEnd` / `axisRoom`**, or cards cover it: the layout, "Fit" and the cover behind a line at the top or bottom all take it from there.
+*   **A drag on the timeline captures the pointer on the timeline itself** (`host`), never on what is under the pointer: an era of the strip can leave the screen during the drag, and the drag then never ended.
+*   In the lists the chosen era comes before the one that runs then, and years between eras or after the last are under "Without an era" (`without` in `entryEras`).
+*   **A field whose value changes the meaning of what is typed takes its new text in a layout effect** (`YearInput`). With a normal effect, leaving the field right after Enter applied it twice.
 *   Cycles: year offset+1 is position 1. All options: `docs/CALENDARS.md`
 *   The code of the calendars, `src/core/cal/`: `rules.ts` counts how often a rule applies, `structure.ts` builds years, months and
     leap days, and `engine.ts` (`compile`, with a cache) puts weeks, cycles, eras, moons, seasons, festivals and the time of day on
@@ -426,7 +429,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 | The badge stays on "Unsaved", or text is gone after a command | "Saving and commands" above |
 | Files change although nobody edited them | `before` in `syncPage`, or a calendar without `cleanCalendar` |
 | `watch-windows.ps1` counts a taskbar button, for a window without a name at 0,0 with size 0x0 | That window went away while the script looked at it |
-| Far more unit tests than expected (619 since the years that count on) | `--dir src` is missing |
+| Far more unit tests than expected (636 since the eras on the timeline) | `--dir src` is missing |
 | `e2e-links` step 2 fails now and then | Cause not known. Look for a fault in the app: a selected whole text is dangerous. H "Not checked, and still open" |
 | Now and then a field in the panel has something of another entry | It is cleared in an effect: "Links, menus and details panel" above. `e2e-links` failed on this in 1 of 9 runs until it was repaired |
 | The dimming check in `e2e-writing` fails | Failed once, cause not proven. The same section |

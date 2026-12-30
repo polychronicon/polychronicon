@@ -32,6 +32,7 @@ import { TimelineEntryList } from './TimelineEntryList';
 import { timelineView } from '../core/visibility';
 import { CalendarEditor } from './calendar/CalendarEditor';
 import { applyCalendars } from '../core/cal/projectOps';
+import { axisRoom } from '../core/cal/eraSpans';
 import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
@@ -231,8 +232,12 @@ function Workspace({
       }),
     [],
   );
-  // Keep the band around the time axis readable at any view zoom.
-  const axisHalf = Math.max(AXIS_HALF, 40 / viewport.scale);
+  // Keep the band around the time axis, with the strip of the eras, readable at any view zoom.
+  const axisHalfAt = useCallback((p: Project, scale: number) => {
+    const sys = systemOf(p);
+    return Math.max(AXIS_HALF, axisRoom(sys.engine(sys.pick(p.view.calendar))!) / scale);
+  }, []);
+  const axisHalf = axisHalfAt(project, viewport.scale);
   const layout = useMemo(() => layoutFor(project, project.view.pxPerDay, project.view.autoLayout, axisHalf), [project, layoutFor, axisHalf]);
   // a date that comes, goes or changes must not take the view away from where the writer is looking
   const drawn = useRef(layout);
@@ -466,7 +471,8 @@ function Workspace({
         const span = Math.max(...days) - Math.min(...days);
         if (span > 0) px = Math.min(300, Math.max(1e-7, (W * 0.8 - CARD_W) / span));
       }
-      const l = layoutFor(p, px, p.view.autoLayout, AXIS_HALF);
+      const half = axisHalfAt(p, 1);
+      const l = layoutFor(p, px, p.view.autoLayout, half);
       const xs = [...l.pos.values()];
       const a = p.view.axisAlign;
       const yFor = (minY: number, maxY: number, scale: number) =>
@@ -476,15 +482,15 @@ function Workspace({
       } else {
         const minX = Math.min(...xs.map((q) => q.x));
         const maxX = Math.max(...xs.map((q) => q.x + CARD_W));
-        const minY = Math.min(...xs.map((q) => q.y), -40);
-        const maxY = Math.max(...xs.map((q) => q.y + CARD_H), 40);
+        const minY = Math.min(...xs.map((q) => q.y), -half);
+        const maxY = Math.max(...xs.map((q) => q.y + CARD_H), half);
         const scale = Math.min(1, Math.max(0.7, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
         const wide = (maxX - minX) * scale > W - 80;
         setViewport({ x: wide ? 40 - minX * scale : 40 + (W - 80 - (maxX - minX) * scale) / 2 - minX * scale, y: yFor(minY, maxY, scale), scale });
       }
       if (px !== p.view.pxPerDay) store.update((q) => ({ ...q, view: { ...q.view, pxPerDay: px } }), { noUndo: true, quiet: opening });
     },
-    [layoutFor, store, setViewport],
+    [layoutFor, axisHalfAt, store, setViewport],
   );
 
   const fitted = useRef(false);

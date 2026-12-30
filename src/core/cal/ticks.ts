@@ -83,9 +83,11 @@ export function generateTicks(sys: CalSystem, id: string, fromDay: number, toDay
   const y0 = eng.yearOf(from);
   const y1 = eng.yearOf(to);
   if (scale.unit === 'year') {
-    const start = Math.floor(y0 / scale.step) * scale.step;
-    for (let y = start; y <= y1 + scale.step && ticks.length < max; y += scale.step)
-      push(eng.yearStart(y), eng.yearLabelOfYear(y), y % (scale.step * 5) === 0);
+    // round in the years that the writer sees. Without a year 0 they go 2, 1, 1 BC, 2 BC, so what is round there is one further on in the count
+    const own = (n: number) => eng.ownOf(n <= 0 && scale.step > 1 && !eng.def.yearZero ? n + 1 : n);
+    const end = eng.overallOf(y1) + scale.step;
+    for (let n = Math.floor((eng.overallOf(y0) - 1) / scale.step) * scale.step; n <= end && ticks.length < max; n += scale.step)
+      push(eng.yearStart(own(n)), eng.yearLabelOfYear(own(n)), n % (scale.step * 5) === 0);
     return ticks;
   }
   if (scale.unit === 'month') {

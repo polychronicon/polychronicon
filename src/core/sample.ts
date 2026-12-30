@@ -25,6 +25,7 @@ export function sampleProject(name = 'Sample World'): Project {
   aldmoor.structure = { mode: 'year', items, rules: [rule('Wanderer’s Days', { every: 7, effects: [{ item: items[5].id, days: 2 }] })] };
   aldmoor.week = week(['Moonday', 'Ironday', 'Ashday', 'Restday', 'Hearthday', 'Starday']);
   aldmoor.eras = [era('Age of Embers', 'AE', -3000), era('Age of Men', 'AM', 0)];
+  aldmoor.yearOne = -3000;
   const silver = moon('Silvermoon', 28, 3, { color: '#d8dbe6' });
   aldmoor.moons = [silver, moon('Bloodmoon', 91.5, 40, { color: '#c0564a' })];
   aldmoor.formats = { ...DEFAULT_FORMATS };

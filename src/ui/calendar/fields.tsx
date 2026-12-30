@@ -1,7 +1,7 @@
 // Small form controls for the calendar editor. Number and list inputs keep their own
 // text while you type and only apply a value when it makes sense (on blur or Enter).
 
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
 import type { CalendarEngine } from '../../core/cal/engine';
 import type { DateParts } from '../../core/cal/types';
 import { yearFromField, yearText } from '../../core/dates';
@@ -93,8 +93,9 @@ export function YearInput({
 }) {
   const shown = value === undefined ? '' : yearText(eng, value, false);
   const [text, setText] = useState(shown);
-  // also when only the value is another one: the year that becomes year 1 is shown as 1 again, and what was typed must not be applied once more
-  useEffect(() => setText(shown), [shown, value]);
+  // also when only the value is another one: the year that becomes year 1 is shown as 1 again, and what was typed must not be applied once more.
+  // A layout effect, because leaving the field can follow Enter before any other effect has run
+  useLayoutEffect(() => setText(shown), [shown, value]);
   const commit = () => {
     if (text.trim() === shown) return setText(shown);
     if (!text.trim()) return allowEmpty ? onChange(undefined) : setText(shown);

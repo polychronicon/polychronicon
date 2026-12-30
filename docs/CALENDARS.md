@@ -73,6 +73,10 @@ counted in one step, not year by year.
   overlap, like a war within an age, and there can be years without one. A date has the era that started
   last, unless you choose another one for that entry. If every year must have an era, turn off *There can
   be years without an era*, and the checks name the ones that have none.
+- The timeline shows eras as a **strip** along the line of years, as a **tint** behind the cards, or both.
+  Each era has a colour. Eras that overlap get rows of their own in the strip; the tint is that of the era
+  that started last. A stretch that must have an era and has none is hatched. The marks on the line stand at
+  round years as you count them.
 - To set the count of an era, fill in one year of it and the same year of the calendar.
 - Adding, changing or removing an era never moves a date.
 - **Named years**: give single years a name.
@@ -119,6 +123,10 @@ for a day, a month, a year and a day outside months.
 `project.json` holds `calendars` (main first) and `matches`; the viewing calendar is `view.calendar`.
 A date tag written in a calendar other than the main one carries `calendar: <id>` in the entry’s
 header. Projects from earlier versions convert on opening.
+
+The year in an entry’s file is counted from the calendar’s first count, not from the year that you chose as
+year 1: with year 1 at −3000, the file says 411 where the app shows 3412. So choosing another year 1 changes
+`project.json` (`yearOne`) and no entry. An era that you chose for a date stands with its year, as `era`.
 
 ## Later
 

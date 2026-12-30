@@ -124,6 +124,11 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .tick.major { stroke: var(--accent); stroke-width: 1.5; }
 .tick-label { fill: var(--muted); font-size: 11px; text-anchor: middle; }
 .tick-label.major { fill: var(--accent-2); font-weight: 600; }
+/* unlike the rest of the line, the strip takes the pointer: its names show there */
+.era-strip { pointer-events: auto; }
+.era-strip text { font-size: 11px; font-weight: 600; }
+.era-gap { stroke: var(--danger); stroke-width: 1; }
+.era-tint { opacity: 0.1; }
 .hint-label { display: flex; height: 100%; color: var(--muted); font-size: 11px; line-height: 15px; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .edges { position: absolute; left: 0; top: 0; overflow: visible; }

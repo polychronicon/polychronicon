@@ -44,7 +44,7 @@ describe('several calendars', () => {
     const d = sys.entryDate(e)!;
     expect(d.calendar).toBe(elv.id);
     expect(sys.format(elv.id, d.day)).toBe('10 Bud Moon 3');
-    expect(sys.format(p.calendars[0].id, d.day)).toMatch(/ -\d+$/); // in the Age of Embers
+    expect(sys.format(p.calendars[0].id, d.day)).toMatch(/^\d+ [A-Z]\w+ 2952$/); // in the Age of Embers
   });
 
   it('uses extra matches as checks and reports disagreements', () => {

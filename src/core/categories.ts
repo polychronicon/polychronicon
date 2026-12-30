@@ -1,57 +1,64 @@
 // Entry categories and grouping for the entry list.
 //
 // Each entry can have a user category. Entries without one are grouped by era: their own
-// date's era, or for undated entries the era of the nearest dated entry before them on the
+// date's era (the chosen one, or else the one that runs then), or for undated entries the era of the nearest dated entry before them on the
 // timeline (or after, if nothing before is dated).
 
-import { systemOf } from './cal/system';
+import { type ResolvedDate, systemOf } from './cal/system';
 import { buildGraph, topoOrder } from './graph';
 import { type Entry, isTimeTag, type Project } from './model';
-import { dayOfFn, type OpResult } from './ops';
+import type { OpResult } from './ops';
 
 export interface EraInfo {
-  /** era name, '' when the date falls before every era, null when nothing nearby is dated */
+  /** era name, '' when the date falls in no era, null when nothing nearby is dated */
   era: string | null;
+  /** in no era, but not before the first one: between two, or after the last */
+  without?: true;
   inferred: boolean;
 }
 
 export function entryEras(p: Project): Map<string, EraInfo> {
-  const dayOf = dayOfFn(p);
   const g = buildGraph(Object.keys(p.entries), p.links);
   const order = topoOrder(g);
   const sys = systemOf(p);
   const calId = sys.pick(p.view.calendar);
   const eng = sys.engine(calId)!;
-  // eras of the viewing calendar
-  const eraOfDay = (d: number) => (eng.ok && !eng.isCount ? eng.eraAt(Math.floor(sys.local(calId, d)))?.name ?? '' : '');
+  // eras of the viewing calendar; a chosen one counts when the date is written in that calendar
+  type Found = Pick<EraInfo, 'era' | 'without'>;
+  const nothing: Found = { era: null };
+  const eraOf = (date: ResolvedDate): Found => {
+    if (!eng.ok || eng.isCount) return { era: '' };
+    const chosen = [date, ...date.others].find((x) => x.calendar === calId)?.chosen?.id;
+    const day = Math.floor(sys.local(calId, date.day));
+    const era = eng.eraShown(day, day, chosen)?.era;
+    if (era) return { era: era.name };
+    return eng.eraRanges.length && day > eng.eraRanges[0].first ? { era: '', without: true } : { era: '' };
+  };
   const out = new Map<string, EraInfo>();
-  const fwd = new Map<string, string | null>();
+  const dates = new Map(order.map((id) => [id, sys.entryDate(p.entries[id])]));
+  const fwd = new Map<string, Found>();
   for (const id of order) {
-    const d = dayOf(id);
-    if (d !== null) fwd.set(id, eraOfDay(d));
+    const date = dates.get(id);
+    if (date) fwd.set(id, eraOf(date));
     else {
-      let best: string | null = null;
-      for (const q of g.preds.get(id)!) if (fwd.get(q) !== null && fwd.get(q) !== undefined) best = fwd.get(q)!;
+      let best = nothing;
+      for (const q of g.preds.get(id)!) if ((fwd.get(q)?.era ?? null) !== null) best = fwd.get(q)!;
       fwd.set(id, best);
     }
   }
-  const bwd = new Map<string, string | null>();
+  const bwd = new Map<string, Found>();
   for (let i = order.length - 1; i >= 0; i--) {
     const id = order[i];
-    const d = dayOf(id);
-    if (d !== null) bwd.set(id, eraOfDay(d));
+    if (dates.get(id)) bwd.set(id, fwd.get(id)!);
     else {
-      let best: string | null = null;
-      for (const q of g.succs.get(id)!) if (bwd.get(q) !== null && bwd.get(q) !== undefined) best = bwd.get(q)!;
+      let best = nothing;
+      for (const q of g.succs.get(id)!) if ((bwd.get(q)?.era ?? null) !== null) best = bwd.get(q)!;
       bwd.set(id, best);
     }
   }
   for (const id of order) {
-    if (dayOf(id) !== null) out.set(id, { era: fwd.get(id)!, inferred: false });
-    else {
-      const e = fwd.get(id) ?? bwd.get(id) ?? null;
-      out.set(id, { era: e, inferred: e !== null });
-    }
+    const found = fwd.get(id)!.era === null ? bwd.get(id)! : fwd.get(id)!;
+    out.set(id, { ...found, inferred: !dates.get(id) && found.era !== null });
   }
   return out;
 }
@@ -99,6 +106,7 @@ export function groupEntries(p: Project, order: string[], mode: string): Group[]
   // era, or category with era as the fallback
   const eras = entryEras(p);
   const byEra = new Map<string, string[]>();
+  const without: string[] = [];
   const undated: string[] = [];
   const byCat = new Map<string, string[]>();
   for (const e of entries) {
@@ -108,17 +116,19 @@ export function groupEntries(p: Project, order: string[], mode: string): Group[]
     }
     const info = eras.get(e.id);
     if (!info || info.era === null) undated.push(e.id);
+    else if (info.without) without.push(e.id);
     else byEra.set(info.era, [...(byEra.get(info.era) ?? []), e.id]);
   }
   const groups: Group[] = [];
   if (mode === 'category') for (const c of p.categories) groups.push({ key: `cat:${c}`, label: c, category: c, ids: byCat.get(c) ?? [] });
   const sys = systemOf(p);
   const eng = sys.engine(sys.pick(p.view.calendar))!;
-  const eraList = eng.ok && !eng.isCount ? eng.sortedEras() : [];
-  const noEras = !eraList.length;
+  // eras with the same name share a group
+  const eraNames = [...new Set(eng.ok && !eng.isCount ? eng.sortedEras().map((e) => e.name) : [])];
+  const noEras = !eraNames.length;
   if (byEra.has('')) groups.push({ key: 'era:', label: noEras ? 'Dated' : 'Before the first era', eraFallback: true, ids: byEra.get('')! });
-  for (const era of eraList)
-    if (byEra.has(era.name)) groups.push({ key: `era:${era.name}`, label: era.name, eraFallback: true, ids: byEra.get(era.name)! });
+  for (const name of eraNames) if (byEra.has(name)) groups.push({ key: `era:${name}`, label: name, eraFallback: true, ids: byEra.get(name)! });
+  if (without.length) groups.push({ key: 'without era', label: 'Without an era', eraFallback: true, ids: without });
   if (undated.length) groups.push({ key: 'era:?', label: 'Undated', eraFallback: true, ids: undated });
   return groups;
 }
