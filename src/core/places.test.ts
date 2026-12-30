@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { copyEntries, pasteClip } from './clipboard';
 import { openProject, parseProject, savedByOlderVersion, serializeProject } from './format';
-import { type LayoutResult, placeAt, STEP_PX, zoomToFit } from './layout';
+import { CARD_W, type LayoutResult, MIN_ORDER_GAP, placeAt, STEP_PX, zoomToFit } from './layout';
 import { newEntry, newProject, type Project, type Tag } from './model';
 import * as ops from './ops';
 import { arrangeByHand, backToPlace, keepPlaces, layoutOf } from './places';
@@ -142,7 +142,11 @@ describe('new cards', () => {
         expect(next.manual[r.id!]).toBeDefined();
         // a card between two dates that are close can move the later one, to make room
         if ([...before.pos].every(([id, q]) => q.dateX === now.pos.get(id)!.dateX))
-          for (const [id, q] of before.pos) expect([now.pos.get(id)!.x, now.pos.get(id)!.lane], `${seed} ${id}`).toEqual([q.x, q.lane]);
+          for (const [id, q] of before.pos) {
+            const n = now.pos.get(id)!;
+            // one that the new card is put before goes back from beside another to its place, and has the sign
+            expect([n.x, n.lane], `${seed} ${id}`).toEqual([n.wrong && !q.wrong ? n.own : q.x, q.lane]);
+          }
         p = next;
       }
     }
@@ -354,6 +358,90 @@ describe('a card without a date on the wrong side', () => {
     expect(xs(back)).toEqual(xs(p));
     expect(wrong(back)).toEqual({});
     expect(wrong(backToPlace(drop(p, 'b', -900), ['b']))).toEqual({});
+  });
+});
+
+describe('a new connection moves no card that has a place', () => {
+  /** places as auto-arrange had them, in the true scale, then one more connection */
+  const joined = (years: Record<string, number | null>, links: string[], a: string, b: string) => {
+    const p = arranged(zoomed(timeline(years, links), 0.5, 'true'));
+    return { before: layoutOf(p), after: layoutOf(change(p, (q) => ops.connect(q, a, b))) };
+  };
+  const at = (r: LayoutResult, id: string) => [r.pos.get(id)!.x, r.pos.get(id)!.lane];
+
+  it('no room is made for a card that was put elsewhere', () => {
+    // c2 is before c3 by it, so it does not stand between c3 and c0, which have one date
+    const { before, after } = joined({ c0: 1192, c1: null, c2: null, c3: 1192 }, ['c2>c0', 'c0>c1'], 'c3', 'c2');
+    expect(after.pos.get('c2')!.wrong).toEqual({ kind: 'before', other: 'c3' });
+    expect(after.pos.get('c0')!.x).toBe(MIN_ORDER_GAP);
+    expect(at(after, 'c1')).toEqual(at(before, 'c1'));
+    // c0 stands after c1 by the new connection
+    const late = joined({ c0: null, c1: 1205, c2: null, c3: null, c4: 1205 }, ['c1>c3', 'c4>c0', 'c2>c4', 'c2>c0'], 'c0', 'c1');
+    expect(late.after.pos.get('c0')!.wrong).toEqual({ kind: 'after', other: 'c1' });
+    expect(late.after.pos.get('c1')!.x).toBe(MIN_ORDER_GAP);
+    expect(at(late.after, 'c3')).toEqual(at(late.before, 'c3'));
+  });
+
+  it('a card between two dates that clash stays where it was put, not beside a card that made room', () => {
+    const { before, after } = joined({ c0: null, c1: 1223, c2: null, c3: 1223, c4: 1207 }, ['c3>c4', 'c2>c4', 'c0>c1', 'c1>c3'], 'c3', 'c2');
+    expect(at(after, 'c2')).toEqual(at(before, 'c2'));
+  });
+
+  it('also with auto-arrange on, for a card with a pin between two dates that clash', () => {
+    const p = arranged(zoomed(timeline({ c0: null, c1: 1223, c2: null, c3: 1223, c4: 1207 }, ['c3>c4', 'c2>c4', 'c0>c1', 'c1>c3']), 0.5, 'true'));
+    const on = { ...p, view: { ...p.view, autoLayout: true }, manual: { ...p.manual, c2: { ...p.manual.c2, pinned: true } } };
+    expect(at(layoutOf(change(on, (q) => ops.connect(q, 'c3', 'c2'))), 'c2')).toEqual(at(layoutOf(on), 'c2'));
+  });
+
+  it('a card without a place yet gets the one where it stood', () => {
+    const p = arranged(timeline({ a: 1000, b: null }));
+    delete p.manual.b; // as when its file came before timeline.json
+    const after = layoutOf(change(p, (q) => ops.connect(q, 'a', 'b')));
+    expect(at(after, 'b')).toEqual(at(layoutOf(p), 'b'));
+  });
+});
+
+describe('a small step that covers a card placed by hand', () => {
+  /** b has the date of a, and steps beside it; c stands clear of that date's place, in the row of b */
+  const covering = (x: number) => {
+    const p = arranged(zoomed(timeline({ a: 1000, b: 1000, c: null }), 0.5, 'true'));
+    p.manual.b = { ...p.manual.b, lane: 1 };
+    p.manual.c = { tDay: p.manual.a.tDay, dx: x, lane: 1 };
+    return change(p, (q) => ops.connect(q, 'a', 'b'));
+  };
+
+  it('changes no row, and lies under it', () => {
+    const { pos } = layoutOf(covering(CARD_W + 20));
+    expect([pos.get('b')!.lane, pos.get('c')!.lane]).toEqual([1, 1]);
+    expect([pos.get('b')!.stepped, pos.get('c')!.stepped]).toEqual([true, undefined]);
+  });
+
+  it('but cards that would cover each other at their places keep two rows', () => {
+    const { pos } = layoutOf(covering(CARD_W));
+    expect(pos.get('b')!.lane).not.toBe(pos.get('c')!.lane);
+  });
+});
+
+describe('pinned cards with auto-arrange on', () => {
+  const on = (p: Project, pins: string[]): Project => ({ ...p, view: { ...p.view, autoLayout: true }, manual: Object.fromEntries(pins.map((id) => [id, { ...p.manual[id], pinned: true }])) });
+
+  it('keep their row when one takes its small step over the other', () => {
+    const p = arranged(zoomed(timeline({ a: 1000, b: 1000, c: null }), 0.5, 'true'));
+    p.manual.b = { ...p.manual.b, lane: 1 };
+    p.manual.c = { tDay: p.manual.a.tDay, dx: CARD_W + 20, lane: 1 };
+    const { pos } = layoutOf(change(on(p, ['b', 'c']), (q) => ops.connect(q, 'a', 'b')));
+    expect([pos.get('b')!.lane, pos.get('c')!.lane]).toEqual([1, 1]);
+    expect([pos.get('b')!.stepped, pos.get('c')!.stepped]).toEqual([true, undefined]);
+  });
+
+  it('choose their row before a card without a pin, which makes way', () => {
+    const p = arranged(zoomed(timeline({ a: null, b: null }), 0.5, 'true'));
+    p.manual = { a: { tDay: 0, dx: 0, lane: 1 }, b: { tDay: 0, dx: 100, lane: 1 } }; // two cards without connections that were put somewhere
+    const q = on(p, ['b']);
+    q.manual.a = p.manual.a;
+    const { pos } = layoutOf(q);
+    expect(pos.get('b')!.lane).toBe(1);
+    expect(pos.get('a')!.lane).not.toBe(1);
   });
 });
 

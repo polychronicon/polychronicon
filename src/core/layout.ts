@@ -148,6 +148,8 @@ export interface NodePos {
   wrong?: { kind: 'date' } | { kind: 'before' | 'after'; other: string };
   /** its place was no longer right after a change of dates, and is worked out anew (`stoodRight`) */
   moved?: boolean;
+  /** placed by hand or pinned: it stepped aside from its own place. A card that stands at its place is drawn over it */
+  stepped?: boolean;
   /** keeps its own spot instead of being auto-arranged */
   held?: boolean;
   /** explicitly excluded from auto-arrange */
@@ -367,7 +369,8 @@ const allowed = (lane: number, align: AxisAlign) => lane === clampLane(lane, ali
 /**
  * The row of every card. `docs/handover/2026-12-29-auto-arrange.md` has these rules in full.
  *
- * 1. A card placed by hand (`heldLane`) keeps its row, unless it would cover another one placed by hand.
+ * 1. A card placed by hand (`heldLane`) keeps its row, unless it would cover another one placed by hand. Where it is only the small step
+ *    of one that makes it cover one at its own place, both keep their row (`byStep`). Pinned cards choose before the others (`first`).
  * 2. Connected cards that follow each other form a line, and a line has one row. Of several cards after one card, the
  *    earliest goes on in its line; the others begin lines of their own. A card after several goes on in the line that began first.
  * 3. A line takes the nearest row that no other line uses in that time: nearest to the axis, or to the card it branches off from.
@@ -380,6 +383,7 @@ const allowed = (lane: number, align: AxisAlign) => lane === clampLane(lane, ali
  */
 function placeLanes(
   graph: Graph, order: string[], xs: Map<string, number>, heldLane: (id: string) => number | null, align: AxisAlign, back: (p: string, id: string) => boolean,
+  byStep: (a: string, b: string) => boolean, first: (id: string) => boolean,
 ): Map<string, number> {
   const W = CARD_W + H_GAP;
   const lanes = new Map<string, number>();
@@ -407,12 +411,15 @@ function placeLanes(
   const rootLane = align === 'bottom' ? -1 : 0;
 
   // 1. By hand, left to right. One that would land on another (e.g. after the axis moved to the top) moves to the nearest free row.
-  for (const id of sorted) {
+  const inRow = new Map<number, string[]>();
+  for (const id of [...sorted].sort((a, b) => +first(b) - +first(a))) {
     if (!held(id)) continue;
     const x = xs.get(id)!;
-    const lane = nearest(mirrorLane(heldLane(id)!, align), (l) => !byHand.get(l)?.some(([a]) => Math.abs(a - x) < CARD_W + 8));
+    const lane = nearest(mirrorLane(heldLane(id)!, align), (l) => !inRow.get(l)?.some((other) => Math.abs(xs.get(other)! - x) < CARD_W + 8 && !byStep(id, other)));
     lanes.set(id, lane);
     add(byHand, lane, x, x + W);
+    if (!inRow.has(lane)) inRow.set(lane, []);
+    inRow.get(lane)!.push(id);
   }
 
   // 2. Lines, in the order in which they begin.
@@ -510,6 +517,23 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   const back = (p: string, id: string) => dayOf(id) !== null && (at.get(p)?.day ?? -Infinity) > dayOf(id)!;
   const inClash = (id: string) => (at.get(id)?.day ?? -Infinity) > (to.get(id)?.day ?? Infinity);
 
+  // With auto-arrange on, only a card with a pin stays off its date.
+  const offDate = (id: string) => dayOf(id) !== null && !!manual[id]?.offDate && !input.asBefore && (!autoLayout || !!manual[id].pinned);
+
+  const xs = new Map<string, number>();
+  const autoArranged = (id: string) => autoLayout && dayOf(id) === null && !held(id);
+  const own = new Map<string, number>();
+  const wrong = new Map<string, NodePos['wrong']>();
+  const moved = new Set<string>();
+  if (!input.asBefore) for (const id of order) own.set(id, ownPlace(id));
+
+  /** A card without a date that was put before the date before it, or after the one after it: no room is made for it between the two. */
+  const away = (id: string) => {
+    if (autoLayout || input.asBefore || dayOf(id) !== null || !held(id)) return false;
+    const [a, b, x] = [at.get(id), to.get(id), own.get(id)!];
+    return (!!a && x < scale.dayToX(a.day) - 0.5) || (!!b && x > scale.dayToX(b.day) + 0.5);
+  };
+
   // Where a card with a date stands when it is at that date: there, but never closer to a dated card before it than there is room for.
   // One with a later date does not push it: then it would stand off its date.
   const dateX = new Map<string, number>();
@@ -517,31 +541,24 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   for (const id of order) {
     const from = Math.max(-Infinity, ...graph.preds.get(id)!.filter((p) => !back(p, id)).map((p) => (push.get(p) ?? -Infinity) + MIN_ORDER_GAP));
     if (dayOf(id) !== null) dateX.set(id, Math.max(autoX.get(id)!, from));
-    push.set(id, dateX.get(id) ?? from);
+    push.set(id, dateX.get(id) ?? (away(id) ? from - MIN_ORDER_GAP : from));
   }
-  // With auto-arrange on, only a card with a pin stays off its date.
-  const offDate = (id: string) => dateX.has(id) && !!manual[id]?.offDate && !input.asBefore && (!autoLayout || !!manual[id].pinned);
 
-  const xs = new Map<string, number>();
-  const autoArranged = (id: string) => autoLayout && !dateX.has(id) && !held(id);
-  const own = new Map<string, number>();
-  const wrong = new Map<string, NodePos['wrong']>();
-  const moved = new Set<string>();
   if (input.asBefore) placeAsBefore();
   else for (const id of order) xs.set(id, place(id));
 
   function place(id: string): number {
-    const at = ownPlace(id);
-    own.set(id, at);
+    const at = own.get(id)!;
     if (dateX.has(id)) return offDate(id) ? at : dateX.get(id)!;
-    // Beside a card that had to make room, on the same side of it as in time.
-    const preds = wrong.has(id) ? [] : graph.preds.get(id)!.filter((p) => !offDate(p) && (tight.has(id) || autoArranged(id) || xs.get(p)! > own.get(p)!));
+    // Beside a card that had to make room, on the same side of it as in time. One put there by hand or pinned, before that card, stays,
+    // also where it has no sign because the dates around it clash.
+    const preds = wrong.has(id) ? [] : graph.preds.get(id)!.filter((p) => !offDate(p) && ((autoLayout && !manual[id]?.pinned) || at >= own.get(p)! - 0.5) && (tight.has(id) || autoArranged(id) || xs.get(p)! > own.get(p)!));
     return Math.max(autoArranged(id) ? autoX.get(id)! : at, ...preds.map((p) => xs.get(p)! + MIN_ORDER_GAP));
   }
 
   /** Sides are told by the places themselves and not by where the cards stand, so that nothing is wrong at one zoom and right at another. */
   function ownPlace(id: string): number {
-    if (dateX.has(id)) {
+    if (dayOf(id) !== null) {
       if (!offDate(id)) return autoX.get(id)!;
       wrong.set(id, { kind: 'date' });
       return placeX(scale, manual[id]);
@@ -553,7 +570,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
       const x = placeX(scale, manual[id]);
       // A card off its date has a mark of its own, so it makes no other card wrong.
       const before = preds.find((p) => !offDate(p) && x < own.get(p)! - 0.5);
-      const after = graph.succs.get(id)!.find((s) => dateX.has(s) && !offDate(s) && x > autoX.get(s)! + 0.5);
+      const after = graph.succs.get(id)!.find((s) => dayOf(s) !== null && !offDate(s) && x > autoX.get(s)! + 0.5);
       const other = before ?? after;
       // Between two dates that clash there is no right side: the connection has the sign.
       if (other === undefined || inClash(id)) return x;
@@ -565,7 +582,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     } else if (autoLayout) return Math.max(auto, lo);
     // Without a place of its own: as auto-arrange has it, unless the cards around it were put somewhere else. Then beside those.
     // A date before it that follows it says nothing about its place.
-    const hi = Math.min(Infinity, ...graph.succs.get(id)!.filter((s) => !back(id, s)).map((s) => (dateX.has(s) && !offDate(s) ? autoX.get(s)! : manual[s] ? placeX(scale, manual[s]) : Infinity)));
+    const hi = Math.min(Infinity, ...graph.succs.get(id)!.filter((s) => !back(id, s)).map((s) => (dayOf(s) !== null && !offDate(s) ? autoX.get(s)! : manual[s] ? placeX(scale, manual[s]) : Infinity)));
     if (auto >= lo && auto <= hi && (tight.has(id) || (auto > lo && auto < hi))) return auto;
     if (hi > lo && lo > -Infinity && hi < Infinity) return (lo + hi) / 2;
     return lo > -Infinity ? lo + STEP_PX : hi - STEP_PX;
@@ -590,7 +607,13 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     }
   }
 
-  const lanes = input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align, input.asBefore ? () => false : back);
+  // With auto-arrange on, only a pinned card was placed by hand; a card without a pin makes way for it.
+  const pinned = (id: string) => autoLayout && !!manual[id]?.pinned;
+  const placed = (id: string) => !input.asBefore && (!autoLayout || pinned(id));
+  const stepped = (id: string) => placed(id) && Math.abs(xs.get(id)! - own.get(id)!) > 0.5;
+  // Of two cards placed by hand one stands at its place and one stepped aside, and at their places they would not cover each other.
+  const byStep = (a: string, b: string) => placed(a) && placed(b) && stepped(a) !== stepped(b) && Math.abs(own.get(a)! - own.get(b)!) >= CARD_W + 8;
+  const lanes = input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align, input.asBefore ? () => false : back, byStep, input.asBefore ? () => false : pinned);
 
   const pos = new Map<string, NodePos>();
   for (const id of order) {
@@ -599,6 +622,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     if (dateX.has(id)) node.dateX = dateX.get(id);
     if (wrong.has(id)) node.wrong = wrong.get(id);
     if (moved.has(id)) node.moved = true;
+    if (stepped(id)) node.stepped = true;
     pos.set(id, node);
   }
   return { pos, originDay, hasDates, scale };
