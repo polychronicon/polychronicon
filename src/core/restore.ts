@@ -4,7 +4,7 @@
 import { bringBack, type Put, putBack } from './aside';
 import { compile } from './cal/engine';
 import { entriesAfter, keepErasAtFirst } from './cal/projectOps';
-import { dateGroups, systemOf } from './cal/system';
+import { CalSystem, dateGroups, systemOf } from './cal/system';
 import type { CalendarDef, CalendarMatch, DateParts, Structure } from './cal/types';
 import { sameContent } from './conflicts';
 import { noteMain, waitingIds } from './damaged';
@@ -202,12 +202,14 @@ export interface Restored {
   project: Project;
   /** connections of then that can't be made now, because they would close a circle */
   refused: number;
+  /** the names of the calendars that came back because a restored date is written in them */
+  came: string[];
 }
 
 const pair = (l: Link) => `${l.source} ${l.target}`;
 
 /** Add connections, except those that are there and those that are not possible now. */
-function withLinks(p: Project, links: Link[]): Restored {
+function withLinks(p: Project, links: Link[]): { project: Project; refused: number } {
   let refused = 0;
   for (const l of links) {
     if (!p.entries[l.source] || !p.entries[l.target] || p.links.some((x) => pair(x) === pair(l))) continue;
@@ -251,26 +253,61 @@ function underMain(p: Project, to: Project): Project {
 }
 
 /**
- * An old text of an entry, saved while `main` was the main calendar, as it reads in `p`. Unchanged when that calendar is not in `p` any more,
- * or is not known.
+ * An old text of an entry, saved while `main` was the main calendar, as it reads in `p`. Unchanged when that is not known. The calendar need
+ * not be in `p`: it comes back with the entry.
  */
 export function asReadIn<T extends Entry>(p: Project, e: T, main: string | null): T {
-  const then = p.calendars.find((c) => c.id === main);
-  return then ? (underMain({ ...p, calendars: [then], entries: { [e.id]: e }, manual: {}, aside: undefined }, p).entries[e.id] as T) : e;
+  if (!main || main === p.calendars[0].id) return e;
+  const from = { ...p.calendars[0], id: main }; // only its id counts here
+  return underMain({ ...p, calendars: [from], entries: { [e.id]: e }, manual: {}, aside: undefined }, { ...p, calendars: [p.calendars[0], from] }).entries[e.id] as T;
 }
 
 /**
  * What the row of such a text says about its dates: the calendar of then, for those that don't name one, when it is not the main one now.
  * "some" when the text also has a date that names another calendar.
  */
-export function datesReadAs(p: Project, e: Entry, main: string | null): string | undefined {
-  const then = p.calendars.find((c) => c.id === main);
+export function datesReadAs(p: Project, e: Entry, main: string | null, older: CalendarDef[] = []): string | undefined {
+  const then = [...p.calendars, ...older].find((c) => c.id === main);
   const dates = e.tags.filter((t) => isTimeTag(t) && t.value.trim());
-  if (!then || then === p.calendars[0] || !dates.some((t) => !t.calendar)) return undefined;
+  if (!then || then.id === p.calendars[0].id || !dates.some((t) => !t.calendar)) return undefined;
   return `${dates.some((t) => t.calendar && t.calendar !== then.id) ? 'some ' : ''}dates in ${then.name}`;
 }
 
 const sceneOf = (x: NovelItem) => ('scene' in x ? x.scene : null);
+
+/** The calendars of `then` in which dates of these entries are written and that are not in `p`, at the end of its list. */
+function withNeeded(p: Project, then: Project, ids: string[]): Project {
+  const main = then.calendars[0].id;
+  const needed = new Set(ids.flatMap((id) => dateGroups(then.entries[id].tags.filter((t) => t.value.trim()), main).map((g) => g.calendar)));
+  const back = then.calendars.filter((c) => needed.has(c.id) && !p.calendars.some((x) => x.id === c.id));
+  return back.length ? { ...p, calendars: [...p.calendars, ...back] } : p;
+}
+
+/**
+ * The matches of the calendars that came back (`came`), as far as both calendars and the entry of a match are there. One that would move a
+ * calendar that was there, or that does not agree with the others, is left out.
+ */
+function withTheirMatches(p: Project, then: Project, came: CalendarDef[]): Project {
+  const back = new Set(came.map((c) => c.id));
+  const def = (id: string) => p.calendars.find((c) => c.id === id);
+  let rest = then.matches.filter((m) => (back.has(m.a) || back.has(m.b)) && def(m.a) && def(m.b) && !p.matches.some((x) => x.id === m.id));
+  const system = (matches: CalendarMatch[]) => new CalSystem(p.calendars, matches, p.entries);
+  const against = (sys: CalSystem) => sys.matchStates.filter((x) => x.diff).length;
+  for (let added = true; added; ) {
+    added = false;
+    for (const m of rest) {
+      const before = system(p.matches);
+      const after = system([...p.matches, m]);
+      // by itself: has it both its dates?
+      const whole = new CalSystem([def(m.a)!, def(m.b)!], [m], p.entries).matchStates[0].ok;
+      if (!whole || against(after) > against(before) || p.calendars.some((c) => !back.has(c.id) && after.epoch.get(c.id) !== before.epoch.get(c.id))) continue;
+      p = { ...p, matches: [...p.matches, m] };
+      rest = rest.filter((x) => x !== m);
+      added = true;
+    }
+  }
+  return p;
+}
 
 /** `id` back into the novel, behind the nearest item that stood before it and is still there. */
 function putScene(now: Novel, then: Novel, id: string): Novel {
@@ -294,6 +331,10 @@ export function restoreSome(now: Project, version: Project, chosen: Chosen): Res
   const novels = then.novels.filter((n) => chosen.novels.includes(n.id));
   const ids = [...new Set([...chosen.entries, ...novels.flatMap((n) => n.contents.flatMap((x) => sceneOf(x) ?? [])).filter((id) => !now.entries[id])])].filter((id) => then.entries[id]);
   const back = new Set(ids.filter((id) => !now.entries[id]));
+
+  // without the settings, a date can be written in a calendar of the version that is gone: that one comes back with it
+  if (!chosen.settings) p = withNeeded(p, version, ids);
+  const came = p.calendars.slice(now.calendars.length);
 
   if (chosen.settings) {
     const { name, calendars, matches, tagTypes, tagColors, typeDefaults, categories } = then;
@@ -369,7 +410,8 @@ export function restoreSome(now: Project, version: Project, chosen: Chosen): Res
       ...novels.filter((n) => !now.novels.some((x) => x.id === n.id)),
     ],
   };
-  return { project: chosen.timeline ? withItsLine(p) : p, refused };
+  if (came.length) p = withTheirMatches(p, version, came); // after the entries, because a match can be made by one
+  return { project: chosen.timeline ? withItsLine(p) : p, refused, came: came.map((c) => c.name) };
 }
 
 /** What waits for a damaged file is not in a version that did not have it, and has to be there when the file is repaired. */
