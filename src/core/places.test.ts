@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { copyEntries, pasteClip } from './clipboard';
 import { openProject, parseProject, savedByOlderVersion, serializeProject } from './format';
-import { type LayoutResult, placeAt, STEP_PX, zoomToFit } from './layout';
+import { type LayoutResult, MIN_ORDER_GAP, placeAt, STEP_PX, zoomToFit } from './layout';
 import { newEntry, newProject, type Project, type Tag } from './model';
 import * as ops from './ops';
 import { arrangeByHand, backToPlace, keepPlaces, layoutOf } from './places';
@@ -142,7 +142,11 @@ describe('new cards', () => {
         expect(next.manual[r.id!]).toBeDefined();
         // a card between two dates that are close can move the later one, to make room
         if ([...before.pos].every(([id, q]) => q.dateX === now.pos.get(id)!.dateX))
-          for (const [id, q] of before.pos) expect([now.pos.get(id)!.x, now.pos.get(id)!.lane], `${seed} ${id}`).toEqual([q.x, q.lane]);
+          for (const [id, q] of before.pos) {
+            const n = now.pos.get(id)!;
+            // one that the new card is put before goes back from beside another to its place, and has the sign
+            expect([n.x, n.lane], `${seed} ${id}`).toEqual([n.wrong && !q.wrong ? n.own : q.x, q.lane]);
+          }
         p = next;
       }
     }
@@ -354,6 +358,40 @@ describe('a card without a date on the wrong side', () => {
     expect(xs(back)).toEqual(xs(p));
     expect(wrong(back)).toEqual({});
     expect(wrong(backToPlace(drop(p, 'b', -900), ['b']))).toEqual({});
+  });
+});
+
+describe('a new connection moves no card that has a place', () => {
+  /** places as auto-arrange had them, in the true scale, then one more connection */
+  const joined = (years: Record<string, number | null>, links: string[], a: string, b: string) => {
+    const p = arranged(zoomed(timeline(years, links), 0.5, 'true'));
+    return { before: layoutOf(p), after: layoutOf(change(p, (q) => ops.connect(q, a, b))) };
+  };
+  const at = (r: LayoutResult, id: string) => [r.pos.get(id)!.x, r.pos.get(id)!.lane];
+
+  it('no room is made for a card that was put elsewhere', () => {
+    // c2 is before c3 by it, so it does not stand between c3 and c0, which have one date
+    const { before, after } = joined({ c0: 1192, c1: null, c2: null, c3: 1192 }, ['c2>c0', 'c0>c1'], 'c3', 'c2');
+    expect(after.pos.get('c2')!.wrong).toEqual({ kind: 'before', other: 'c3' });
+    expect(after.pos.get('c0')!.x).toBe(MIN_ORDER_GAP);
+    expect(at(after, 'c1')).toEqual(at(before, 'c1'));
+    // c0 stands after c1 by the new connection
+    const late = joined({ c0: null, c1: 1205, c2: null, c3: null, c4: 1205 }, ['c1>c3', 'c4>c0', 'c2>c4', 'c2>c0'], 'c0', 'c1');
+    expect(late.after.pos.get('c0')!.wrong).toEqual({ kind: 'after', other: 'c1' });
+    expect(late.after.pos.get('c1')!.x).toBe(MIN_ORDER_GAP);
+    expect(at(late.after, 'c3')).toEqual(at(late.before, 'c3'));
+  });
+
+  it('a card between two dates that clash stays where it was put, not beside a card that made room', () => {
+    const { before, after } = joined({ c0: null, c1: 1223, c2: null, c3: 1223, c4: 1207 }, ['c3>c4', 'c2>c4', 'c0>c1', 'c1>c3'], 'c3', 'c2');
+    expect(at(after, 'c2')).toEqual(at(before, 'c2'));
+  });
+
+  it('a card without a place yet gets the one where it stood', () => {
+    const p = arranged(timeline({ a: 1000, b: null }));
+    delete p.manual.b; // as when its file came before timeline.json
+    const after = layoutOf(change(p, (q) => ops.connect(q, 'a', 'b')));
+    expect(at(after, 'b')).toEqual(at(layoutOf(p), 'b'));
   });
 });
 

@@ -320,6 +320,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `timelineView` takes care of. Rules, reasons, and five choices not seen by the author yet: `docs/handover/2026-12-29-auto-arrange.md`
 *   **The places of cards** come from `src/core/places.ts`: `keepPlaces` runs on every change through the `store` of `App.tsx`, and `layoutOf` is the one way to a layout. Never read `tDay` of a place alone: use `placeX` and
     `placeAt`. The place of a dated card counts only with `offDate`. Whether a card stands on the wrong side is told by `own`, never by `x`. `docs/handover/2026-12-30-free-placement.md`
+*   **A connection moves no card that has a place,** but for the small step beside a card of the same date. A card that stands elsewhere gets no room made for it (`away` in `layout.ts`); one without a place gets the one where it showed. Three points wait for the author: `docs/handover/2026-12-30-cards-stay.md`
 *   **In free placement what is on the screen is `shownLayout`, not `layoutOf`:** cards stand at `project.free`, in pixels, and the line of years is moved from them by `view.lineAt`. So a place on the screen is no date there,
     and `scale` belongs to the line only. Every command that puts a card somewhere writes to the set that shows. The same file, "Free placement"
 *   **How a line between two cards runs** is `lineBetween` (`src/core/lines.ts`): from side to side when the cards stand beside each other, from bottom to top when

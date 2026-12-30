@@ -77,6 +77,14 @@ function keepManual(was: Project, now: Project): Project {
   const dates = datesDiffer(was, now);
   const lacks = () => !auto && timelineView(now).visible.some((id) => !now.manual[id]);
   if (!dates && !lacks()) return now;
+  // A card that showed without a place, as one whose file came before timeline.json, gets the one where it stood, not where the change puts it.
+  const unplaced = !auto && !waits(was) ? timelineView(was).visible.filter((id) => !was.manual[id] && !now.manual[id] && now.entries[id]) : [];
+  if (unplaced.length) {
+    const all = whereTheyStand(was, was.manual);
+    const stood = Object.fromEntries(unplaced.map((id) => [id, all[id]]));
+    was = { ...was, manual: { ...was.manual, ...stood } };
+    now = { ...now, manual: { ...now.manual, ...stood } };
+  }
 
   let p = now;
   let stoodRight: Set<string> | undefined;
@@ -87,7 +95,7 @@ function keepManual(was: Project, now: Project): Project {
   }
   const layout = layoutOf(p, { stoodRight });
   const manual = { ...p.manual };
-  let changed = p.manual !== now.manual;
+  let changed = p.manual !== now.manual || !!unplaced.length;
   for (const [id, q] of layout.pos) {
     const m = manual[id];
     if (m ? !q.moved : auto) continue;

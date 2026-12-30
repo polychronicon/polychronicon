@@ -510,6 +510,23 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   const back = (p: string, id: string) => dayOf(id) !== null && (at.get(p)?.day ?? -Infinity) > dayOf(id)!;
   const inClash = (id: string) => (at.get(id)?.day ?? -Infinity) > (to.get(id)?.day ?? Infinity);
 
+  // With auto-arrange on, only a card with a pin stays off its date.
+  const offDate = (id: string) => dayOf(id) !== null && !!manual[id]?.offDate && !input.asBefore && (!autoLayout || !!manual[id].pinned);
+
+  const xs = new Map<string, number>();
+  const autoArranged = (id: string) => autoLayout && dayOf(id) === null && !held(id);
+  const own = new Map<string, number>();
+  const wrong = new Map<string, NodePos['wrong']>();
+  const moved = new Set<string>();
+  if (!input.asBefore) for (const id of order) own.set(id, ownPlace(id));
+
+  /** A card without a date that was put before the date before it, or after the one after it: no room is made for it between the two. */
+  const away = (id: string) => {
+    if (autoLayout || input.asBefore || dayOf(id) !== null || !held(id)) return false;
+    const [a, b, x] = [at.get(id), to.get(id), own.get(id)!];
+    return (!!a && x < scale.dayToX(a.day) - 0.5) || (!!b && x > scale.dayToX(b.day) + 0.5);
+  };
+
   // Where a card with a date stands when it is at that date: there, but never closer to a dated card before it than there is room for.
   // One with a later date does not push it: then it would stand off its date.
   const dateX = new Map<string, number>();
@@ -517,31 +534,24 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   for (const id of order) {
     const from = Math.max(-Infinity, ...graph.preds.get(id)!.filter((p) => !back(p, id)).map((p) => (push.get(p) ?? -Infinity) + MIN_ORDER_GAP));
     if (dayOf(id) !== null) dateX.set(id, Math.max(autoX.get(id)!, from));
-    push.set(id, dateX.get(id) ?? from);
+    push.set(id, dateX.get(id) ?? (away(id) ? from - MIN_ORDER_GAP : from));
   }
-  // With auto-arrange on, only a card with a pin stays off its date.
-  const offDate = (id: string) => dateX.has(id) && !!manual[id]?.offDate && !input.asBefore && (!autoLayout || !!manual[id].pinned);
 
-  const xs = new Map<string, number>();
-  const autoArranged = (id: string) => autoLayout && !dateX.has(id) && !held(id);
-  const own = new Map<string, number>();
-  const wrong = new Map<string, NodePos['wrong']>();
-  const moved = new Set<string>();
   if (input.asBefore) placeAsBefore();
   else for (const id of order) xs.set(id, place(id));
 
   function place(id: string): number {
-    const at = ownPlace(id);
-    own.set(id, at);
+    const at = own.get(id)!;
     if (dateX.has(id)) return offDate(id) ? at : dateX.get(id)!;
-    // Beside a card that had to make room, on the same side of it as in time.
-    const preds = wrong.has(id) ? [] : graph.preds.get(id)!.filter((p) => !offDate(p) && (tight.has(id) || autoArranged(id) || xs.get(p)! > own.get(p)!));
+    // Beside a card that had to make room, on the same side of it as in time. By hand, one that was put before that card stays there,
+    // also where it has no sign because the dates around it clash.
+    const preds = wrong.has(id) ? [] : graph.preds.get(id)!.filter((p) => !offDate(p) && (autoLayout || at >= own.get(p)! - 0.5) && (tight.has(id) || autoArranged(id) || xs.get(p)! > own.get(p)!));
     return Math.max(autoArranged(id) ? autoX.get(id)! : at, ...preds.map((p) => xs.get(p)! + MIN_ORDER_GAP));
   }
 
   /** Sides are told by the places themselves and not by where the cards stand, so that nothing is wrong at one zoom and right at another. */
   function ownPlace(id: string): number {
-    if (dateX.has(id)) {
+    if (dayOf(id) !== null) {
       if (!offDate(id)) return autoX.get(id)!;
       wrong.set(id, { kind: 'date' });
       return placeX(scale, manual[id]);
@@ -553,7 +563,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
       const x = placeX(scale, manual[id]);
       // A card off its date has a mark of its own, so it makes no other card wrong.
       const before = preds.find((p) => !offDate(p) && x < own.get(p)! - 0.5);
-      const after = graph.succs.get(id)!.find((s) => dateX.has(s) && !offDate(s) && x > autoX.get(s)! + 0.5);
+      const after = graph.succs.get(id)!.find((s) => dayOf(s) !== null && !offDate(s) && x > autoX.get(s)! + 0.5);
       const other = before ?? after;
       // Between two dates that clash there is no right side: the connection has the sign.
       if (other === undefined || inClash(id)) return x;
@@ -565,7 +575,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     } else if (autoLayout) return Math.max(auto, lo);
     // Without a place of its own: as auto-arrange has it, unless the cards around it were put somewhere else. Then beside those.
     // A date before it that follows it says nothing about its place.
-    const hi = Math.min(Infinity, ...graph.succs.get(id)!.filter((s) => !back(id, s)).map((s) => (dateX.has(s) && !offDate(s) ? autoX.get(s)! : manual[s] ? placeX(scale, manual[s]) : Infinity)));
+    const hi = Math.min(Infinity, ...graph.succs.get(id)!.filter((s) => !back(id, s)).map((s) => (dayOf(s) !== null && !offDate(s) ? autoX.get(s)! : manual[s] ? placeX(scale, manual[s]) : Infinity)));
     if (auto >= lo && auto <= hi && (tight.has(id) || (auto > lo && auto < hi))) return auto;
     if (hi > lo && lo > -Infinity && hi < Infinity) return (lo + hi) / 2;
     return lo > -Infinity ? lo + STEP_PX : hi - STEP_PX;
