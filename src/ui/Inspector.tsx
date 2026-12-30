@@ -29,8 +29,9 @@ interface Props {
   onSelect: (s: Selection) => void;
   onRename: (id: string, title: string) => void;
   onPatch: (id: string, patch: Partial<Entry>) => void;
-  onSetTags: (id: string, tags: Tag[]) => string | null;
-  onDateDropped: (entry: Entry, reason: string) => void;
+  /** the tags, or what makes them from those that the entry has now */
+  onSetTags: (id: string, tags: Tag[] | ((now: Tag[]) => Tag[])) => string | null;
+  onTypingDate: (id: string | null) => void;
   onAddTagType: (name: string) => void;
   onNext: (id: string) => void;
   onBranch: (id: string) => void;
@@ -316,7 +317,7 @@ function EntryPanel(props: Props & { entry: Entry }) {
         </div>
       </section>
 
-      <DateEditor project={project} entry={entry} onSetTags={props.onSetTags} onDropped={props.onDateDropped}>
+      <DateEditor project={project} entry={entry} onSetTags={props.onSetTags} onTyping={props.onTypingDate}>
         <Reasons list={mistakes.filter((m) => m.kind !== 'place' && m.kind !== 'order')} onMeant={props.onMeant} />
       </DateEditor>
       {place.length > 0 && (

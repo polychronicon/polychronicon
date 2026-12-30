@@ -406,7 +406,8 @@ function DateWindow({ project, conflict, onDone, onClosed }: { project: Project;
         <DateEditor
           project={project}
           entry={draft}
-          onSetTags={(_, tags) => {
+          onSetTags={(_, make) => {
+            const tags = make(draft.tags);
             const reason = whyNotFitting(project, conflict, tags);
             chosen.current = { tags: reason ? chosen.current.tags : tags, refused: !!reason };
             setMissing(false);

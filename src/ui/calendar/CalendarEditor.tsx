@@ -1,7 +1,7 @@
 // The calendar editor: every calendar of the project, edited as a draft and applied
 // together with Done (so a half-finished calendar never moves anything on the timeline).
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { checkCalendar } from '../../core/cal/checks';
 import { compile } from '../../core/cal/engine';
 import { applyCalendars, keepErasAtFirst } from '../../core/cal/projectOps';
@@ -10,6 +10,7 @@ import { duplicateDef } from '../../core/cal/templates';
 import type { CalendarDef, CalendarMatch } from '../../core/cal/types';
 import type { Project } from '../../core/model';
 import { YearInput } from './fields';
+import { AskKept, KeptIn, KeptProvider, type KeptText, useKept } from './kept';
 import { MatchingSection } from './Matching';
 import { NewCalendar } from './NewCalendar';
 import { Relationships } from './Relationships';
@@ -69,15 +70,34 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
 
   const reports = useMemo(() => new Map(cals.map((c) => [c.id, checkCalendar(c, previewYear)])), [cals, previewYear]);
   const errorCount = [...reports.values()].reduce((n, r) => n + r.errors.length, 0);
-  const impact = useMemo(() => (dirty ? applyCalendars(project, cals, matches).report : null), [dirty, project, cals, matches]);
+  const impact = useMemo(() => applyCalendars(project, cals, matches).report, [project, cals, matches]);
+  const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
+  const kept = useKept();
+  const [asking, setAsking] = useState<{ list: KeptText[]; say: string; then: () => void } | null>(null);
+  /** `then`, after a question when a field in this part of the editor holds something that can't be saved. `say`: the button that goes on */
+  const leave = (part: string, say: string, then: () => void) => {
+    const list = Object.entries(kept.texts).flatMap(([id, text]) => (id.startsWith(part) ? [text] : []));
+    const go = () => (kept.forget((id) => id.startsWith(part)), then());
+    if (list.length) setAsking({ list, say, then: go });
+    else go();
+  };
+  /** to another calendar or tab: the steps of a new calendar are gone then */
+  const goTo = (then: () => void) => (sel === 'new' ? leave('new ', 'Leave without them', then) : then());
+  const close = () => leave('', 'Close without them', onClose);
+  const done = () => leave('', dirty ? 'Save without them' : 'Close without them', () => (dirty ? onApply(cals, matches, viewCal) : onClose()));
+
+  const escape = useRef(() => {});
+  escape.current = () => (asking ? setAsking(null) : !dirty && close());
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !dirty) onClose();
+      if (e.key !== 'Escape') return;
+      (document.activeElement as HTMLElement | null)?.blur(); // takes over what was typed
+      window.setTimeout(() => escape.current());
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [dirty, onClose]);
+  }, []);
 
   const edit = (fn: (d: CalendarDef) => void) =>
     setCals((list) =>
@@ -95,12 +115,21 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
     setSection('basics');
     setScope(-1);
   };
-  const datedIn = (id: string) =>
-    Object.values(project.entries).filter((e) => dateGroups(e.tags, project.calendars[0].id).some((g) => g.calendar === id)).length;
+  /** what deleting a calendar does to the dates in it */
+  const datesIn = (id: string) => {
+    const groups = Object.values(project.entries).map((e) => dateGroups(e.tags, project.calendars[0].id).map((g) => g.calendar));
+    const second = groups.filter((g) => g.includes(id) && g.length > 1).length;
+    const only = groups.filter((g) => g.includes(id)).length - second;
+    return [
+      only ? `${count(only, 'entry is', 'entries are')} dated only in it: ${only === 1 ? 'that date is' : 'those dates are'} rewritten in the main calendar where possible.` : '',
+      second ? `${count(second, 'entry has', 'entries have')} a date in it beside another one: the date in ${def?.name} goes.` : '',
+    ].join(' ');
+  };
   const remove = (id: string) => {
     const left = cals.filter((c) => c.id !== id);
     setCals(left);
     setMatches(matches.filter((m) => m.a !== id && m.b !== id));
+    kept.forget((x) => x.startsWith(`${id} `));
     if (viewCal === id) setViewCal(left[0].id);
     setSel(left[0].id);
     setConfirmDelete(false);
@@ -109,9 +138,11 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
 
   const sectionProps: SectionProps | null = def && eng ? { def, eng, edit, scope: scope < def.reforms.length ? scope : -1, setScope: (i) => (setScope(i), setSection('year')) } : null;
   const report = def ? reports.get(def.id) : null;
+  const reform = def?.reforms[scope]?.id ?? '';
   const sections = SECTIONS.filter((s) => !eng?.isCount || s.count);
 
   return (
+    <KeptProvider kept={kept}>
     <div className="modal-backdrop cal-backdrop">
       <div className="cal-editor" role="dialog" aria-label="Calendars" data-testid="calendar-editor">
         <header className="cal-head">
@@ -120,27 +151,33 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
             <button className={tab === 'edit' ? 'on' : ''} onClick={() => setTab('edit')} data-testid="cal-tab-edit">
               Edit
             </button>
-            <button className={tab === 'relations' ? 'on' : ''} onClick={() => setTab('relations')} disabled={cals.length < 2} data-testid="cal-tab-relations">
+            <button className={tab === 'relations' ? 'on' : ''} onClick={() => goTo(() => setTab('relations'))} disabled={cals.length < 2} data-testid="cal-tab-relations">
               How they relate
             </button>
           </div>
           <span className="spacer" />
-          {impact && (impact.lostDates.length > 0 || impact.backwards > 0 || impact.converted.length > 0) && (
+          {(impact.lostDates.length > 0 || impact.backwards > 0 || impact.converted.length > 0 || impact.other > 0) && (
             <span className="warn small" data-testid="cal-impact">
               {[
                 impact.converted.length ? `${impact.converted.length} date(s) will be rewritten in ${cals[0].name}` : '',
                 impact.lostDates.length ? `${impact.lostDates.length} dated entr${impact.lostDates.length === 1 ? 'y' : 'ies'} will no longer fit` : '',
                 impact.backwards ? `${impact.backwards} connection(s) will run backwards in time` : '',
+                impact.other ? count(impact.other, 'other mistake will come up', 'other mistakes will come up') : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
           )}
-          {errorCount > 0 && <span className="error small">{errorCount} problem{errorCount === 1 ? '' : 's'} to fix</span>}
-          <button onClick={onClose} data-testid="cal-cancel">
+          {errorCount > 0 && (
+            <span className="error small" data-testid="cal-faults">
+              {count(errorCount, 'fault', 'faults')}.
+              {impact.noPlace.length > 0 && ` ${count(impact.noPlace.length, 'entry has', 'entries have')} no place until ${errorCount === 1 ? 'it is' : 'they are'} repaired.`}
+            </span>
+          )}
+          <button onClick={close} data-testid="cal-cancel">
             {dirty ? 'Cancel' : 'Close'}
           </button>
-          <button className="primary" disabled={!dirty || errorCount > 0} onClick={() => onApply(cals, matches, viewCal)} data-testid="cal-done">
+          <button className="primary" onClick={done} data-testid="cal-done">
             Done
           </button>
         </header>
@@ -155,12 +192,12 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
                 const r = reports.get(c.id);
                 const st = sys.status.get(c.id);
                 return (
-                  <button key={c.id} className={`cal-item ${c.id === sel ? 'on' : ''}`} onClick={() => (setSel(c.id), setScope(-1), setConfirmDelete(false))} data-testid="cal-item">
+                  <button key={c.id} className={`cal-item ${c.id === sel ? 'on' : ''}`} onClick={() => goTo(() => (setSel(c.id), setScope(-1), setConfirmDelete(false)))} data-testid="cal-item">
                     <span className="cal-item-name">{c.name || 'Untitled'}</span>
                     <span className="cal-item-meta">
                       {i === 0 ? 'main' : st === 'matched' ? 'matched' : <span className="warn">not matched</span>}
                       {viewCal === c.id ? ' · viewing' : ''}
-                      {r?.errors.length ? <span className="error"> · {r.errors.length} problem{r.errors.length === 1 ? '' : 's'}</span> : null}
+                      {r?.errors.length ? <span className="error"> · {count(r.errors.length, 'fault', 'faults')}</span> : null}
                     </span>
                   </button>
                 );
@@ -171,7 +208,7 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
             </nav>
             {sel === 'new' || !def || !sectionProps ? (
               <div className="cal-main wide">
-                <NewCalendar calendars={cals} onCreate={create} />
+                <NewCalendar calendars={cals} onCreate={create} leave={(say, then) => leave('new ', say, then)} />
               </div>
             ) : (
               <>
@@ -200,7 +237,7 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
                         <div className="confirm">
                           <span className="small">
                             Delete {def.name}?{' '}
-                            {datedIn(def.id) ? `${datedIn(def.id)} entr${datedIn(def.id) === 1 ? 'y is' : 'ies are'} dated in it; dates only written in it are rewritten in the main calendar.` : ''}
+                            {datesIn(def.id)}
                           </span>
                           <button className="small-btn danger" onClick={() => remove(def.id)} data-testid="cal-delete-confirm">
                             Delete
@@ -217,6 +254,7 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
                   </div>
                 </nav>
                 <div className="cal-main" data-testid="cal-main">
+                  <KeptIn path={`${def.id} ${section} ${reform} `} go={() => (setTab('edit'), setSel(def.id), setSection(section), setScope(scope))}>
                   {section === 'basics' && <BasicsSection {...sectionProps} />}
                   {section === 'year' && <YearSection {...sectionProps} />}
                   {section === 'rules' && <RulesSection {...sectionProps} />}
@@ -227,6 +265,7 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
                   {section === 'time' && <TimeSection {...sectionProps} />}
                   {section === 'reforms' && <ReformsSection {...sectionProps} />}
                   {section === 'matching' && <MatchingSection def={def} calendars={cals} matches={matches} setMatches={setMatches} entries={project.entries} sys={sys} />}
+                  </KeptIn>
                 </div>
                 <aside className="cal-preview" data-testid="cal-preview">
                   {!eng!.isCount && (
@@ -234,7 +273,7 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
                       <button className="ghost" onClick={() => setYear(previewYear - 1)} type="button">
                         ◀
                       </button>
-                      <YearInput eng={eng!} value={previewYear} onChange={(v) => v !== undefined && setYear(v)} width={80} testId="cal-preview-year" />
+                      <YearInput id={null} eng={eng!} value={previewYear} onChange={(v) => v !== undefined && setYear(v)} width={80} testId="cal-preview-year" />
                       <button className="ghost" onClick={() => setYear(previewYear + 1)} type="button">
                         ▶
                       </button>
@@ -253,7 +292,7 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
                           ! {e}
                         </p>
                       ))}
-                      {!report.errors.length && !report.warnings.length && <p className="ok small">✓ No problems found.</p>}
+                      {!report.errors.length && !report.warnings.length && <p className="ok small">✓ No faults found.</p>}
                       <dl className="facts">
                         {report.facts.map((f, i) => (
                           <div key={i}>
@@ -270,6 +309,18 @@ export function CalendarEditor({ project, initial, onApply, onClose }: Props) {
           </div>
         )}
       </div>
+      {asking && (
+        <AskKept
+          list={asking.list}
+          say={asking.say}
+          onLeave={() => {
+            setAsking(null);
+            asking.then();
+          }}
+          onBack={() => setAsking(null)}
+        />
+      )}
     </div>
+    </KeptProvider>
   );
 }

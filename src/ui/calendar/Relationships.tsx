@@ -48,7 +48,7 @@ export function Relationships({ calendars, sys, startA, startB, refDay }: { cale
               <h4>One year side by side</h4>
               <div className="cf-sentence">
                 {ea.name} year
-                <YearInput eng={ea} value={year} onChange={(v) => v !== undefined && setYear(v)} width={80} testId="rel-year" />
+                <YearInput id={null} eng={ea} value={year} onChange={(v) => v !== undefined && setYear(v)} width={80} testId="rel-year" />
                 <button className="ghost" onClick={() => setYear(year - 1)} type="button">
                   ◀
                 </button>

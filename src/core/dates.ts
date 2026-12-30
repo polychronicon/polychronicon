@@ -6,6 +6,7 @@
 //
 // A date stands in the tags in one of two forms. The app writes the first and also reads the second, of up to version 1.0.1:
 //   year "411", with the era that the writer chose, if any, in the field `era` of that tag. The year is the calendar's own year.
+//   A year that the calendar does not have, such as 0, stands there as it was typed, and the tag says so (`typed`).
 //   era "Age of Men" and year "412": a year inside that era. The word for years before year 1 can stand in the place of the era.
 // Neither form is ever read by the eras that the writer sees now, but by those of `readerOf`. So changing eras moves no date.
 
@@ -51,6 +52,12 @@ function parseYear(cal: CalendarEngine, v: string): number | string {
   const named = cal.def.yearNames.find((n) => n.name.toLowerCase() === v.toLowerCase());
   if (named) return named.year;
   return `"${v}" is not a year.`;
+}
+
+/** the calendar's own year for what stands in a tag as it was typed */
+function parseTyped(cal: CalendarEngine, v: string): number | string {
+  const own = yearFromField(cal, v);
+  return own === null ? `"${v}" is not a year.` : typeof own === 'number' ? own : own.error;
 }
 
 const named = (eras: Era[], name: string) => eras.filter((x) => x.name.toLowerCase() === name.toLowerCase() || (x.abbr && x.abbr.toLowerCase() === name.toLowerCase()));
@@ -125,7 +132,8 @@ export function resolveLocal(cal: CalendarEngine, tags: Tag[]): LocalResult {
     if (monthV || dayV || eraV || hourV || minuteV) return none('no-year', 'A year is needed.');
     return { date: null, problems };
   }
-  const typed = parseYear(cal, yearV);
+  const asTyped = tags.find((t) => t.type === 'year')!.typed;
+  const typed = asTyped ? parseTyped(cal, yearV) : parseYear(cal, yearV);
   if (typeof typed === 'string') return none('year', typed);
 
   // which item (month / festival day) — needs the year, which may depend on the item for anniversary eras
@@ -133,7 +141,7 @@ export function resolveLocal(cal: CalendarEngine, tags: Tag[]): LocalResult {
   let era = null as Era | null;
   const reader = readerOf(cal.def);
   const before = cal.def.beforeLabel.trim().toLowerCase();
-  if (eraV) {
+  if (eraV && !asTyped) {
     era = named(reader.sortedEras(), eraV)[0] ?? null;
     if (!era) {
       if (before && eraV.toLowerCase() === before) {
@@ -146,7 +154,7 @@ export function resolveLocal(cal: CalendarEngine, tags: Tag[]): LocalResult {
       year = y;
     }
   } else {
-    const y = yearFromFile(cal, typed);
+    const y = asTyped ? typed : yearFromFile(cal, typed);
     if (typeof y === 'string') return none('year', y);
     year = y;
   }
@@ -277,6 +285,7 @@ export function yearToField(cal: CalendarEngine, tags: Tag[]): string {
 function ownYearAlone(cal: CalendarEngine, tags: Tag[]): number | null {
   const v = val(tags, 'year');
   if (!cal.ok) {
+    if (tags.some((t) => t.type === 'year' && t.typed)) return null;
     // for a year of the overall count the months and rules aren't needed; an `era` tag of the old form has the year of an era
     const own = /^-?\d+$/.test(v) && !tooLong(v) && !val(tags, 'era') ? yearFromFile(cal, parseInt(v, 10)) : null;
     return typeof own === 'number' ? own : null;
@@ -309,9 +318,18 @@ export function yearFromField(cal: CalendarEngine, text: string): number | { err
   return n === 0 ? { error: `${name} has no year 0.` } : cal.ownOf(n + 1);
 }
 
-/** The tag of a year that was typed in a field. A text that is no year stays as it is, and the date then says why. */
-export function yearTag(cal: CalendarEngine, text: string, era = ''): Tag | { error: string } {
+/** The tag of a year that was typed in a field. A text that is no year of this calendar stays as it is, and the date then says why. */
+export function yearTag(cal: CalendarEngine, text: string, era = ''): Tag {
   const own = yearFromField(cal, text);
-  if (own !== null && typeof own !== 'number') return own;
-  return { type: 'year', value: own === null ? text.trim() : yearToFile(cal, own), ...(era ? { era } : {}) };
+  const value = typeof own === 'number' ? yearToFile(cal, own) : text.trim();
+  return { type: 'year', value, ...(era ? { era } : {}), ...(own !== null && typeof own !== 'number' ? { typed: true } : {}) };
+}
+
+/** The words of a date for the fields of another calendar, when it can't be converted. Its year stays the one that the writer saw. */
+export function wordsFor(from: CalendarEngine, to: CalendarEngine, tags: Tag[]): Tag[] {
+  const year = tags.find((t) => t.type === 'year');
+  if (!year || tags.some((t) => t.type === 'era')) return tags; // the year of an era of the old form
+  const text = from.isCount ? year.value : yearToField(from, tags);
+  const now: Tag = to.isCount ? { type: 'year', value: text, ...(year.era ? { era: year.era } : {}) } : yearTag(to, text, year.era);
+  return tags.map((t) => (t === year ? { ...now, ...(t.calendar ? { calendar: t.calendar } : {}) } : t));
 }

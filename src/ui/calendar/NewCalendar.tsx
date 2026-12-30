@@ -1,14 +1,18 @@
 // Starting a new calendar: from a template, as a copy, or step by step.
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { blankDef, duplicateDef, era, festivalDays, month, moon, rule, TEMPLATES, week } from '../../core/cal/templates';
 import type { CalendarDef, Structure, YearItem } from '../../core/cal/types';
-import { Field, ListInput, NumInput, Seg, TextInput, Toggle } from './fields';
+import { Field, ListInput, NumInput, readNumber, Seg, TextInput, Toggle } from './fields';
+import { KeptContext, KeptIn } from './kept';
 
-export function NewCalendar({ calendars, onCreate, onCancel }: { calendars: CalendarDef[]; onCreate: (d: CalendarDef) => void; onCancel?: () => void }) {
+/** `then` after a question, when something is in the fields that can't be used */
+type Leave = (say: string, then: () => void) => void;
+
+export function NewCalendar({ calendars, onCreate, onCancel, leave }: { calendars: CalendarDef[]; onCreate: (d: CalendarDef) => void; onCancel?: () => void; leave: Leave }) {
   const [wizard, setWizard] = useState(false);
   const [copyOf, setCopyOf] = useState(calendars[0]?.id ?? '');
-  if (wizard) return <Wizard onCreate={onCreate} onCancel={() => setWizard(false)} />;
+  if (wizard) return <Wizard onCreate={onCreate} onCancel={() => setWizard(false)} leave={leave} />;
   return (
     <div className="cf-new" data-testid="cf-new">
       <h3>New calendar</h3>
@@ -52,7 +56,19 @@ export function NewCalendar({ calendars, onCreate, onCancel }: { calendars: Cale
 type Shape = 'fixed' | 'moon' | 'lunisolar' | 'count';
 type Leap = 'none' | 'every' | 'gregorian';
 
-function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; onCancel: () => void }) {
+/** Why a line of the units can't be used. The first one is the day itself. */
+function wrongUnit(line: string, i: number): string | null {
+  const [, ...size] = line.split(':');
+  if (!i) return size.length && Number(size.join(':')) !== 1 ? `“${line}”: the first unit is always one day.` : null;
+  if (!size.length) return `“${line}” needs a number after it, as in “score: 20”.`;
+  const n = readNumber(size.join(':'), { min: 1 });
+  return typeof n === 'string' ? n : null;
+}
+
+const stepsOf = (shape: Shape) => (shape === 'count' ? ['Basics', 'Units', 'Week', 'Moons'] : ['Basics', 'Months', shape === 'fixed' ? 'Leap years' : 'Leap months', 'Week', 'Years', 'Moons']);
+
+function Wizard({ onCreate, onCancel, leave }: { onCreate: (d: CalendarDef) => void; onCancel: () => void; leave: Leave }) {
+  const kept = useContext(KeptContext);
   const [step, setStep] = useState(0);
   const [name, setName] = useState('My calendar');
   const [shape, setShape] = useState<Shape>('fixed');
@@ -77,14 +93,14 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
   const [moonCycle, setMoonCycle] = useState(29.5306);
   const [units, setUnits] = useState<string[]>(['day', 'score: 20', 'term: 18', 'age: 20']);
 
-  const steps = shape === 'count' ? ['Basics', 'Units', 'Week', 'Moons'] : ['Basics', 'Months', shape === 'fixed' ? 'Leap years' : 'Leap months', 'Week', 'Years', 'Moons'];
+  const steps = stepsOf(shape);
   const label = steps[step];
 
   const build = (): CalendarDef => {
     if (shape === 'count') {
       const parsed = units.map((u, i) => {
         const [n, s] = u.split(':');
-        return { name: n.trim() || `unit ${i + 1}`, size: i === 0 ? 1 : Math.max(1, Math.round(Number(s) || 1)) };
+        return { name: n.trim() || `unit ${i + 1}`, size: i === 0 ? 1 : Number(s.replace(',', '.')) };
       });
       const c = blankDef(name, 'count', { mode: 'count', items: [], rules: [], units: parsed });
       c.week = week(weekNames, { length: weekNames.length || weekLen });
@@ -123,6 +139,7 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
       <h3>
         New calendar, step {step + 1} of {steps.length}: {label}
       </h3>
+      <KeptIn path={`new ${label} `} go={() => setStep(steps.indexOf(label))}>
       {label === 'Basics' && (
         <div className="cf-col">
           <Field label="Name">
@@ -137,7 +154,11 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
                 ['lunisolar', 'Moon months + leap months'],
                 ['count', 'No years: a running count'],
               ]}
-              onChange={(v) => (setShape(v), setStep(0))}
+              onChange={(v) => {
+                setShape(v);
+                setStep(0);
+                kept?.forget((id) => id.startsWith('new ') && !stepsOf(v).some((s) => id.startsWith(`new ${s} `))); // of steps that are not there now
+              }}
               testId="wz-shape"
             />
           </Field>
@@ -147,21 +168,21 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
         <div className="cf-col">
           <div className="cf-row">
             <Field label="Months in a year">
-              <NumInput value={months} min={1} max={60} onChange={(v) => setMonths(v ?? 12)} testId="wz-months" />
+              <NumInput id="months" value={months} min={1} max={60} onChange={(v) => setMonths(v ?? 12)} testId="wz-months" />
             </Field>
             {shape === 'fixed' && (
               <Field label="Days in each month" hint="You can make them differ afterwards.">
-                <NumInput value={days} min={1} onChange={(v) => setDays(v ?? 30)} testId="wz-days" />
+                <NumInput id="days" value={days} min={1} onChange={(v) => setDays(v ?? 30)} testId="wz-days" />
               </Field>
             )}
           </div>
           <Field label="Month names (optional, one per line)" wide>
-            <ListInput value={names} onChange={setNames} rows={5} />
+            <ListInput id="names" value={names} onChange={setNames} rows={5} />
           </Field>
           {shape === 'fixed' && (
             <div className="cf-row">
               <Field label="Days outside the months, at the end of the year">
-                <NumInput value={extra} min={0} onChange={(v) => setExtra(v ?? 0)} testId="wz-extra" />
+                <NumInput id="extra" value={extra} min={0} onChange={(v) => setExtra(v ?? 0)} testId="wz-extra" />
               </Field>
               {extra > 0 && <Toggle checked={extraInWeek} onChange={setExtraInWeek} label="They take part in the week" />}
             </div>
@@ -176,7 +197,7 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
             <div className="cf-sentence">
               {leap === 'every' && (
                 <>
-                  Every <NumInput value={leapEvery} min={1} width={56} onChange={(v) => setLeapEvery(v ?? 4)} /> years,
+                  Every <NumInput id="every" value={leapEvery} min={1} width={56} onChange={(v) => setLeapEvery(v ?? 4)} /> years,
                 </>
               )}
               add a day to
@@ -198,9 +219,9 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
           ) : (
             <>
               <div className="cf-sentence">
-                A cycle of <NumInput value={cycleLen} min={1} width={56} onChange={(v) => setCycleLen(v ?? 19)} /> years, with a leap month in years
+                A cycle of <NumInput id="cycle" value={cycleLen} min={1} width={56} onChange={(v) => setCycleLen(v ?? 19)} /> years, with a leap month in years
               </div>
-              <ListInput numbers value={cyclePos} onChange={setCyclePos} />
+              <ListInput id="positions" numbers value={cyclePos} onChange={setCyclePos} />
               <p className="muted small">The defaults add 7 leap months every 19 years.</p>
             </>
           )}
@@ -209,10 +230,10 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
       {label === 'Week' && (
         <div className="cf-col">
           <Field label="Days in a week (0 for no week)">
-            <NumInput value={weekNames.length || weekLen} min={0} onChange={(v) => setWeekLen(v ?? 7)} testId="wz-week" />
+            <NumInput id="week" value={weekNames.length || weekLen} min={0} onChange={(v) => setWeekLen(v ?? 7)} testId="wz-week" />
           </Field>
           <Field label="Weekday names (optional, one per line)" wide>
-            <ListInput value={weekNames} onChange={setWeekNames} rows={4} />
+            <ListInput id="weekdays" value={weekNames} onChange={setWeekNames} rows={4} />
           </Field>
           {shape !== 'count' && (
             <Field label="The week restarts">
@@ -241,21 +262,22 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
       )}
       {label === 'Units' && (
         <Field label="Units, smallest first, as “name: how many of the one before”" wide>
-          <ListInput value={units} onChange={setUnits} rows={5} />
+          <ListInput id="units" value={units} onChange={setUnits} check={wrongUnit} testId="wz-units" rows={5} />
         </Field>
       )}
       {label === 'Moons' && (
         <div className="cf-row">
           <Field label="How many moons">
-            <NumInput value={moonCount} min={shape === 'fixed' || shape === 'count' ? 0 : 1} max={9} onChange={(v) => setMoonCount(v ?? 1)} />
+            <NumInput id="moons" value={moonCount} min={shape === 'fixed' || shape === 'count' ? 0 : 1} max={9} onChange={(v) => setMoonCount(v ?? 1)} />
           </Field>
           <Field label="The first moon’s cycle (days)">
-            <NumInput value={moonCycle} int={false} min={1} width={100} onChange={(v) => setMoonCycle(v ?? 29.5)} />
+            <NumInput id="moon cycle" value={moonCycle} int={false} min={1} width={100} onChange={(v) => setMoonCycle(v ?? 29.5)} />
           </Field>
         </div>
       )}
+      </KeptIn>
       <div className="cf-row tight wizard-nav">
-        <button className="ghost" onClick={step === 0 ? onCancel : () => setStep(step - 1)} type="button">
+        <button className="ghost" onClick={() => (step === 0 ? leave('Leave without them', onCancel) : setStep(step - 1))} type="button">
           {step === 0 ? 'Back to templates' : 'Back'}
         </button>
         <span className="spacer" />
@@ -264,7 +286,7 @@ function Wizard({ onCreate, onCancel }: { onCreate: (d: CalendarDef) => void; on
             Next
           </button>
         ) : (
-          <button className="primary" onClick={() => onCreate(build())} type="button" data-testid="wz-create">
+          <button className="primary" onClick={() => leave('Create without them', () => onCreate(build()))} type="button" data-testid="wz-create">
             Create calendar
           </button>
         )}

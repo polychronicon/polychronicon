@@ -3,7 +3,7 @@ import logo from '../../build/logo-with-name.svg';
 import { type Clip, copyEntries, insertOnLink, parseClip, pasteClip, serializeClip, setTypes } from '../core/clipboard';
 import { addCategory, deleteCategory, type Group, moveCategory, renameCategory, setCategory } from '../core/categories';
 import { AXIS_HALF, CARD_H, CARD_W, clampLane, keepInPlace, type LayoutResult, placeAt, ROW_H, STEP_PX, yToLane, zoomToFit } from '../core/layout';
-import { type Entry, ENTRY_TYPES, type EntryType, makeId, type ManualPos, type PaneLayout, type Place, type Project, newProject, VISIBLE_PANES, type WorkspaceState } from '../core/model';
+import { type Entry, ENTRY_TYPES, type EntryType, makeId, type ManualPos, type PaneLayout, type Place, type Project, newProject, type Tag, VISIBLE_PANES, type WorkspaceState } from '../core/model';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Editor } from '@tiptap/react';
 import { FormatBar } from './editor/FormatBar';
@@ -242,7 +242,13 @@ function Workspace({
   const axisHalf = axisHalfAt(project, viewport.scale);
   room.current = axisHalf;
   const layout = useMemo(() => layoutFor(project, project.view.pxPerDay, project.view.autoLayout, axisHalf), [project, layoutFor, axisHalf]);
-  const signs = useMemo(() => signsOf(mistakesOf(project, layout.pos)), [project, layout]);
+  const mistakes = useMemo(() => mistakesOf(project, layout.pos), [project, layout]);
+  const signsNow = useMemo(() => signsOf(mistakes), [mistakes]);
+  /** While the date of an entry is typed, its signs wait: they are as they were at the start. The details panel says at once what is wrong. */
+  const [typing, setTyping] = useState<{ id: string; was: Mistake[] } | null>(null);
+  const typingDate = (id: string | null) =>
+    setTyping((t) => (t?.id === id || (!t && !id) ? t : id ? { id, was: mistakes.filter((m) => m.on.includes(id)) } : null));
+  const signs = useMemo(() => (typing ? signsOf([...mistakes.filter((m) => !m.on.includes(typing.id)), ...typing.was]) : signsNow), [mistakes, typing, signsNow]);
   const [mistakesOpen, setMistakesOpen] = useState(false);
   // a date that comes, goes or changes must not take the view away from where the writer is looking
   const drawn = useRef(layout);
@@ -447,12 +453,12 @@ function Workspace({
     const r = change(op);
     return r && !r.ok ? r.reason : null;
   };
-  /** a date that did not fit was still in the fields when another entry was chosen, or the panel closed */
-  const dateDropped = (e: Entry, reason: string) => {
-    const now = store.latest();
-    if (now && !now.entries[e.id]) return; // it was deleted
-    toast(`The new date of “${(now?.entries[e.id] ?? e).title || 'Untitled'}” was not kept. ${reason}`, 'error');
-  };
+  const setTags = (id: string, tags: Tag[] | ((now: Tag[]) => Tag[])) =>
+    refusal((p) => {
+      const now = p.entries[id]?.tags;
+      const next = typeof tags === 'function' ? tags(now ?? []) : tags;
+      return now && next === now ? { ok: true, project: p } : ops.setTags(p, id, next);
+    });
   /** the same for all other commands: the reason comes up as a message */
   const apply = (op: (p: Project) => ops.OpResult, opts?: { coalesce?: string; select?: boolean; focus?: boolean }) => {
     const r = change(op, { coalesce: opts?.coalesce });
@@ -801,11 +807,14 @@ function Workspace({
     const { project: next, report } = applyCalendars(p, calendars, matches);
     const withView = view && next.calendars.some((c) => c.id === view) ? { ...next, view: { ...next.view, calendar: view, prevCalendar: next.view.calendar !== view ? next.view.calendar : next.view.prevCalendar } } : next;
     store.update(() => withView);
+    const n = (count: number, one: string, more: string) => `${count} ${count === 1 ? one : more}`;
     const notes: string[] = [];
     if (report.converted.length) notes.push(`${report.converted.length} date${report.converted.length === 1 ? ' was' : 's were'} rewritten in ${calendars[0].name}`);
     if (report.lostDates.length) notes.push(`${report.lostDates.length} entr${report.lostDates.length === 1 ? 'y has a date' : 'ies have dates'} that no longer fit the calendar`);
     if (report.backwards) notes.push(`${report.backwards} connection${report.backwards === 1 ? ' now runs' : 's now run'} backwards in time`);
-    if (notes.length) toast(`Calendars saved. ${notes.join('; ')}.`, report.lostDates.length || report.backwards ? 'error' : 'info');
+    if (report.other) notes.push(`${n(report.other, 'other mistake', 'other mistakes')} came up`);
+    if (report.noPlace.length) notes.push(`${n(report.noPlace.length, 'entry has', 'entries have')} no place until the faults in their calendar are repaired`);
+    if (notes.length) toast(`Calendars saved. ${notes.join('; ')}.`, notes.length > (report.converted.length ? 1 : 0) ? 'error' : 'info');
   };
   const setAlign = (a: Project['view']['axisAlign']) => {
     if (!freely) alignRef.current = a;
@@ -1547,7 +1556,7 @@ function Workspace({
           <Inspector
             root={root}
             project={project}
-            signs={signs}
+            signs={signsNow}
             onMeant={onMeant}
             selection={selection}
             focusTitleToken={focusTitle}
@@ -1560,8 +1569,8 @@ function Workspace({
             onSelect={setSelection}
             onRename={renameEntry}
             onPatch={(id, patch) => apply((p) => ops.updateEntry(p, id, patch))}
-            onSetTags={(id, tags) => refusal((p) => ops.setTags(p, id, tags))}
-            onDateDropped={dateDropped}
+            onSetTags={setTags}
+            onTypingDate={typingDate}
             onAddTagType={(name) => store.update((p) => (p.tagTypes.includes(name) ? p : { ...p, tagTypes: [...p.tagTypes, name] }))}
             onNext={next}
             onBranch={branch}
