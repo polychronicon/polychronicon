@@ -308,6 +308,9 @@ const parts = {
       await jumpTo('Centuries'); is('the box at the bottom left jumps to a scale', (await badge()).startsWith('Centuries'));
       await jumpTo('Days'); is('a scale that the compact view can’t show switches to the true scale', await badge(), 'Days');
       await id('scale-compact').click(); await key('f'); await settle(200);
+      await id('scale-true').click(); await key('f'); await settle(200); const wide = (await box('The Coming of Man')).x - (await box('The Creation of the World')).x;
+      await id('scale-badge').click(); await id('room-for-lines').click(); await settle(300); is('“Room for the lines” zooms in', (await box('The Coming of Man')).x - (await box('The Creation of the World')).x > wide);
+      await id('scale-compact').click(); await key('f'); await settle(200);
     } catch (e) { await t.stopped(e); }
     return t.close();
   },

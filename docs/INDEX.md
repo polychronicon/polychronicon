@@ -326,8 +326,10 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `docs/handover/2026-12-29-quick-zoom.md`
 *   **The drawing starts at the earliest date.** A layout effect in `App.tsx` moves the view along when dates change (`keepInPlace`), not on zoom or on switching the scale: those move it themselves.
     Which labels the axis writes is `labelsShown` (`cal/ticks.ts`). Open points for the author and faults left: `docs/handover/2026-12-29-compact-view.md`
-*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `zoomForScale` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). Point 9 adds an item to it. The card nearest to the middle, selected or not, in view or not, comes to the middle (`scaleAnchor`,
+*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `zoomForScale` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). Its last item is "Room for the lines". The card nearest to the middle, selected or not, in view or not, comes to the middle (`scaleAnchor`,
     `zoomTo`; also "Compact" and "True scale"; decided on 30 December 2026, no shortcut keys); where the compact scale can't show a scale, the view goes to the true scale. `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet, and for cards that are drawn wrong far out in the true scale
+*   **Room for the lines** zooms once, and only in, until no line needs more bends than normal (`core/room.ts`, `needsMoreBends`). Rows change with the zoom, so it searches the real layout. `docs/handover/2026-12-30-room-for-lines.md`, also for
+    the choices not seen by the author yet
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,

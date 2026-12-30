@@ -37,6 +37,7 @@ import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
 import { scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
+import { fewestBends, findRoom, leftText, type RoomInput } from '../core/room';
 import { dateLabel } from './dateLabel';
 import { type LinkApi, LinkContext } from './editor/links';
 import { TagTypeManager } from './TagTypes';
@@ -858,6 +859,30 @@ function Workspace({
       });
     store.update((q) => ({ ...q, view: { ...withLine(q, px, lineAt).view, scaleMode: mode } }), { noUndo: true });
   };
+  /** What "Room for the lines" looks at, in one of the two scales. */
+  const roomIn = (p: Project, scaleMode: Project['view']['scaleMode']): RoomInput => ({
+    lines: [...p.links, ...timelineView(p).bridges].map((l) => [l.source, l.target]),
+    dayOf: ops.dayOfFn(p),
+    layoutAt: (px) => layoutFor({ ...p, view: { ...p.view, scaleMode } }, px, p.view.autoLayout, axisHalf),
+    scale: newest.current.scale,
+    max: MAX_PX,
+  });
+  /** The scale in which the lines get room: the one that is shown, unless only the true scale frees more of them. */
+  const roomMode = (p: Project): Project['view']['scaleMode'] =>
+    p.view.scaleMode === 'compact' && fewestBends(roomIn(p, 'true'), MIN_PX) < fewestBends(roomIn(p, 'compact'), p.view.pxPerDay) ? 'true' : p.view.scaleMode;
+  /** Zoom in until the lines need no extra bends, once. In a scale that is switched to, any zoom will do. */
+  const roomForLines = () => {
+    const p = store.latest();
+    if (!p) return;
+    const mode = roomMode(p);
+    const from = mode === p.view.scaleMode ? p.view.pxPerDay : MIN_PX;
+    const { px, left } = findRoom(roomIn(p, mode), from);
+    const rest = leftText(left);
+    // also when the zoom stays: like a jump, it brings the nearest card to the middle
+    zoomTo(p, mode, px);
+    if (!rest && mode === p.view.scaleMode && px === p.view.pxPerDay) toast('The lines have room already.');
+    if (rest) toast(rest);
+  };
   const openScaleMenu = (present: string, client: { x: number; y: number }) => {
     const p = store.latest();
     if (!p) return;
@@ -876,6 +901,15 @@ function Workspace({
           testId: `jump-${stop.name}`,
           onSelect: () => jumpToScale(stop),
         })),
+        { separator: true },
+        {
+          label: 'Room for the lines',
+          // in free placement the zoom moves no card
+          disabled: !!p.view.free,
+          note: p.view.free ? 'cards stand still' : roomMode(p) !== p.view.scaleMode ? 'in true scale' : undefined,
+          testId: 'room-for-lines',
+          onSelect: roomForLines,
+        },
       ],
     });
   };

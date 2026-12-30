@@ -783,7 +783,7 @@ const menu = win.getByTestId('context-menu');
 const openScales = async () => {
   await scaleBadge.click();
   await menu.waitFor();
-  return menu.locator('[role=menuitem]').evaluateAll((rows) => rows.map((r) => ({
+  return menu.locator('[data-testid^=jump-]').evaluateAll((rows) => rows.map((r) => ({
     name: r.dataset.testid.slice(5), present: r.getAttribute('aria-current') === 'true', trueOnly: !!r.querySelector('.cm-note'),
   })));
 };
@@ -920,6 +920,60 @@ const brought = (await cardBoxes()).find((c) => c.id === outside.id);
 near(brought.y + brought.h, below.y + below.height, 'it comes just into view');
 step('with no card in view, the nearest one comes into view');
 
+// room for the lines: once, the smallest zoom at which no line needs extra bends
+await win.keyboard.press('Control+s');
+await win.waitForTimeout(500);
+const linked = JSON.parse(await fs.readFile(path.join(env.POLYCHRONICON_TEST_DIR, 'timeline.json'), 'utf8')).links.map((l) => [l.source, l.target]);
+/** the connections whose cards are too close for a line with no extra bends, as needsMoreBends has it */
+const bentLines = () => win.evaluate((pairs) => pairs.filter(([a, b]) => {
+  const [s, t] = [a, b].map((id) => document.querySelector(`.card[data-entry-id="${id}"]`).getBoundingClientRect());
+  const zoom = s.width / 200;
+  const gap = Math.max(t.left - s.right, s.left - t.right);
+  return gap < (Math.abs(t.top - s.top) < 88 * zoom ? 32 * zoom : 0) - 0.5;
+}).length, linked);
+const room = async (mode) => {
+  await win.locator('.toast').first().waitFor({ state: 'detached' });
+  await openScales();
+  const was = await nearestCard();
+  await win.getByTestId('room-for-lines').click();
+  await win.waitForTimeout(250);
+  const [t, is] = [await timelineBox(), (await cardBoxes()).find((c) => c.id === was.id)];
+  near(is.x + is.w / 2, t.x + t.width / 2, `${mode}, room for the lines: the nearest card comes to the middle`);
+  const said = (await win.locator('.toast').allInnerTexts()).join(' ');
+  return { said, left: Number(said.match(/(\d+) lines? still bends?/)?.[1] ?? 0) };
+};
+for (const mode of ['compact', 'true']) {
+  await win.getByTestId(`scale-${mode}`).click();
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+  await toMiddle(held, -60);
+  const bentBefore = await bentLines();
+  const { said, left } = await room(mode);
+  assert.equal(await bentLines(), left, `${mode}: what still bends is what the message says: ${said}`);
+  if (mode === 'compact') assert.ok(bentBefore > left || said.includes('The lines have room already'), said);
+  else {
+    assert.ok(bentBefore > left, `true: ${bentBefore} lines bent before and ${left} after`);
+    await win.screenshot({ path: `${shots}/room-for-lines.png` });
+    // the smallest zoom that does it: a little further out, a line bends again
+    const t = await timelineBox();
+    await win.mouse.move(t.x + t.width / 2, t.y + t.height - 60);
+    await win.mouse.wheel(0, 10);
+    await win.waitForTimeout(250);
+    assert.ok(await bentLines() > left, 'true: a little further out, one more line bends');
+  }
+  // chosen again, with a selected card further away: nothing is zoomed out, and the nearest card comes to the middle
+  await room(mode);
+  await fitted(mode);
+  await win.locator(`.card[data-entry-id="${held}"]`).click();
+  await toMiddle(held, 300);
+  await room(mode);
+  await win.locator('[data-testid=timeline]').click({ position: { x: 20, y: 60 } });
+  step(`${mode}: room for the lines (${bentBefore} bent before, ${left} after)`);
+}
+await win.getByTestId('scale-true').click();
+await win.keyboard.press('f');
+await win.waitForTimeout(300);
+
 // in a small window the menu is all in view
 await win.setViewportSize({ width: 900, height: 600 });
 await openScales();
@@ -933,8 +987,12 @@ await win.setViewportSize({ width: 1440, height: 880 });
 await win.getByTestId('scale-true').click();
 await win.getByTestId('free-toggle').check();
 await win.waitForTimeout(300);
+await openScales();
+assert.ok(await win.getByTestId('room-for-lines').isDisabled(), 'in free placement no zoom moves the cards');
+await win.screenshot({ path: `${shots}/room-for-lines-free.png` });
+await win.keyboard.press('Escape');
 const before1 = await cardBoxes();
-const words = () => win.locator('.axis .tick-label').allInnerTexts().then((t) => t.join());
+const words = () => win.locator('.axis .tick-label').allTextContents().then((t) => t.join());
 await openScales();
 await jump('Centuries');
 const centuries = await words();
