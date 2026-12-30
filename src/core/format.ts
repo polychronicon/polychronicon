@@ -85,7 +85,7 @@ const isTag = (t: unknown) => !!t && typeof t === 'object' && ['type', 'value'].
 
 /** a field that the app knows, with something in it that it can't be */
 const wrongField = (head: Record<string, unknown>) =>
-  KNOWN_KEYS.find((k) => (k === 'tags' ? !!head.tags && !(Array.isArray(head.tags) && head.tags.every(isTag)) : !!head[k] && typeof head[k] === 'object')) ??
+  KNOWN_KEYS.find((k) => (k === 'tags' ? ![undefined, null, ''].includes(head.tags as string) && !(Array.isArray(head.tags) && head.tags.every(isTag)) : !!head[k] && typeof head[k] === 'object')) ??
   // the end of the header is gone, and a line further down was taken for it
   ['created', 'updated'].find((k) => typeof head[k] === 'string' && /^\d{4}-\d\d-\d\dT\S+\s+\S/.test(head[k] as string));
 
