@@ -81,7 +81,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 
 ## Decided when the points were built
 
-All on 30 December 2026. What is still to be built:
+All on 30 December 2026, and all built:
 
 | Point | Change | Status |
 |---|---|---|
