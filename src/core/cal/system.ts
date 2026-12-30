@@ -48,7 +48,7 @@ export interface ReadDate extends DateGroup, LocalResult {
 }
 
 export interface DateResult {
-  /** the one that places the card: the first that can be read whole, or else the first of which a part can be read */
+  /** the one that places the card: the first that can be read whole, or else in part. Dates in calendars that are not matched come after all others */
   date: ResolvedDate | null;
   /** all of them, in the order in which they are written */
   dates: ReadDate[];
@@ -203,13 +203,15 @@ export class CalSystem {
     type Placed = ReadDate & { date: LocalDate };
     const placed = dates.filter((d): d is Placed => !!d.date);
     const whole = placed.filter((d) => !d.problems.length);
-    const first = whole[0] ?? placed[0];
+    // the days of an unmatched calendar mean nothing on the shared count
+    const shared = (d: Placed) => this.status.get(d.calendar) !== 'unmatched';
+    const first = whole.find(shared) ?? placed.find(shared) ?? whole[0] ?? placed[0];
     if (!first) return { date: null, dates };
     const day = this.abs(first.calendar, first.date.local);
     const label = (d: Placed) => (d.problems.length ? '—' : this.format(d.calendar, this.abs(d.calendar, d.date.local), d.date.precision, { chosen: d.date.chosen?.id }));
     const era = (d: Placed) => (d.date.chosen ? { chosen: d.date.chosen } : {});
     const own = label(first);
-    const others = whole.slice(1).map((d) => {
+    const others = whole.filter((d) => d !== first).map((d) => {
       const at = this.abs(d.calendar, d.date.local);
       const text = label(d);
       return { calendar: d.calendar, day: at, label: text === '—' ? d.written : text, diff: Math.floor(at) - Math.floor(day), ...era(d) };

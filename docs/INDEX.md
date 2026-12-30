@@ -379,6 +379,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **A field whose value changes the meaning of what is typed takes its new text in a layout effect** (`YearInput`). With a normal effect, leaving the field right after Enter applied it twice.
 *   **A year that the calendar does not have (0, "0 BC") has `typed: true` in its tag, and its value is what the writer typed, not an own year.** `yearTag` always gives a tag; code that reads the
     value of a year asks for `typed` first. It becomes an ordinary year when the calendar gets it (`followNames`). A date that can't be converted goes to another calendar through `wordsFor`, or it shows an own year.
+*   **Which date places a card** (`resolve`, `system.ts`): dates of calendars that are not matched come after all others, even after one that can be read only
+    in part. Their days mean nothing on the shared count. `docs/handover/2026-12-30-placing-date.md`
 *   **A date is read by the first tag of each type, and the others stay** (`splitDate`, `unreadWords`, `dates.ts`): a second year, and in a count of days a year,
     month or era. They show under the fields until the writer takes them away. Whatever writes a date anew adds them back (`withExtras`): the fields,
     `inNewForm`, and a conversion (`withUnread`, `system.ts`). A new way to write a date must too. `docs/handover/2026-12-30-unread-words.md`
