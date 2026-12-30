@@ -1884,6 +1884,11 @@ if (part('menus')) {
       return `${i} ${a && a.top >= b.top - 1 && a.bottom <= b.bottom + 1 ? 'seen' : 'out of sight'}`;
     });
   await win.mouse.move(r.x + 40, r.y + r.height / 2);
+  // a key pressed before the app has noticed the mouse would come first, and the mouse would then take the choice back
+  const resting = await box.evaluate((el, [x, y]) => [...el.querySelectorAll('button')].indexOf(document.elementFromPoint(x, y).closest('button')), [r.x + 40, r.y + r.height / 2]);
+  assert.ok(resting > 1, `the mouse is on the list: row ${resting}`);
+  for (let i = 0; i < 200 && (await chosen()) !== `${resting} seen`; i++) await win.waitForTimeout(25);
+  assert.equal(await chosen(), `${resting} seen`, 'the row under the mouse is lit');
   await win.keyboard.press('ArrowUp'); // the keys go on from where the mouse is
   const begin = Number((await chosen()).split(' ')[0]);
   const walk = async (key, from, to) => {
