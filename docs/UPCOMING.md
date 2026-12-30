@@ -30,6 +30,8 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
     *   Decided: off at all times, so also in projects that exist. Their cards stay where they stand at that moment. When the writer turns it on, the project remembers that.
     *   Decided on 29 December 2026: when it is turned on, cards that are off their date go to their date, except pinned ones. Turned off again, all cards go back to where the writer had them.
     *   Decided: a card off its date that gets another date stays where it is, and stays marked until it is brought back to its date.
+    *   Decided on 30 December 2026: with auto-arrange off, a new connection moves nothing. The years of the compact view stay where they are too.
+    *   Decided on 30 December 2026: a card that was placed by hand keeps its row when another one steps aside over it, and lies on top.
 2.  **A continuous year count.** The main timeline shows years that count on without starting again. An era that is added does not take over the counting.
     *   Decided: the writer chooses where eras show: on the timeline, beside the year in a date, or both.
 3.  **The end of an era.** An era has an optional end date, or shows that it ends when the next one begins.
