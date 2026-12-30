@@ -578,7 +578,8 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
     await press('compact');
     await centred(was, `${what}, and back to Compact`);
   };
-  // in the middle of a long stretch, where the true scale has no card for a long way
+  // in the middle of a long stretch, where the true scale has no card for a long way. "Fit" left every stretch short: zoom in first
+  await wheel(Array(6).fill({ deltaY: -300 }));
   await toMiddle('The Creation of the World', 'The Coming of Man', 0.45);
   const mid = (await timeline.boundingBox()).x + width / 2;
   assert.ok(!(await boxes()).some((c) => c.x <= mid && c.x + c.w >= mid), 'no card is across the middle');
@@ -1002,6 +1003,108 @@ assert.equal(await jump('Months'), 'Months');
 assert.notEqual(await words(), centuries, 'the line changed');
 assert.deepEqual(await cardBoxes(), before1, 'the cards stand still');
 step('free placement: a jump stretches the line, and the cards stand still');
+assert.deepEqual(errors, [], 'no renderer errors');
+await app.close();
+// ---------------------------------------------------------------- how far the compact scale zooms out
+env.POLYCHRONICON_TEST_DIR = path.join(base, 'Limit World');
+env.POLYCHRONICON_USER_DATA = path.join(base, 'limit userdata');
+({ app, win, errors } = await launch());
+{
+  await win.getByTestId('new-project').click();
+  await win.getByTestId('add-entry').waitFor();
+  // 99 years and 2900 years apart: as narrow as the cards allow, the three need far less than the window
+  for (const year of ['1', '100', '3000']) {
+    await win.getByTestId('add-entry').click();
+    await win.getByTestId('date-year').fill(year);
+    await win.getByTestId('date-year').press('Enter');
+    await win.waitForTimeout(150);
+  }
+  const file = path.join(env.POLYCHRONICON_TEST_DIR, 'project.json');
+  const saved = async () => {
+    await win.waitForTimeout(900);
+    return fs.readFile(file, 'utf8');
+  };
+  const pxNow = async () => JSON.parse(await saved()).view.pxPerDay;
+  const wheel = async (deltaY, times = 1) => {
+    await win.evaluate(([deltaY, times]) => {
+      const el = document.querySelector('[data-testid=timeline]');
+      const r = el.getBoundingClientRect();
+      for (let i = 0; i < times; i++) el.dispatchEvent(new WheelEvent('wheel', { deltaY, clientX: r.left + r.width / 2, clientY: r.top + 40, bubbles: true, cancelable: true }));
+    }, [deltaY, times]);
+    await win.waitForTimeout(150);
+  };
+  /** where the cards stand in the drawing */
+  const drawn = () => win.evaluate(() => [...document.querySelectorAll('.card')].map((c) => parseFloat(c.style.left)).sort((a, b) => a - b));
+  /** the room right and left of all cards, in pixels of the screen */
+  const margins = () => win.evaluate(() => {
+    const t = document.querySelector('[data-testid=timeline]').getBoundingClientRect();
+    const cards = [...document.querySelectorAll('.card')].map((c) => c.getBoundingClientRect());
+    return { left: Math.min(...cards.map((r) => r.left)) - t.left, right: t.right - Math.max(...cards.map((r) => r.right)) };
+  });
+  await win.locator('[data-testid=timeline]').click({ position: { x: 20, y: 60 } });
+
+  await wheel(-400, 8);
+  const zoomedIn = await pxNow();
+  assert.ok((await margins()).right < 0, 'zoomed in, not all cards are in view');
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+  const m = await margins();
+  assert.ok(m.left >= 0 && m.right >= 0, `"Fit" shows all cards: ${m.left} and ${m.right} pixels beside them`);
+  assert.ok(m.right < 60, `and zooms out no further than that needs: ${m.right} pixels are left`);
+  const fitted = await pxNow();
+  assert.ok(fitted < zoomedIn, `"Fit" zoomed time out: ${zoomedIn} to ${fitted}`);
+  await win.keyboard.press('f');
+  assert.equal(await pxNow(), fitted, 'with all cards in view, "Fit" leaves the zoom');
+  step('"Fit" zooms time out as far as all cards need in the compact scale, and no further');
+
+  await wheel(300, 60);
+  const narrow = await drawn();
+  assert.ok(Math.abs(narrow[2] - narrow[0] - 512) < 1, `every stretch is one card wide: ${narrow}`);
+  const atLimit = await saved();
+  await wheel(300, 5);
+  assert.equal(await saved(), atLimit, 'a step further out changes nothing');
+  await wheel(-120);
+  assert.ok((await drawn())[2] - narrow[2] > 0.5, 'the first step back in moves the cards at once');
+  step('zooming out stops where every stretch is as narrow as the cards allow');
+  // saved zoomed in: opening is no "Fit" that the writer asked for
+  await wheel(-400, 8);
+  const inside = await saved();
+  await app.close();
+  ({ app, win, errors } = await launch());
+  await win.getByTestId('open-project').click();
+  await win.waitForSelector('.card');
+  await win.waitForTimeout(400);
+  assert.equal(await saved(), inside, 'opening a project that was saved zoomed in keeps its zoom');
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+  await app.close();
+
+  // saved while zoomed out further than that
+  const project = JSON.parse(await fs.readFile(file, 'utf8'));
+  project.view.pxPerDay = 1e-6;
+  await fs.writeFile(file, `${JSON.stringify(project, null, 2)}\n`); // as the app writes it
+  const before = await fs.readFile(file, 'utf8');
+  ({ app, win, errors } = await launch());
+  await win.getByTestId('open-project').click();
+  await win.waitForSelector('.card');
+  await win.waitForTimeout(400);
+  assert.equal(await saved(), before, 'opening changes nothing');
+  assert.ok((await drawn()).every((x, i) => Math.abs(x - narrow[i]) < 1), 'and the cards stand as at the limit');
+  await wheel(300, 3);
+  assert.equal(await saved(), before, 'a step out changes nothing');
+  await win.keyboard.press('f');
+  assert.equal(await saved(), before, '"Fit" changes nothing while all cards are in view');
+  await wheel(-120);
+  assert.ok((await drawn())[2] - narrow[2] > 0.5, 'the first step in moves the cards at once');
+  step('a project that was saved further out stays so, until the writer zooms in');
+
+  await win.getByTestId('scale-true').click();
+  await wheel(300, 10);
+  const far = await pxNow();
+  await wheel(300);
+  assert.ok(await pxNow() < far, 'the true scale goes on');
+  step('the true scale has no such limit');
+}
 assert.deepEqual(errors, [], 'no renderer errors');
 await app.close();
 console.log('E2E PASSED');

@@ -9,7 +9,7 @@ import { orderReason, type Signs, whyWrongPlace } from '../core/mistakes';
 import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
-import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
+import { freePoints, lineBetween, lineTo, needsMoreBends } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
 import type { Settings } from './settings';
@@ -464,7 +464,14 @@ export function Timeline(props: Props) {
       const line = run(b.source, b.target);
       return line ? [{ b, ...line }] : [];
     });
-    return { links, bridges: bridges.map((x) => ({ ...x, behind: new Set(props.signs.open.some((m) => m.links.length) ? linksBehind(project, x.b) : []) })) };
+    const marked = bridges.map((x) => ({ ...x, behind: new Set(props.signs.open.some((m) => m.links.length) ? linksBehind(project, x.b) : []) }));
+    // no point lies on a card: those of the connections, and the sign of a dashed line that has one
+    const signed = (x: (typeof marked)[number]) => props.signs.open.some((m) => m.links.some((id) => x.behind.has(id)));
+    const all: ((typeof links)[number] | (typeof marked)[number])[] = [...links, ...marked.filter(signed)];
+    const points = freePoints(all, cards.map(([, p]) => p));
+    const moved = new Map(all.map((x, i) => [x, points[i]]));
+    const placed = <T extends (typeof all)[number]>(x: T) => (moved.get(x) as T | undefined) ?? x;
+    return { links: links.map(placed), bridges: marked.map(placed) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs]);
 

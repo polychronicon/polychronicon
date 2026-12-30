@@ -45,6 +45,90 @@ const tooLong = (v: string) => v.replace(/^[-0]+/, '').length > MOST_DIGITS;
 
 const val = (tags: Tag[], type: string) => tags.find((t) => t.type === type)?.value?.trim() ?? '';
 
+// ---- words that no field holds ------------------------------------------------------
+// A date is read by the first tag of each type. What comes after it, and in a count of days a year, month or era, stays as written: the
+// details panel shows it, and only the writer takes it away.
+
+const TIME_ORDER = ['era', 'year', 'month', 'day', 'hour', 'minute', 'count'];
+
+export interface SplitDate {
+  /** the first tag of each type, which is what counts */
+  read: Tag[];
+  /** what stands beside it, also a second era that is written at the year */
+  extra: Tag[];
+}
+
+export function splitDate(tags: Tag[]): SplitDate {
+  const read: Tag[] = [];
+  const extra: Tag[] = [];
+  for (const t of tags) {
+    if (!read.some((x) => x.type === t.type)) read.push(t);
+    else if (t.value.trim()) extra.push(t);
+  }
+  // an `era` tag goes before the era at the year
+  const era = val(read, 'era');
+  const atYear = read.find((t) => t.type === 'year')?.era?.trim();
+  if (era && atYear && atYear !== era) extra.push({ type: 'era', value: atYear, ...calendarOf(read) });
+  return { read, extra };
+}
+
+const calendarOf = (tags: Tag[]) => {
+  const calendar = tags.find((t) => t.calendar)?.calendar;
+  return calendar ? { calendar } : {};
+};
+
+/** `made`, a date that was written anew, with the words that stood beside the old one. None of them becomes the date by it. */
+export function withExtras(made: Tag[], extra: Tag[]): Tag[] {
+  if (!extra.length) return made;
+  const out = [...made];
+  // an empty tag holds the first place
+  for (const t of extra) if (!out.some((x) => x.type === t.type)) out.push({ type: t.type, value: '', ...calendarOf([...made, t]) });
+  return [...out, ...extra];
+}
+
+/** One word of a date that no field holds, and where it stands. */
+export interface UnreadWord {
+  type: string;
+  value: string;
+  /** of a year: the era that is written at it */
+  era?: string;
+  /** the calendar has no place for such a word; else there is one of its type already */
+  noPlace: boolean;
+  at: number;
+  /** the word is the era that is written at the year in place `at` */
+  atYear?: true;
+}
+
+const placeless = (cal: CalendarEngine | undefined, type: string) => (!cal ? false : cal.isCount ? ['era', 'year', 'month', 'day'].includes(type) : type === 'count');
+
+/** In the order of the fields. `cal`: undefined for a calendar that is not in the project, of which the places are not known. */
+export function unreadWords(cal: CalendarEngine | undefined, tags: Tag[]): UnreadWord[] {
+  const { read, extra } = splitDate(tags);
+  const word = (t: Tag): UnreadWord => {
+    const at = tags.indexOf(t);
+    const noPlace = placeless(cal, t.type);
+    const era = t.type === 'year' ? t.era : undefined;
+    return { type: t.type, value: t.value, noPlace, ...(era ? { era } : {}), ...(at < 0 ? { at: tags.findIndex((x) => x.type === 'year'), atYear: true } : { at }) };
+  };
+  const out = [...read.filter((t) => t.value.trim() && placeless(cal, t.type)), ...extra].map(word);
+  // the era at a year that has no place goes with the year
+  const year = read.find((t) => t.type === 'year');
+  return out.filter((w) => !(w.atYear && year && placeless(cal, 'year'))).sort((a, b) => TIME_ORDER.indexOf(a.type) - TIME_ORDER.indexOf(b.type));
+}
+
+/** The date without this word. */
+export function withoutWord(tags: Tag[], word: UnreadWord): Tag[] {
+  const out = word.atYear
+    ? tags.map((t, i): Tag => {
+        if (i !== word.at) return t;
+        const { era: _, ...rest } = t;
+        return rest;
+      })
+    : tags.filter((_, i) => i !== word.at);
+  // an empty tag that only held a place goes too
+  return out.some((t) => t.type === word.type && t.value.trim()) ? out : out.filter((t) => t.type !== word.type || t.value.trim() || t.era);
+}
+
 function parseYear(cal: CalendarEngine, v: string): number | string {
   if (/^-?\d+$/.test(v)) return tooLong(v) ? 'The year is too large to draw.' : parseInt(v, 10);
   const r = fromRoman(v);
@@ -260,13 +344,16 @@ export function ownDate(cal: CalendarEngine, tags: Tag[]): OwnDate | null {
 
 /** The same date in the new form, with another era if one is given. */
 export function inNewForm(cal: CalendarEngine, tags: Tag[], own: OwnDate, era = own.era): Tag[] {
-  const calendar = tags.find((t) => t.calendar)?.calendar;
-  const tag = (t: Tag): Tag => (calendar ? { ...t, calendar } : t);
-  return [
+  const { read, extra } = splitDate(tags);
+  const tag = (t: Tag): Tag => ({ ...t, ...calendarOf(tags) });
+  const named = own.month && !val(read, 'month') ? [tag({ type: 'month', value: own.month }), tag({ type: 'day', value: own.day ?? '1' })] : [];
+  const made = [
     tag({ type: 'year', value: yearToFile(cal, own.year), ...(era ? { era } : {}) }),
-    ...(own.month && !val(tags, 'month') ? [tag({ type: 'month', value: own.month }), tag({ type: 'day', value: own.day ?? '1' })] : []),
-    ...tags.filter((t) => t.type !== 'era' && t.type !== 'year'),
+    ...named,
+    // an empty tag that only held a place for a second word comes back if that word is still there
+    ...read.filter((t) => t.type !== 'era' && t.type !== 'year' && t.value.trim() && !named.some((x) => x.type === t.type)),
   ];
+  return withExtras(made, extra);
 }
 
 /** A copied date for the calendar where it is pasted: as it is when that calendar reads the same from it, and else in the new form. */
@@ -278,6 +365,7 @@ export function carryDate(tags: Tag[], own: OwnDate, target: CalendarEngine): Ta
 
 /** What stands in the field for the year. A text that is no year goes through unchanged. */
 export function yearToField(cal: CalendarEngine, tags: Tag[]): string {
+  if (tags.find((t) => t.type === 'year')?.typed) return val(tags, 'year'); // the writer's own words
   const own = ownDate(cal, tags)?.year ?? ownYearAlone(cal, tags);
   return own === null ? val(tags, 'year') : yearText(cal, own);
 }
@@ -291,6 +379,11 @@ function ownYearAlone(cal: CalendarEngine, tags: Tag[]): number | null {
     return typeof own === 'number' ? own : null;
   }
   return ownDate(cal, tags.filter((t) => t.type === 'era' || t.type === 'year'))?.year ?? null;
+}
+
+/** A word of a date as the writer sees it: a year of `tags` as its field would show it. A count of days has no years, so there it is as in the file. */
+export function shownWord(cal: CalendarEngine | undefined, tags: Tag[], t: { type: string; value: string; typed?: true }): string {
+  return t.type === 'year' && cal && !cal.isCount ? yearToField(cal, [...splitDate(tags).read.filter((x) => x.type === 'era'), { type: 'year', value: t.value, ...(t.typed ? { typed: true } : {}) }]) : t.value;
 }
 
 /** A year for a field: as in a label, but -5 where the calendar has no word for years before year 1. */
@@ -328,8 +421,19 @@ export function yearTag(cal: CalendarEngine, text: string, era = ''): Tag {
 /** The words of a date for the fields of another calendar, when it can't be converted. Its year stays the one that the writer saw. */
 export function wordsFor(from: CalendarEngine, to: CalendarEngine, tags: Tag[]): Tag[] {
   const year = tags.find((t) => t.type === 'year');
-  if (!year || tags.some((t) => t.type === 'era')) return tags; // the year of an era of the old form
+  if (!year || val(tags, 'era')) return tags; // the year of an era of the old form
   const text = from.isCount ? year.value : yearToField(from, tags);
   const now: Tag = to.isCount ? { type: 'year', value: text, ...(year.era ? { era: year.era } : {}) } : yearTag(to, text, year.era);
   return tags.map((t) => (t === year ? { ...now, ...(t.calendar ? { calendar: t.calendar } : {}) } : t));
+}
+
+/** As `wordsFor`, for calendars with no days in common: there and back, the tags are the same again. */
+export function keptWords(from: CalendarEngine, to: CalendarEngine, tags: Tag[]): Tag[] {
+  const out = wordsFor(from, to, tags);
+  const i = tags.findIndex((t) => t.type === 'year');
+  if (i < 0 || out === tags || to.isCount) return out;
+  const text = from.isCount ? tags[i].value.trim() : yearToField(from, tags);
+  // a calendar can write the same year in other words, such as by its name or with "BC". The writer's words stay then
+  if (yearToField(to, [out[i]]) === text) return out;
+  return out.map((t, n) => (n === i ? { ...t, value: text, typed: true } : t));
 }

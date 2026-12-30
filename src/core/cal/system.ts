@@ -6,7 +6,7 @@
 // calendars. Matches are worked through outwards from the main calendar; the first
 // match that reaches a calendar sets its offset, and any further matches are checks.
 
-import { type ChosenEra, type LocalDate, type LocalResult, type Problem, resolveLocal, writtenDate } from '../dates';
+import { type ChosenEra, keptWords, type LocalDate, type LocalResult, type Problem, resolveLocal, shownWord, tagsForLocal, unreadWords, withExtras, wordsFor, writtenDate } from '../dates';
 import type { Entry, Tag } from '../model';
 import { isTimeTag } from '../model';
 import { type CalendarEngine, compile, type EraShow, type Precision } from './engine';
@@ -245,6 +245,41 @@ export class CalSystem {
     for (const m of eng.def.moons) out.push(`${m.name}: ${eng.moonPhaseName(m, n)}`);
     return out;
   }
+}
+
+/** Whether the same day can be told in both: matches lead from both to the main calendar. A match with a calendar that has a fault leads nowhere. */
+function shareDays(sys: CalSystem, a: string, b: string): boolean {
+  return [a, b].every((id) => sys.status.get(id) !== 'unmatched');
+}
+
+/** The date of `from` as the same moment in `to`. Null: the calendars share no days, or the date can't be read whole. */
+export function convertedDate(sys: CalSystem, from: string, to: string, tags: Tag[]): Tag[] | null {
+  if (!shareDays(sys, from, to)) return null;
+  const r = resolveLocal(sys.engine(from)!, tags);
+  return r.date && !r.problems.length ? tagsForLocal(sys.engine(to)!, sys.local(to, sys.abs(from, r.date.local)), r.date.precision) : null;
+}
+
+/** `made`, the date converted from `tags`, with the words that the conversion did not read. */
+export function withUnread(from: CalendarEngine, tags: Tag[], made: Tag[]): Tag[] {
+  // a second year goes over in the writer's own words: the other calendar can count its years from somewhere else
+  const unread = unreadWords(from, tags).map((w): Tag => {
+    const t: Tag = w.atYear ? { type: 'era', value: w.value } : tags[w.at];
+    return t.type === 'year' ? { ...t, value: shownWord(from, tags, t), typed: true } : t;
+  });
+  const calendar = made.find((t) => t.calendar)?.calendar;
+  return withExtras(
+    made,
+    unread.map(({ calendar: _, ...t }) => (calendar ? { ...t, calendar } : t)),
+  );
+}
+
+/** A date for which the writer chose another calendar: converted where that can be done, and else in the same words. */
+export function switchedDate(sys: CalSystem, from: string, to: string, tags: Tag[]): Tag[] {
+  const a = sys.engine(from);
+  const b = sys.engine(to);
+  if (!a || !b) return tags;
+  const converted = convertedDate(sys, from, to, tags);
+  return converted ? withUnread(a, tags, converted) : (shareDays(sys, from, to) ? wordsFor : keptWords)(a, b, tags);
 }
 
 let last: { defs: CalendarDef[]; matches: CalendarMatch[]; entries: Record<string, Entry>; sys: CalSystem } | null = null;

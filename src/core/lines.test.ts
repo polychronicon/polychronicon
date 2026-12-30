@@ -1,7 +1,8 @@
 // How the line between two cards runs: docs/handover/2026-12-29-lines.md
 import { describe, expect, it } from 'vitest';
 import { CARD_H, CARD_W, laneToY } from './layout';
-import { type Line, lineBetween, lineTo, needsMoreBends, type Spot } from './lines';
+import { freePoints, type Line, lineBetween, lineTo, needsMoreBends, type Spot } from './lines';
+import { numbers } from './testTimeline';
 
 const card = (x: number, row: number): Spot => ({ x, y: laneToY(row) });
 
@@ -128,5 +129,111 @@ describe('the line between two cards', () => {
   it('knows when it needs more bends than normal', () => {
     for (const t of [card(0, 1), card(36, 1), card(-199, 2), card(199, -1), card(210, 0), card(-210, 0)]) expect(needsMoreBends(a, t)).toBe(true);
     for (const t of [card(200, 1), card(-200, 1), card(256, 0), card(-256, 0), card(232, 0), card(900, 3)]) expect(needsMoreBends(a, t)).toBe(false);
+  });
+});
+
+/** From a place to the nearest card; 0 on a card. */
+const free = (x: number, y: number, cards: Spot[]) =>
+  Math.min(Infinity, ...cards.map((c) => Math.hypot(Math.max(c.x - x, 0, x - c.x - CARD_W), Math.max(c.y - y, 0, y - c.y - CARD_H))));
+
+/** How far the point of a line is from the line. */
+const off = (line: Line) => {
+  const [a, b, c, d] = line.curve;
+  let best = Infinity;
+  for (let i = 0; i <= 3000; i++) {
+    const t = i / 3000;
+    const u = 1 - t;
+    const [x, y] = [0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]);
+    best = Math.min(best, Math.hypot(x - line.mx, y - line.my));
+  }
+  return best;
+};
+
+describe('the point of a line that passes behind a card', () => {
+  const s = card(0, 0);
+  const t = card(600, 2);
+  const line = lineBetween(s, t);
+  // on the middle of the line
+  const third = { x: line.mx - CARD_W / 2, y: line.my - CARD_H / 2 };
+
+  it('moves along the line to beside the card, and the line stays as it was', () => {
+    const [moved] = freePoints([line], [s, t, third]);
+    expect(moved.d).toBe(line.d);
+    expect(free(line.mx, line.my, [third])).toBe(0);
+    expect(free(moved.mx, moved.my, [s, t, third])).toBeGreaterThanOrEqual(12);
+    expect(free(moved.mx, moved.my, [third])).toBeLessThan(20);
+    expect(off(moved)).toBeLessThan(0.5);
+  });
+
+  it('stays when it is free', () => {
+    expect(freePoints([line], [s, t, card(900, 0)])[0]).toBe(line);
+  });
+
+  it('stays in the middle when the whole line is covered', () => {
+    const wall: Spot[] = [];
+    for (let x = -100; x < 900; x += 150) for (let y = -100; y < 400; y += 60) wall.push({ x, y });
+    expect(freePoints([line], wall)[0]).toBe(line);
+  });
+
+  it('does not move onto the arrow head', () => {
+    // a level line from 200 to 600, free only where its arrow head is
+    const [from, to] = [card(0, 0), card(600, 0)];
+    const level = lineBetween(from, to);
+    expect(freePoints([level], [from, to, card(193, 0), card(380, 0)])[0]).toBe(level);
+  });
+
+  it('keeps apart from the point of another line that moves to the same spot', () => {
+    const [one, two] = freePoints([line, { ...line }], [s, t, third]);
+    expect(Math.hypot(one.mx - two.mx, one.my - two.my)).toBeGreaterThanOrEqual(18);
+    for (const p of [one, two]) {
+      expect(free(p.mx, p.my, [s, t, third])).toBeGreaterThanOrEqual(7);
+      expect(off(p)).toBeLessThan(0.5);
+    }
+  });
+
+  it('keeps off a point that was free, which stays', () => {
+    const [moved] = freePoints([line], [s, t, third]);
+    const there = { ...line, mx: moved.mx, my: moved.my };
+    const [after, kept] = freePoints([line, there], [s, t, third]);
+    expect(kept).toBe(there);
+    expect(Math.hypot(after.mx - kept.mx, after.my - kept.my)).toBeGreaterThanOrEqual(18);
+  });
+
+  it('changes sides once while a card is dragged past', () => {
+    const sides: number[] = [];
+    for (let x = line.mx - 300; x <= line.mx + 100; x += 1) {
+      const [p] = freePoints([line], [s, t, { x, y: third.y }]);
+      const side = Math.sign(Math.round(p.mx - line.mx));
+      if (side && side !== sides.at(-1)) sides.push(side);
+    }
+    expect(sides).toHaveLength(2);
+  });
+
+  it('in random arrangements: stays on its line, stays put when free, and is free whenever its line has a free spot', () => {
+    let moved = 0;
+    for (let seed = 0; seed < 300; seed++) {
+      const rnd = numbers(seed);
+      const cards = Array.from({ length: 3 + rnd(25) }, () => ({ x: rnd(1500), y: laneToY(rnd(6) - 3) + (rnd(4) ? 0 : rnd(60)) }));
+      const lines = Array.from({ length: 1 + rnd(12) }, () => {
+        const i = rnd(cards.length);
+        const j = (i + 1 + rnd(cards.length - 1)) % cards.length;
+        return lineBetween(cards[i], cards[j], cards.filter((_, k) => k !== i && k !== j));
+      });
+      freePoints(lines, cards).forEach((p, i) => {
+        const was = lines[i];
+        expect(p.d).toBe(was.d);
+        if (free(was.mx, was.my, cards) >= 7) return expect(p).toBe(was);
+        if (p !== was) moved++;
+        expect(off(p), `seed ${seed}: on the line`).toBeLessThan(0.5);
+        const [a, b, c, d] = was.curve;
+        const spot = Array.from({ length: 1001 }, (_, k) => {
+          const t = k / 1000;
+          const u = 1 - t;
+          return [0, 1].map((n) => u * u * u * a[n] + 3 * u * u * t * b[n] + 3 * u * t * t * c[n] + t * t * t * d[n]);
+        }).some(([x, y]) => free(x, y, cards) >= 9 && Math.hypot(d[0] - x, d[1] - y) >= 21);
+        if (spot) expect(free(p.mx, p.my, cards), `seed ${seed}: free`).toBeGreaterThanOrEqual(7);
+      });
+    }
+    expect(moved).toBeGreaterThan(100);
   });
 });

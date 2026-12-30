@@ -238,7 +238,8 @@ describe('a version with another main calendar', () => {
     const old = { ...entry('x'), tags: [year('1200')] };
     expect(asReadIn(now, old, one.id).tags).toEqual([year('1200', one.id)]);
     expect(asReadIn(now, { ...old, tags: [year('1200', 'two')] }, one.id).tags).toEqual([year('1200')]);
-    for (const main of ['two', 'gone', null]) expect(asReadIn(now, old, main)).toBe(old);
+    for (const main of ['two', null]) expect(asReadIn(now, old, main)).toBe(old);
+    expect(asReadIn(now, old, 'gone').tags).toEqual([year('1200', 'gone')]); // it can come back with the entry
     const undated = entry('y');
     expect(asReadIn(now, undated, one.id)).toBe(undated);
   });
@@ -251,6 +252,7 @@ describe('a version with another main calendar', () => {
     expect(says(one.id, year('1200'), year('638', 'two'))).toBe(`some dates in ${one.name}`);
     expect(says(one.id)).toBeUndefined();
     for (const main of ['two', 'gone', null]) expect(says(main, year('1200'))).toBeUndefined();
+    expect(datesReadAs(now, { ...entry('x'), tags: [year('1')] }, 'gone', [{ ...one, id: 'gone', name: 'Old' }])).toBe('dates in Old');
   });
   it('random projects: each date stays as it was, and a restored one is as then', () => {
     const calendars = ['c0', 'c1', 'c2'].map((id) => ({ ...one, id, name: id }));
@@ -280,7 +282,6 @@ describe('a version with another main calendar', () => {
       const { project } = restoreSome(now, then, chosen);
       expect(JSON.stringify(now)).toBe(before);
       const main = now.calendars[0].id;
-      const known = chosen.settings || now.calendars.some((c) => c.id === then.calendars[0].id);
       for (const id of Object.keys(now.entries)) {
         // a date whose calendar was not there can have it again now, and is then read
         const same = (p: Project) => read(p, id).map((d, i) => (read(now, id)[i]?.[3] === 'no-calendar' ? d.slice(0, 2) : d));
@@ -289,9 +290,141 @@ describe('a version with another main calendar', () => {
         const sys = systemOf(project);
         if (!chosen.timeline && now.manual[id] && sys.status.get(main) && sys.status.get(main) !== 'unmatched') expect([seed, id, placeIn(project, id, main)]).toEqual([seed, id, placeIn(now, id, main)]);
       }
-      // without the settings, a calendar of then that is gone now stays unknown
-      if (known) for (const id of chosen.entries.filter((x) => then.entries[x])) expect([seed, id, read(project, id).map((d) => d.slice(0, 2))]).toEqual([seed, id, read(then, id).map((d) => d.slice(0, 2))]);
+      for (const id of chosen.entries.filter((x) => then.entries[x])) expect([seed, id, read(project, id).map((d) => d.slice(0, 2))]).toEqual([seed, id, read(then, id).map((d) => d.slice(0, 2))]);
     }
+  });
+});
+
+describe('a calendar that a restored date needs and that is gone', () => {
+  const base = world();
+  const one = base.calendars[0];
+  const cal = (id: string) => ({ ...one, id, name: id.toUpperCase() });
+  /** year 1 of the first is year `of` of the second */
+  const match = (id: string, a: string, b: string, of = 101): CalendarMatch => ({ id, kind: 'dates', a, b, aDate: { year: 1, item: 0, day: 1 }, bDate: { year: of, item: 0, day: 1 } });
+  const year = (value: string, calendar?: string): Tag => ({ type: 'year', value, ...(calendar ? { calendar } : {}) });
+  const dated = (p: Project, id: string, ...tags: Tag[]): Project => ({ ...p, entries: { ...p.entries, [id]: { ...entry(id), tags } } });
+  const read = (p: Project, id: string) => systemOf(p).resolve(p.entries[id].tags).dates.map((d) => [d.calendar, d.written, d.date?.local ?? null, d.problems.map((x) => x.code).join()]).sort();
+  const ids = (p: Project) => p.calendars.map((c) => c.id);
+  const matches = (p: Project) => p.matches.map((m) => m.id);
+  /** the version: `old` is the main one, then `two` and `x`; a is dated in `old`, b in `x` */
+  const version = () => {
+    let p: Project = { ...base, calendars: [cal('old'), cal('two'), cal('x')], matches: [match('m1', 'old', 'two'), match('m2', 'two', 'x', 301)] };
+    p = dated(p, 'a', year('500'));
+    return kept(dated(p, 'b', year('700', 'x')));
+  };
+  /** since then `old` and `x` were deleted */
+  const now = (): Project => {
+    const p: Project = { ...base, calendars: [cal('two')], matches: [], view: { ...base.view, calendar: 'two' } };
+    return dated(dated(p, 'a', year('1')), 'b', year('2'));
+  };
+  const only = (...entries: string[]): Chosen => ({ entries, novels: [] });
+
+  it('comes back at the end of the list, with its matches, and the date reads as then', () => {
+    const then = version();
+    const { project, came } = restoreSome(now(), then, only('a'));
+    expect([ids(project), matches(project), project.view.calendar, came]).toEqual([['two', 'old'], ['m1'], 'two', ['OLD']]);
+    expect(read(project, 'a')).toEqual(read(then, 'a'));
+    expect(read(project, 'b')).toEqual(read(now(), 'b'));
+    const b = restoreSome(now(), then, only('b'));
+    expect([ids(b.project), matches(b.project), b.came]).toEqual([['two', 'x'], ['m2'], ['X']]);
+    expect(read(b.project, 'b')).toEqual(read(then, 'b'));
+    const both = restoreSome(now(), then, only('a', 'b')).project;
+    expect([ids(both), matches(both)]).toEqual([['two', 'old', 'x'], ['m1', 'm2']]);
+  });
+  it('also for a scene that comes back with its novel, and not for places alone', () => {
+    const then = version();
+    const gone = ok(ops.deleteEntry(now(), 'a'));
+    expect(ids(restoreSome(gone, then, { entries: [], novels: ['n'] }).project)).toEqual(['two', 'old']);
+    expect(ids(restoreSome(now(), then, { entries: [], novels: [], timeline: true }).project)).toEqual(['two']);
+  });
+  it('one that is there is used as it is, and one that the version does not know stays unknown', () => {
+    const mine = { ...cal('old'), name: 'Changed' };
+    const p: Project = { ...now(), calendars: [cal('two'), mine] };
+    const used = restoreSome(p, version(), only('a'));
+    expect([used.project.calendars, used.came]).toEqual([p.calendars, []]);
+    const then = version();
+    const unknown = restoreSome(now(), { ...then, entries: { ...then.entries, a: { ...then.entries.a, tags: [year('3', 'never')] } } }, only('a'));
+    expect([ids(unknown.project), unknown.came]).toEqual([['two'], []]);
+  });
+  it('a match that would move what stands now, or contradict, is left out', () => {
+    // u has no match now, and would get a place by the one of x
+    const then = version();
+    const u = cal('u');
+    const before: Project = { ...then, calendars: [...then.calendars, u], matches: [...then.matches, match('mu', 'x', 'u', 51)] };
+    const p: Project = { ...now(), calendars: [cal('two'), u] };
+    const moved = restoreSome(p, before, only('b')).project;
+    expect([ids(moved), matches(moved)]).toEqual([['two', 'u', 'x'], ['m2']]);
+    expect(systemOf(moved).epoch.get('u')).toBe(systemOf(p).epoch.get('u'));
+    // u is matched now, and not as the version matched it with x
+    const q: Project = { ...p, matches: [match('now', 'two', 'u', 9)] };
+    const against = restoreSome(q, before, only('b')).project;
+    expect([matches(against), systemOf(against).matchStates.every((m) => m.ok)]).toEqual([['now', 'm2'], true]);
+  });
+  it('a match is not taken over when the project has one with its id', () => {
+    const p: Project = { ...now(), calendars: [cal('two'), cal('u')], matches: [match('m1', 'two', 'u')] };
+    expect(restoreSome(p, version(), only('a')).project.matches).toEqual(p.matches);
+  });
+  it('one that has the name of another calendar gets a name of its own', () => {
+    const p: Project = { ...now(), calendars: [cal('two'), { ...cal('u'), name: ' Old ' }, { ...cal('v'), name: 'OLD (restored)' }] };
+    const { project, came } = restoreSome(p, version(), only('a'));
+    expect([project.calendars.map((c) => c.name), came]).toEqual([['TWO', ' Old ', 'OLD (restored)', 'OLD (restored 2)'], ['OLD (restored 2)']]);
+    // two that come back at once are told apart as well
+    const then = version();
+    const twins = { ...then, calendars: then.calendars.map((c) => (c.id === 'x' ? { ...c, name: 'OLD' } : c)) };
+    expect(restoreSome(now(), twins, only('a', 'b')).came).toEqual(['OLD', 'OLD (restored)']);
+    // a row of the list says the name of then, also when the calendar has come back under another one
+    expect(datesReadAs(project, { ...entry('a'), tags: [{ type: 'year', value: '1' }] }, 'old', then.calendars)).toBe('dates in OLD');
+  });
+  it('a match by an entry comes back only when that entry is there with both dates', () => {
+    const then = version();
+    const byEntry: CalendarMatch = { id: 'me', kind: 'event', a: 'two', b: 'old', entry: 'c' };
+    const before = { ...dated(then, 'c', year('10', 'two'), year('20')), calendars: then.calendars, matches: [byEntry] };
+    expect(matches(restoreSome(now(), before, only('a')).project)).toEqual([]);
+    expect(matches(restoreSome(dated(now(), 'c', year('10'), year('20', 'old')), before, only('a')).project)).toEqual(['me']);
+    expect(matches(restoreSome(dated(now(), 'c', year('10')), before, only('a', 'c')).project)).toEqual(['me']);
+  });
+  it('random versions with calendars that were deleted since', () => {
+    const all = ['c0', 'c1', 'c2', 'c3'].map(cal);
+    let came = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const rnd = numbers(seed);
+      const some = <T,>(list: T[]) => list.filter(() => rnd(2));
+      const order = <T,>(list: T[]) => list.map((x) => [rnd(1000), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      const pairs = () => all.flatMap((a, i) => all.slice(i + 1).map((b, j): CalendarMatch => match(`${a.id}${b.id}-${rnd(3)}`, a.id, b.id, 101 + j * 40)));
+      const pick = (p: Project) => pairs().filter((m) => !rnd(3) && [m.a, m.b].every((id) => p.calendars.some((c) => c.id === id)));
+      const dates = (p: Project, id: string): Project => {
+        const own = order(some(p.calendars.map((c) => c.id))).slice(0, 2);
+        const q = dated(p, id, ...own.map((c) => year(rnd(5) ? String(1 + rnd(900)) : 'soon', c === p.calendars[0].id && rnd(3) ? undefined : c)));
+        return rnd(3) ? q : { ...q, manual: { ...q.manual, [id]: { tDay: rnd(100000), lane: 1 } } };
+      };
+      let first: Project = { ...base, calendars: order([all[0], ...some(all.slice(1))]) };
+      first = { ...first, matches: pick(first) };
+      for (const id of ['a', 'b', 'c', 'd']) first = dates(first, id);
+      const then = kept(first);
+      // calendars are deleted, and others come
+      let next = order([...some(first.calendars), ...some(all.filter((c) => !first.calendars.includes(c)))]);
+      if (!next.length) next = [all[rnd(4)]];
+      let p = applyCalendars(first, next, first.matches).project;
+      p = { ...p, matches: [...p.matches, ...pick(p).filter((m) => !p.matches.some((x) => x.id === m.id))] };
+      for (const id of some(['a', 'c'])) p = dates(p, id);
+      const chosen: Chosen = { entries: some(['a', 'b', 'c']), novels: [], timeline: !rnd(4) };
+      const before = JSON.stringify(p);
+      const result = restoreSome(p, then, chosen);
+      const { project } = result;
+      expect(JSON.stringify(p)).toBe(before);
+      came += result.came.length;
+      expect([seed, ids(project).slice(0, p.calendars.length), project.view.calendar]).toEqual([seed, ids(p), p.view.calendar]);
+      expect([seed, project.matches.slice(0, p.matches.length)]).toEqual([seed, p.matches]);
+      for (const c of p.calendars) expect([seed, c.id, systemOf(project).epoch.get(c.id)]).toEqual([seed, c.id, systemOf(p).epoch.get(c.id)]);
+      for (const id of chosen.entries) expect([seed, id, read(project, id)]).toEqual([seed, id, read(then, id)]);
+      // a date whose calendar was not there can have it again now, and is then read
+      for (const id of Object.keys(p.entries).filter((x) => !chosen.entries.includes(x))) {
+        const same = (q: Project) => read(q, id).map((d, i) => (read(p, id)[i]?.[3] === 'no-calendar' ? d.slice(0, 2) : d));
+        expect([seed, id, same(project)]).toEqual([seed, id, same(p)]);
+        if (!chosen.timeline) expect([seed, id, project.manual[id]]).toEqual([seed, id, p.manual[id]]);
+      }
+    }
+    expect(came).toBeGreaterThan(100);
   });
 });
 

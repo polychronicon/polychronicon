@@ -444,7 +444,32 @@ await until('the date of then, in the calendar of then', async () => {
 assert.ok(offered.includes(`dates in ${one.name}`), offered);
 step('one entry from a time with another main calendar comes back with the date in its calendar');
 
-// 12. ---- nothing about the computer is in the versions
+// 12. ---- the calendar of that date was deleted since: it comes back with the entry, and one undo takes back both
+await isSaved();
+await app.close();
+const calendars = async () => JSON.parse(await fs.readFile(projectFile, 'utf8')).calendars.map((c) => c.id);
+const without = JSON.parse(await fs.readFile(projectFile, 'utf8'));
+await fs.writeFile(projectFile, JSON.stringify({ ...without, calendars: without.calendars.filter((c) => c.id !== one.id), matches: [] }));
+await fs.writeFile(gateFile, (await fs.readFile(gateFile, 'utf8')).replace(`value: "100"\n    calendar: ${one.id}`, 'value: "5"'));
+await start();
+await goTo('2');
+await listItem('The gate').click({ button: 'right' });
+await at('cm-versions').click();
+await until('its versions', async () => (await at('history-version').count()) > 0);
+await at('history-restore').click();
+await closed();
+await until('the calendar is back, at the end', async () => (await calendars()).join() === `two,${one.id}` || (await calendars()).join());
+await until('and the date is written in it', async () => (await fs.readFile(gateFile, 'utf8')).includes(`calendar: ${one.id}`));
+assert.ok((await toasts()).includes(`The calendar “${one.name}” came back with it`), await toasts());
+await goTo('1');
+await key('Control+z');
+await until('one undo takes back both', async () => {
+  const file = await fs.readFile(gateFile, 'utf8');
+  return ((await calendars()).join() === 'two' && file.includes('value: "5"') && !file.includes('calendar:')) || `${await calendars()} ${file.slice(0, 300)}`;
+});
+step('a calendar that was deleted comes back with an entry that is dated in it, the message says so, and one undo takes back both');
+
+// 13. ---- nothing about the computer is in the versions
 const inside = await Promise.all((await fs.readdir(HISTORY, { recursive: true, withFileTypes: true })).filter((x) => x.isFile() && !x.name.endsWith('.tmp')).map((x) => fs.readFile(path.join(x.parentPath, x.name), 'utf8')));
 assert.ok(inside.length > 20, `${inside.length} files`);
 for (const x of [base, path.resolve(base), JSON.stringify(path.resolve(base)).slice(1, -1), os.homedir(), os.hostname()]) assert.ok(!inside.some((y) => y.toLowerCase().includes(x.toLowerCase())), 'a path or the name of the computer');

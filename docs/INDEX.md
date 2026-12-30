@@ -255,7 +255,7 @@ counts.
 *   In a test, the time of the recorder moves on when `Date.now` in the window is replaced (`later` in `scripts/e2e-history.mjs`).
 *   **A save can come while a version is being written:** `Recorder.keep` must not put its older state over it. In a test, wait for the words to be in the file before
     deleting them, and for the version before opening the window: a fixed time is not enough. `docs/handover/2026-12-30-version-before-deletion.md`
-*   **A date without the name of a calendar, and a place by hand, mean something only with a main calendar.** What `restoreSome` takes over from a version, or keeps under other settings, goes through `underMain`. `docs/handover/2026-12-30-restore-main-calendar.md`, also for restoring an entry without the settings when the main calendar of the version is gone, which is not repaired. An old text of one entry is read by the main calendar of its time (`versionsOfEntry`, `asReadIn`): `docs/handover/2026-12-30-restore-one-entry.md`
+*   **A date without the name of a calendar, and a place by hand, mean something only with a main calendar.** What `restoreSome` takes over from a version, or keeps under other settings, goes through `underMain`. `docs/handover/2026-12-30-restore-main-calendar.md`, also for the two repairs before this. **A restored date brings back the calendar that it is written in** (`withNeeded`, `withTheirMatches`): `docs/handover/2026-12-30-calendar-comes-back.md`. An old text of one entry is read by the main calendar of its time (`versionsOfEntry`, `asReadIn`): `docs/handover/2026-12-30-restore-one-entry.md`
 
 ### Exporting
 
@@ -338,6 +338,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **How a line between two cards runs** is `lineBetween` (`src/core/lines.ts`): from side to side when the cards stand beside each other, from bottom to top when
     above each other, round a card that is in the way. `needsMoreBends` says when a line is not the normal S. The arrow head there is 12 long: a change of the marker in `Timeline.tsx`
     belongs there too. Choices not seen by the author yet: `docs/handover/2026-12-29-lines.md`
+*   **The point of a connection lies on no card:** `freePoints` (`lines.ts`) moves it along its line after all lines are drawn; the route stays. The sign of a dashed line too.
+    Choices not seen by the author yet: `docs/handover/2026-12-30-free-points.md`
 *   The middle button moves sideways only; up and down only to reach cards that do not fit or are out of sight (`middlePanY` in
     `Timeline.tsx`). The left button drags freely. `docs/handover/2026-12-29-level-dragging.md`
 *   The browser scrolls the timeline box when a card off screen gets the focus; the box sets that back.
@@ -350,6 +352,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `zoomTo`; also "Compact" and "True scale"; decided on 30 December 2026, no shortcut keys); where the compact scale can't show a scale, the view goes to the true scale. `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet, and for cards that are drawn wrong far out in the true scale
 *   **Room for the lines** zooms once, and only in, until no line needs more bends than normal (`core/room.ts`, `needsMoreBends`). Rows change with the zoom, so it searches the real layout. `docs/handover/2026-12-30-room-for-lines.md`, also for
     the choices not seen by the author yet
+*   **The compact scale zooms out only to where every stretch between dates is as narrow as the cards allow** (`core/zoomLimit.ts`), by the wheel and by "Fit". A new way of zooming time out goes through `zoomStep`. The fit at opening never zooms there. `docs/handover/2026-12-30-zoom-limit.md`, also for the choices not seen by the author yet
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
@@ -372,6 +375,11 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **A field whose value changes the meaning of what is typed takes its new text in a layout effect** (`YearInput`). With a normal effect, leaving the field right after Enter applied it twice.
 *   **A year that the calendar does not have (0, "0 BC") has `typed: true` in its tag, and its value is what the writer typed, not an own year.** `yearTag` always gives a tag; code that reads the
     value of a year asks for `typed` first. It becomes an ordinary year when the calendar gets it (`followNames`). A date that can't be converted goes to another calendar through `wordsFor`, or it shows an own year.
+*   **A date is read by the first tag of each type, and the others stay** (`splitDate`, `unreadWords`, `dates.ts`): a second year, and in a count of days a year,
+    month or era. They show under the fields until the writer takes them away. Whatever writes a date anew adds them back (`withExtras`): the fields,
+    `inNewForm`, and a conversion (`withUnread`, `system.ts`). A new way to write a date must too. `docs/handover/2026-12-30-unread-words.md`
+*   **A date moved to another calendar is converted only when both are matched** (`switchedDate` and `convertedDate`, `system.ts`); else its words stay (`keptWords`), with `typed` where the calendar
+    would write the year differently. `docs/handover/2026-12-30-unmatched-date.md`
 *   **What is typed in the calendar editor and can't be used is in `useKept`** (`calendar/kept.tsx`), by the place of its field. A new field there needs an `id`, and a list of rows without an id calls `useRows` when
     a row moves or goes. An update of React that reads what is on the screen can run later than its effect: decide in the effect. `docs/handover/2026-12-30-mistakes-in-fields.md`
 *   Cycles: year offset+1 is position 1. All options: `docs/CALENDARS.md`

@@ -5,11 +5,11 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { sameContent } from '../core/conflicts';
 import { withDamaged } from '../core/damaged';
-import { type ExtraEntry, readEntry, serializeProject } from '../core/format';
+import { type ExtraEntry, parseProject, readEntry, serializeProject } from '../core/format';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Project } from '../core/model';
 import { nameOfFn } from '../core/ops';
-import { asReadIn, canGoBack, datesReadAs, type Difference, differencesBetween, idOfPath, projectThen, restoreAll, restoreSome, textOf } from '../core/restore';
+import { asReadIn, canGoBack, datesReadAs, type Difference, differencesBetween, idOfPath, projectThen, restoreAll, type Restored, restoreSome, textOf } from '../core/restore';
 import { forHistory, pathOf, type Version, type Why } from '../core/versionFiles';
 import { api } from '../platform/api';
 import { SideBySide } from './Conflicts';
@@ -84,18 +84,20 @@ export function HistoryWindow(props: Props) {
 /** Restoring: once at a time, and the window closes when it worked. */
 function useRestore({ store, onDone, onError, onClose }: Props) {
   const [busy, setBusy] = useState(false);
-  const run = async (what: string, at: string, make: (p: Project) => { project: Project; refused: number }) => {
+  const run = async (what: string, at: string, make: (p: Project) => Restored) => {
     setBusy(true);
     try {
       let refused = 0;
+      let came: string[] = [];
       await store.restore((p) => {
         const made = make(p);
-        refused = made.refused;
+        ({ refused, came } = made);
         return made.project;
       });
       onClose();
       onDone(
         `${what} is back as it was on ${moment(at)}. The project as it was before that is in the version history.` +
+          (came.length ? ` The ${came.length === 1 ? 'calendar' : 'calendars'} ${list(came.map((x) => `“${x}”`))} came back with it, because a date is written in ${came.length === 1 ? 'it' : 'them'}.` : '') +
           (refused ? ` ${plural(refused, 'connection is', 'connections are')} not there, because ${refused === 1 ? 'it' : 'they'} would close a circle now.` : ''),
       );
     } catch (err) {
@@ -209,7 +211,7 @@ function ProjectVersions(props: Props & { title: string }) {
   const damaged = found?.then.damaged?.map((d) => d.path).filter((path) => found.missing.includes(path)) ?? [];
   const missing = found?.missing.filter((path) => !damaged.includes(path)) ?? [];
   const some = (paths: string[]) => list(paths.length > 4 ? [...paths.slice(0, 3).map(titleOf), `${paths.length - 3} more`] : paths.map(titleOf));
-  const back = (what: string, make: (p: Project, then: Project) => { project: Project; refused: number }) => void run(what, chosen!.at, (p) => make(p, found!.then));
+  const back = (what: string, make: (p: Project, then: Project) => Restored) => void run(what, chosen!.at, (p) => make(p, found!.then));
   const restoreTicked = () => {
     const of = (kind: Difference['kind']) => found!.differences.filter((d) => d.kind === kind && ticked.includes(keyOf(d)));
     const all = found!.differences.filter((d) => ticked.includes(keyOf(d)));
@@ -289,7 +291,7 @@ function ProjectVersions(props: Props & { title: string }) {
             {found.differences.some((d) => d.how === 'new') && ` ${plural(found.differences.filter((d) => d.how === 'new').length, 'entry or novel that was made since goes', 'entries and novels that were made since go')} away.`} The project as it is now is kept as a version first.
           </span>
           <button onClick={() => setAsking(false)} data-testid="history-all-cancel">Cancel</button>
-          <button disabled={busy} onClick={() => back('The project', (p, then) => ({ project: restoreAll(p, then), refused: 0 }))} data-testid="history-all-ok">Restore the whole project</button>
+          <button disabled={busy} onClick={() => back('The project', (p, then) => ({ project: restoreAll(p, then), refused: 0, came: [] }))} data-testid="history-all-ok">Restore the whole project</button>
         </div>
       ) : (
         <div className="modal-actions">
@@ -364,17 +366,18 @@ const Head = ({ title, there }: { title: string; there: boolean }) => (
 function EntryVersions(props: Props & { title: string; entry: string }) {
   const { root, project, entry: id, title, onError, onClose } = props;
   const now: ExtraEntry = project.entries[id];
-  /** `dates`: what the row says about the calendar in which its dates are read */
-  const [versions, setVersions] = useState<{ e: ExtraEntry; dates?: string }[] | null>(null);
+  /** `e`: as it reads now. `read`: as it is in its file. `then`: the calendars of that time. `dates`: what the row says about those in which its dates are read. */
+  const [versions, setVersions] = useState<{ e: ExtraEntry; read: ExtraEntry; then: Project | null; dates?: string }[] | null>(null);
   const [at, setAt] = useState(0);
   const { busy, run } = useRestore(props);
   useEffect(() => {
     api.versionsOfEntry(root, id).then(
       (texts) => {
-        const all = texts.flatMap(({ name, text, main }) => {
+        const all = texts.flatMap(({ name, text, main, project: json }) => {
           try {
             const read = { ...readEntry(pathOf(name), text, 0), id };
-            return [{ e: asReadIn(project, read, main), dates: datesReadAs(project, read, main) }];
+            const then = json ? parseProject({ 'project.json': json }) : null;
+            return [{ e: asReadIn(project, read, main), read, then, dates: datesReadAs(project, read, main, then?.calendars) }];
           } catch {
             return []; // its file was damaged then
           }
@@ -390,6 +393,12 @@ function EntryVersions(props: Props & { title: string; entry: string }) {
     );
   }, []);
   const shown = versions?.[at]?.e;
+  /** the project with this text as the entry, and the calendars of its time */
+  const putBack = (p: Project) => {
+    const { read, then } = versions![at];
+    const from = { ...p, ...(then ? { calendars: then.calendars, matches: then.matches } : {}), entries: { ...p.entries, [id]: read }, manual: {} };
+    return restoreSome(p, from, { entries: [id], novels: [] });
+  };
   return (
     <>
       <div className="history-head">
@@ -420,7 +429,7 @@ function EntryVersions(props: Props & { title: string; entry: string }) {
         <span className="spacer" />
         <button
           disabled={busy || !shown}
-          onClick={() => void run(`“${shown!.title || 'Untitled'}”`, shown!.updated, (p) => restoreSome(p, { ...p, entries: { ...p.entries, [id]: shown! } }, { entries: [id], novels: [] }))}
+          onClick={() => void run(`“${shown!.title || 'Untitled'}”`, shown!.updated, (p) => putBack(p))}
           data-testid="history-restore"
         >
           Restore this version

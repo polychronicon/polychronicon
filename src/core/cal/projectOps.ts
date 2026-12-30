@@ -1,13 +1,13 @@
 // Applying edited calendars and matches to a project, without losing or moving dates.
 
-import { inNewForm, ownDate, resolveLocal, tagsForLocal, yearTag } from '../dates';
+import { inNewForm, ownDate, resolveLocal, tagsForLocal, yearTag, splitDate } from '../dates';
 import { noteMain } from '../damaged';
 import { mistakesOf } from '../mistakes';
 import type { Entry, ManualPos, Meant, Project, Tag } from '../model';
 import { isTimeTag } from '../model';
 import { type CalendarEngine, compile } from './engine';
 import { eraAsAtFirst } from './migrate';
-import { CalSystem, dateGroups, systemOf } from './system';
+import { CalSystem, dateGroups, systemOf, withUnread } from './system';
 import type { CalendarDef, CalendarMatch } from './types';
 
 export interface CalendarChangeReport {
@@ -43,7 +43,8 @@ export function keepErasAtFirst(old: CalendarDef[], next: CalendarDef[]): Calend
 /** A date after its calendar changed: with the new name of its era, and in the new form when the word for years before year 1 changed. */
 function followNames(tags: Tag[], old: CalendarEngine | undefined, now: CalendarEngine | undefined): Tag[] {
   if (!now?.ok || old?.def === now.def) return tags;
-  const typed = tags.find((t) => t.typed);
+  // only the year that counts: a second one stays as it is written
+  const typed = splitDate(tags).read.find((t) => t.typed);
   if (typed) {
     // the calendar can have that year now, and from here on no change of its year numbers moves the date
     const { typed: _, ...rest } = typed;
@@ -105,8 +106,10 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
       const { date, dates } = oldSys.resolve(e.tags);
       const eng = oldSys.engine(newMain);
       // one of which only a part can be read keeps its words
-      if (date && eng?.ok && dates.some((d) => d.calendar === date.calendar && !d.problems.length)) {
-        kept = [{ calendar: newMain, tags: tagsForLocal(eng, oldSys.local(newMain, date.day), date.precision) }];
+      const from = date && dates.find((d) => d.calendar === date.calendar && !d.problems.length);
+      if (date && eng?.ok && from) {
+        const made = tagsForLocal(eng, oldSys.local(newMain, date.day), date.precision);
+        kept = [{ calendar: newMain, tags: withUnread(oldSys.engine(from.calendar)!, from.tags, made) }];
         report.converted.push(id);
       } else kept = groups; // nothing to convert to: keep it as written
     }
@@ -141,7 +144,7 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
   // what was meant about a calendar or a match that is gone
   const matched = new Set(project.matches.map((m) => m.id));
   const gone = (m: Meant) =>
-    m.kind === 'calendar' ? !keep.has(m.on[0]) : m.kind === 'date' || m.kind === 'disagree' ? !keep.has(m.part ?? '') && p.calendars.some((c) => c.id === m.part) : m.kind === 'match' && !matched.has(m.part ?? '');
+    m.kind === 'calendar' ? !keep.has(m.on[0]) : m.kind === 'date' || m.kind === 'double' || m.kind === 'disagree' ? !keep.has(m.part ?? '') && p.calendars.some((c) => c.id === m.part) : m.kind === 'match' && !matched.has(m.part ?? '');
   const meant = p.meant?.filter((m) => !gone(m));
   if (meant?.length) project.meant = meant;
   else delete project.meant;
@@ -159,6 +162,7 @@ export function applyCalendars(p: Project, calendars: CalendarDef[], matches: Ca
   const known = new Set(was.map((m) => m.key));
   const added = (kinds: string[]) => now.filter((m) => kinds.includes(m.kind) && !known.has(m.key)).length;
   report.backwards = added(['order']);
-  report.other = added(['disagree', 'match']);
+  const doubled = about(was, 'double');
+  report.other = added(['disagree', 'match']) + [...about(now, 'double')].filter((id) => !doubled.has(id)).length;
   return { project, report };
 }

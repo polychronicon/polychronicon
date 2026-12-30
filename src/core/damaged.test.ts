@@ -11,7 +11,7 @@ import { standardCalendar } from './cal/templates';
 import { aboutCircles, aboutDamaged, whyUnreadable, withDamaged } from './damaged';
 import { diffFiles, entryPath, findChanged, findConflicts, novelPath, openProject, parseProject, rescueFiles, serializeProject } from './format';
 import { mistakesOf, setMeant } from './mistakes';
-import { type Entry, type ManualPos, newEntry, type Project } from './model';
+import { type Entry, type ManualPos, newEntry, type Project, type Tag, TIME_TAG_TYPES } from './model';
 import { connect, deleteEntry, disconnect, type OpResult, setTags, updateEntry } from './ops';
 import { keepPlaces } from './places';
 import { canGoBack, differencesBetween, projectThen, restoreAll, restoreSome } from './restore';
@@ -188,6 +188,8 @@ describe('what counts as damaged', () => {
     ['words instead of a list', 'tags: some words\n', 'tags: some words'],
     ['a word in the list', 'tags:\n  - type: year\n    value: "200"\n  - urgent\n', '- urgent'],
     ['a word in a list on one line', 'tags: [urgent]\n', 'tags: [urgent]'],
+    ['a zero instead of a list', 'tags: 0\n', 'tags: 0'],
+    ['no instead of a list', 'tags: false\n', 'tags: false'],
     ['fields instead of a list', 'tags:\n  year: 200\n', 'year: 200'],
     ['a tag without a value', 'tags:\n  - type: tag\n', '- type: tag'],
     ['a tag with an empty value', 'tags:\n  - type: tag\n    value:\n', '- type: tag'],
@@ -204,9 +206,31 @@ describe('what counts as damaged', () => {
   });
 
   it.each([
+    ['a field that is not known', '  - type: tag\n    value: a\n    extra: words\n', 'a field that is not known here, “extra”'],
+    ['an unknown field with nothing in it', '  - type: tag\n    value: a\n    extra:\n', 'a field that is not known here, “extra”'],
+    ['a list as the calendar', '  - type: year\n    value: "2"\n    calendar: [x]\n', 'something in “calendar” that can’t be there'],
+    ['a number as the entry', '  - type: place\n    value: a\n    entry: 7\n', 'something in “entry” that can’t be there'],
+    ['fields as the era', '  - type: year\n    value: "2"\n    era: {a: b}\n', 'something in “era” that can’t be there'],
+    ['an era on a tag that is no year', '  - type: place\n    value: a\n    era: x\n', 'something in “era” that can’t be there'],
+    ['a word for typed', '  - type: year\n    value: "0"\n    typed: yes\n', 'something in “typed” that can’t be there'],
+    ['typed on a tag that is no year', '  - type: place\n    value: a\n    typed: true\n', 'something in “typed” that can’t be there'],
+  ])('a tag that would lose something: %s', (_name, tag, what) => {
+    const text = withTags(`tags:\n  - type: tag\n    value: first\n${tag}`);
+    const line = text.split('\n').indexOf('tags:') + 4; // after the first tag, of two lines
+    const p = entry(text);
+    expect([p.entries.b, p.damaged?.[0].reason]).toEqual([undefined, `Its list of tags holds a tag with ${what}, in the tag that begins in line ${line}.`]);
+  });
+
+  it('a field of a tag with nothing in it loses nothing', () => {
+    const p = entry(withTags('tags:\n  - type: year\n    value: "2"\n    calendar:\n    entry: ""\n    era:\n    typed: false\n  - type: place\n    value: a\n    era: ""\n'));
+    expect([p.damaged, p.entries.b.tags]).toEqual([undefined, [{ type: 'year', value: '2' }, { type: 'place', value: 'a' }]]);
+  });
+
+  it.each([
     ['no list of tags', '', []],
     ['nothing after it', 'tags:\n', []],
     ['an empty list', 'tags: []\n', []],
+    ['an empty text instead of a list', 'tags: ""\n', []],
     ['a value that is a number', 'tags:\n  - type: year\n    value: 200\n', [{ type: 'year', value: '200' }]],
     ['a value that looks like a date', 'tags:\n  - type: tag\n    value: 2026-01-05\n', [{ type: 'tag', value: '2026-01-05' }]],
     ['an empty text as value', 'tags:\n  - type: tag\n    value: ""\n', [{ type: 'tag', value: '' }]],
@@ -221,7 +245,16 @@ describe('what counts as damaged', () => {
       const rnd = numbers(seed);
       const word = () => words[rnd(words.length)];
       const p = randomTimeline(rnd);
-      for (const e of Object.values(p.entries)) e.tags = [...e.tags, ...Array.from({ length: rnd(4) }, () => ({ type: rnd(2) ? 'tag' : word(), value: word() }))];
+      const types = [...TIME_TAG_TYPES, 'tag', 'character'];
+      const tag = () => {
+        const t: Tag = { type: rnd(5) ? types[rnd(types.length)] : word(), value: word() };
+        if (!rnd(3)) t.calendar = `c${rnd(3)}`;
+        if (!rnd(3)) t.entry = `e${rnd(3)}`;
+        if (t.type === 'year' && rnd(2)) t.era = `era ${rnd(3)}`;
+        if (t.type === 'year' && !rnd(3)) t.typed = true;
+        return t;
+      };
+      for (const e of Object.values(p.entries)) e.tags = [...e.tags, ...Array.from({ length: rnd(4) }, tag)];
       const saved = serializeProject(p);
       const again = parseProject(saved);
       expect([seed, again.damaged, Object.keys(again.entries).length]).toEqual([seed, undefined, Object.keys(p.entries).length]);

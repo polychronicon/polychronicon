@@ -3,9 +3,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { CalendarEngine, Precision } from '../core/cal/engine';
-import { dateGroups, systemOf } from '../core/cal/system';
-import { inNewForm, ownDate, resolveLocal, tagsForLocal, wordsFor, yearTag, yearToField } from '../core/dates';
+import type { CalendarEngine } from '../core/cal/engine';
+import { convertedDate, dateGroups, switchedDate, systemOf } from '../core/cal/system';
+import { inNewForm, ownDate, resolveLocal, shownWord, splitDate, type UnreadWord, unreadWords, withExtras, withoutWord, yearTag, yearToField } from '../core/dates';
 import { aboutEra } from '../core/mistakes';
 import { type Entry, isTimeTag, type Project, type Tag } from '../core/model';
 import { useHandOver } from './editor/links';
@@ -32,9 +32,9 @@ const ofYear = (tags: Tag[]) => tags.filter((t) => t.type === 'era' || t.type ==
 
 const emptyDraft = (): Draft => ({ era: '', year: '', month: '', day: '', hour: '', minute: '', count: '' });
 /** What is in the fields: the year as the writer sees it, and in `era` the name of the era that was chosen. */
-function draftOf(eng: CalendarEngine | undefined, tags: Tag[]): Draft {
+export function draftOf(eng: CalendarEngine | undefined, tags: Tag[]): Draft {
   const d = emptyDraft();
-  for (const t of tags) if ((FIELDS as readonly string[]).includes(t.type)) d[t.type as keyof Draft] = t.value;
+  for (const t of splitDate(tags).read) if ((FIELDS as readonly string[]).includes(t.type)) d[t.type as keyof Draft] = t.value;
   if (!eng || eng.isCount) return d;
   const own = ownDate(eng, tags) ?? ownDate(eng, ofYear(tags));
   return { ...d, year: yearToField(eng, tags), era: own ? (own.era ?? '') : tags.find((t) => t.type === 'year')?.era || d.era };
@@ -46,11 +46,17 @@ const sameTags = (a: Tag[], b: Tag[]) => {
 };
 
 /** What the fields say, always in the new form, see dates.ts. `before`: the date that was in them. */
-function tagsFromDraft(eng: CalendarEngine | undefined, d: Draft, before: Tag[]): Tag[] {
+export function tagsFromDraft(eng: CalendarEngine | undefined, d: Draft, before: Tag[]): Tag[] {
   if (sameDraft(d, draftOf(eng, before))) return before; // nothing was changed, or it was changed back: a date is not written anew for that
+  // a second year and such stays as it is, whatever is typed
+  const { read, extra } = splitDate(before);
+  return withExtras(written(eng, d, read), extra);
+}
+function written(eng: CalendarEngine | undefined, d: Draft, before: Tag[]): Tag[] {
   const tags: Tag[] = FIELDS.filter((k) => d[k].trim()).map((k) => ({ type: k, value: d[k].trim() }));
   // words that a count has no fields for stay
-  if (eng?.isCount) return [...tags.filter((t) => t.type === 'count'), ...before.filter((t) => t.type !== 'count')];
+  const counted = (t: Tag) => t.type === 'count' || t.type === 'hour' || t.type === 'minute';
+  if (eng?.isCount) return [...tags.filter(counted), ...before.filter((t) => !counted(t))];
   if (!eng || !d.year.trim()) return tags;
   // the year of an era can't be counted on while the calendar has a fault
   if (!eng.ok && before.some((t) => t.type === 'era')) return tags;
@@ -155,20 +161,6 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
     [entry.id],
   );
 
-  /** the moment of a date that can be read whole, for converting it into another calendar */
-  const momentOf = (cal: string, tags: Tag[]): { abs: number; precision: Precision } | null => {
-    const eng = sys.engine(cal);
-    if (!eng) return null;
-    const r = resolveLocal(eng, tags);
-    return r.date && !r.problems.length ? { abs: sys.abs(cal, r.date.local), precision: r.date.precision } : null;
-  };
-
-  /** Null: there is nothing to convert, or this calendar can't be used. */
-  const converted = (to: string, m: { abs: number; precision: Precision } | null): Tag[] | null => {
-    const eng = sys.engine(to);
-    return m && eng?.ok ? tagsForLocal(eng, sys.local(to, m.abs), m.precision) : null;
-  };
-
   const switchCalendar = (from: string, to: string) => {
     if (added.includes(from)) return setAdded((x) => x.map((c) => (c === from ? to : c)));
     // nothing written yet: just switch the calendar the fields are in
@@ -176,10 +168,7 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
     write((now) =>
       join(
         dateGroups(now, main).map((x) => {
-          if (x.calendar !== from) return x;
-          const [a, b] = [from, to].map((id) => sys.engine(id));
-          // words that can't be converted stay
-          return { calendar: to, tags: converted(to, momentOf(from, x.tags)) ?? (a && b ? wordsFor(a, b, x.tags) : x.tags) };
+          return x.calendar === from ? { calendar: to, tags: switchedDate(sys, from, to, x.tags) } : x;
         }),
         now,
       ),
@@ -190,10 +179,17 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
   const addCalendar = () => {
     const to = project.calendars.find((c) => !used.has(c.id))?.id;
     if (!to) return;
-    const tags = converted(to, momentOf(shown[0].calendar, shown[0].tags));
+    const tags = convertedDate(sys, shown[0].calendar, to, shown[0].tags);
     if (tags) write((now) => join([...dateGroups(now, main), { calendar: to, tags }], now));
     else setAdded((x) => [...x, to]);
   };
+  const removeWord = (cal: string, word: UnreadWord) =>
+    write((now) =>
+      join(
+        dateGroups(now, main).map((g) => (g.calendar === cal ? { calendar: cal, tags: withoutWord(g.tags, word) } : g)),
+        now,
+      ),
+    );
   const removeGroup = (cal: string) => {
     setAdded((x) => x.filter((c) => c !== cal));
     setDrafts(({ [cal]: _, ...x }) => x);
@@ -242,6 +238,29 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
           ? [...new Map(eng.phases.flatMap((p) => p.engine.items).map((it) => [it.name, it])).values()]
           : [];
         const unknown = !eng;
+        const unread = unreadWords(eng, g.tags);
+        const words = (noPlace: boolean, heading: string) => {
+          const list = unread.filter((w) => w.noPlace === noPlace);
+          if (!list.length) return null;
+          return (
+            <div className="unread small" data-testid={noPlace ? 'date-no-place' : 'date-second'}>
+              <span className="muted">{heading}</span>
+              {list.map((w) => {
+                const value = shownWord(eng, g.tags, w.atYear ? w : g.tags[w.at]);
+                return (
+                  <span className="unread-word" key={`${w.at} ${w.atYear ?? ''}`}>
+                    <span>
+                      {w.type} “{value}”{w.era ? `, era “${w.era}”` : ''}
+                    </span>
+                    <button className="link-btn" onClick={() => removeWord(g.calendar, w)} title="Take this word away" aria-label={`Take away ${w.type} ${value}`}>
+                      ×
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          );
+        };
         return (
           <div className="date-group" key={gi}>
             {(project.calendars.length > 1 || shown.length > 1) && (
@@ -249,7 +268,7 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
                 <select
                   value={g.calendar}
                   onChange={(e) => switchCalendar(g.calendar, e.target.value)}
-                  title="The calendar this date is written in. Switching converts the date. One that can’t be read keeps its words."
+                  title="The calendar this date is written in. Switching converts the date between matched calendars. Otherwise, and when it can’t be read, its words stay."
                   data-testid={gi === 0 ? 'date-calendar' : `date-calendar-${gi}`}
                 >
                   {unknown && <option value={g.calendar}>(missing calendar)</option>}
@@ -269,7 +288,11 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
             {unknown ? (
               <p className="small" data-testid="date-written">{dates.find((x) => x.calendar === g.calendar)?.written}</p>
             ) : eng!.isCount ? (
-              <div className="date-grid">{textField('count', `Count (${(eng!.def.structure.units ?? []).map((u) => u.name).reverse().join('.')})`, 'date-count', '0.0.0.0.0')}</div>
+              <div className="date-grid">
+                {textField('count', `Count (${(eng!.def.structure.units ?? []).map((u) => u.name).reverse().join('.')})`, 'date-count', '0.0.0.0.0')}
+                {timeShown && textField('hour', `Hour (0–${eng!.def.time.hours - 1})`, 'date-hour')}
+                {timeShown && textField('minute', 'Minute', 'date-minute')}
+              </div>
             ) : (
               <div className="date-grid">
                 {textField('year', 'Year', 'date-year', '—', about?.year && `= ${about.year}`)}
@@ -303,6 +326,8 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
                 {timeShown && textField('minute', 'Minute', 'date-minute')}
               </div>
             )}
+            {words(true, 'This calendar has no place for:')}
+            {words(false, 'Not read, as the date has one already:')}
             {/* of what is typed; of the date as it is, it stands below */}
             {about?.wrong && drafts[g.calendar] && (
               <p className="warn small" data-testid={gi === 0 ? 'date-era-wrong' : `date-era-wrong-${gi}`}>
