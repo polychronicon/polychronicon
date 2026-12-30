@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tagsForLocal } from '../dates';
 import { newEntry, newProject, type Project } from '../model';
+import { mistakesOf } from '../mistakes';
 import { sampleProject } from '../sample';
 import { compile } from './engine';
 import { checkCalendar } from './checks';
@@ -147,5 +148,57 @@ describe('applying calendar edits', () => {
     const pact = Object.values(project.entries).find((x) => x.title === 'The Ember Pact')!;
     expect(pact.tags.some((t) => t.calendar)).toBe(false);
     expect(project.matches).toEqual([]);
+  });
+});
+
+describe('which date places the card', () => {
+  const sample = () => {
+    const p = sampleProject();
+    const [ald, elv] = p.calendars;
+    const pact = Object.values(p.entries).find((e) => e.title === 'The Ember Pact')!;
+    return { p, ald, elv, pact };
+  };
+  /** the sample with another day in the main date of the Ember Pact, through which the calendars are matched */
+  const withDay = (value: string) => {
+    const { p, ald, elv, pact } = sample();
+    const e = { ...pact, tags: pact.tags.map((t) => (t.type === 'day' && !t.calendar ? { ...t, value } : t)) };
+    return { p: { ...p, entries: { ...p.entries, [e.id]: e } }, ald, elv, pact: e };
+  };
+  const byDay = (ald: string, elv: string) => ({ id: 'm', a: ald, b: elv, kind: 'dates' as const, aDate: { year: -51, item: 2, day: 1 }, bDate: { year: 1, item: 0, day: 1 } });
+
+  it('a date in a matched calendar goes first, also when only a part of it can be read', () => {
+    const { p, ald, elv, pact } = withDay('99');
+    const sys = systemOf(p);
+    expect(sys.status.get(elv.id)).toBe('unmatched');
+    const d = sys.entryDate(pact)!;
+    expect([d.calendar, d.label, d.precision, sys.format(ald.id, d.day, d.precision)]).toEqual([ald.id, '99 Highsun 2950', 'month', 'Highsun 2950']);
+    // the other date can be read, and stays with the entry
+    expect(d.others.map((o) => [o.calendar, o.label])).toEqual([[elv.id, '1 First Leaf 1']]);
+    const found = mistakesOf(p);
+    expect(found.map((m) => m.kind).sort()).toEqual(['date', 'match']);
+    expect(found.find((m) => m.kind === 'date')!.reason).toMatch(/ The card stands at Highsun 2950\.$/);
+  });
+
+  it('a whole date in a matched calendar goes before one of which only a part can be read', () => {
+    const { p, ald, elv, pact } = withDay('99');
+    const sys = systemOf({ ...p, matches: [byDay(ald.id, elv.id)] });
+    expect(sys.status.get(elv.id)).toBe('matched');
+    const d = sys.entryDate(pact)!;
+    expect([d.calendar, d.label, d.others]).toEqual([elv.id, '1 First Leaf 1', []]);
+  });
+
+  it('an entry with only a date in a calendar that is not matched is placed by it', () => {
+    const { p, elv, pact } = sample();
+    const tags = pact.tags.filter((t) => t.calendar === elv.id);
+    const d = systemOf({ ...p, matches: [] }).resolve(tags).date!;
+    expect([d.calendar, d.label, d.precision]).toEqual([elv.id, '1 First Leaf 1', 'day']);
+  });
+
+  it('of two dates that can be read the first places the card, matched or not', () => {
+    for (const value of [true, false]) {
+      const { p, ald, elv, pact } = sample();
+      const d = systemOf(value ? p : { ...p, matches: [] }).entryDate(pact)!;
+      expect([d.calendar, d.others.map((o) => o.calendar)]).toEqual([ald.id, [elv.id]]);
+    }
   });
 });
