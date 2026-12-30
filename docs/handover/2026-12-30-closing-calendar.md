@@ -32,3 +32,11 @@ Not changed: the note of a connection on the timeline (`LinkCard`, until "Save")
 ## Seen, not changed
 
 *   `Ctrl+Shift+C` while the calendar editor is open makes it count as changed, so "Cancel" and the question come.
+
+## Checked
+
+*   `e2e-closing`, part 11: each way of closing with each choice, the editor without changes, the steps of a new calendar, calendars that can't be applied, autosave off, a page that does not answer. One protection at a time was broken, five in all, and a check failed each time.
+*   The window suites ran once on the merged code: 15 of 17 passed. `e2e-novel` failed once in a check of a menu's lit row and passed alone (not run on `main`). `e2e-layout` stops at a greyed-out Undo, also without this change; its new stops passed in a temporary copy without the broken part.
+*   The calendar part of `docs/guide/check-guide.mjs`.
+
+Not tried: a Mac, a shutdown, a drive that does not answer while the save before the question runs. `website/guide/` was not made again.
