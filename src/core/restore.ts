@@ -4,13 +4,14 @@
 import { bringBack, type Put, putBack } from './aside';
 import { compile } from './cal/engine';
 import { entriesAfter, keepErasAtFirst } from './cal/projectOps';
+import { dateGroups, systemOf } from './cal/system';
 import type { CalendarDef, CalendarMatch, DateParts, Structure } from './cal/types';
 import { sameContent } from './conflicts';
 import { noteMain, waitingIds } from './damaged';
 import { parseProject, serializeProject } from './format';
 import { docToMarkdown, markdownToDoc } from './markdown';
 import { isRoom } from './layout';
-import type { Aside, Damaged, Entry, Link, Novel, NovelItem, Project } from './model';
+import { type Aside, type Damaged, type Entry, isTimeTag, type Link, type ManualPos, type Novel, type NovelItem, type Project, type Tag } from './model';
 import { checkConnect } from './ops';
 import { layoutOf, placeFreely, withItsLine } from './places';
 import { type Files, forHistory, storedName, sumOf } from './versionFiles';
@@ -223,6 +224,32 @@ function withCalendars(p: Project): Project {
   return { ...p, view: { ...view, calendar: has(view.calendar) ? view.calendar : p.calendars[0].id, ...(prevCalendar && has(prevCalendar) ? { prevCalendar } : {}) } };
 }
 
+/**
+ * `p` for a project in which `to` has its calendars. A date without the name of a calendar belongs to the main one, and a place on the
+ * timeline counts its days. So when the main one of `to` is another, every date is given the name it needs, and every place moves to the
+ * same moment. A calendar that is not in `to` is not named: its dates stay without a name.
+ */
+function underMain(p: Project, to: Project): Project {
+  const [from, main] = [p.calendars[0].id, to.calendars[0].id];
+  if (from === main) return p;
+  const tag = (t: Tag): Tag => {
+    if (!isTimeTag(t)) return t;
+    if (!t.calendar) return { ...t, calendar: from };
+    if (t.calendar !== main) return t;
+    const { calendar: _, ...rest } = t;
+    return rest;
+  };
+  const named = to.calendars.some((c) => c.id === from);
+  const entries = !named ? p.entries : Object.fromEntries(Object.entries(p.entries).map(([id, e]) => [id, e.tags.some(isTimeTag) ? { ...e, tags: e.tags.map(tag) } : e]));
+  // by the matches of `to`, or else by those of `p`
+  const there = systemOf(to);
+  const shift = there.status.get(from) === 'matched' ? there.epoch.get(from)! : -(systemOf(p).epoch.get(main) ?? 0);
+  const moved = (m: ManualPos) => ({ ...m, tDay: m.tDay + shift });
+  const manual = Object.fromEntries(Object.entries(p.manual).map(([id, m]) => [id, moved(m)]));
+  const aside = p.aside && { ...p.aside, manual: p.aside.manual.map(({ item: [id, m], after }): Put<[string, ManualPos]> => ({ item: [id, moved(m)], after })) };
+  return { ...p, entries, manual, ...(aside ? { aside } : {}) };
+}
+
 const sceneOf = (x: NovelItem) => ('scene' in x ? x.scene : null);
 
 /** `id` back into the novel, behind the nearest item that stood before it and is still there. */
@@ -240,9 +267,10 @@ function putScene(now: Novel, then: Novel, id: string): Novel {
  * An entry that was deleted comes back with its connections, its place on the timeline and its places in the novels.
  * A novel comes back with the scenes of it that were deleted; the texts of its other scenes stay.
  */
-export function restoreSome(now: Project, then: Project, chosen: Chosen): Restored {
+export function restoreSome(now: Project, version: Project, chosen: Chosen): Restored {
   let p = now;
   let refused = 0;
+  let then = version;
   const novels = then.novels.filter((n) => chosen.novels.includes(n.id));
   const ids = [...new Set([...chosen.entries, ...novels.flatMap((n) => n.contents.flatMap((x) => sceneOf(x) ?? [])).filter((id) => !now.entries[id])])].filter((id) => then.entries[id]);
   const back = new Set(ids.filter((id) => !now.entries[id]));
@@ -250,12 +278,18 @@ export function restoreSome(now: Project, then: Project, chosen: Chosen): Restor
   if (chosen.settings) {
     const { name, calendars, matches, tagTypes, tagColors, typeDefaults, categories } = then;
     // a calendar that came later stays as long as a date is written in it, or that date would be read in another one
-    const used = new Set(Object.values(p.entries).flatMap((e) => e.tags.map((t) => t.calendar)));
+    const main = p.calendars[0].id;
+    const used = new Set(Object.values(p.entries).flatMap((e) => dateGroups(e.tags, main).map((g) => g.calendar)));
+    // a damaged file can't be asked: it keeps the main calendar, and the one that was noted for it
+    if (waitingIds(p).size) for (const id of [main, ...Object.values(p.mainWas ?? {})]) used.add(id);
     const later = p.calendars.filter((c) => used.has(c.id) && !calendars.some((x) => x.id === c.id));
     const all = keepErasAtFirst(p.calendars, [...calendars, ...later]);
     const more = p.matches.filter((m) => later.some((c) => c.id === m.a || c.id === m.b) && !matches.some((x) => x.id === m.id) && [m.a, m.b].every((id) => all.some((c) => c.id === id)));
-    p = withCalendars(noteMain(p, { ...p, entries: entriesAfter(p, all), name, calendars: all, matches: [...matches, ...more], tagTypes, tagColors, typeDefaults, categories }));
+    const next = { ...p, name, calendars: all, matches: [...matches, ...more], tagTypes, tagColors, typeDefaults, categories };
+    const { entries, manual, aside } = underMain({ ...p, entries: entriesAfter(p, all) }, next);
+    p = withCalendars(noteMain(p, { ...next, entries, manual, ...(aside ? { aside } : {}) }));
   }
+  then = underMain(version, p); // what comes from the version is read under the main calendar that the project has now
 
   const entries = { ...p.entries };
   const updated = new Date().toISOString(); // it is a change of now: a sync has to see that it is newer

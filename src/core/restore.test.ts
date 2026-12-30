@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { applyCalendars } from './cal/projectOps';
+import { systemOf } from './cal/system';
+import type { CalendarMatch } from './cal/types';
 import { compareTexts } from './diff';
 import { parseProject, serializeProject } from './format';
 import { mistakesOf } from './mistakes';
 import type { Entry, Project } from './model';
+import type { Tag } from './model';
 import { newEntry, newProject } from './model';
 import * as ops from './ops';
 import { arrangeByHand, keepPlaces, layoutOf } from './places';
-import { differencesBetween, projectThen, restoreAll, restoreSome, textOf } from './restore';
+import { type Chosen, differencesBetween, projectThen, restoreAll, restoreSome, textOf } from './restore';
+import { numbers } from './testTimeline';
 import { forHistory, storedName, sumOf } from './versionFiles';
 
 const ok = (r: ops.OpResult): Project => {
@@ -156,6 +161,118 @@ describe('some of it back', () => {
     expect([project.name, project.tagTypes, project.calendars.map((c) => c.id), project.matches.map((m) => m.id), project.categories]).toEqual(['W', ['place'], [p.calendars[0].id, 'mine'], ['m1'], ['South']]);
     expect([project.view.calendar, project.view.prevCalendar]).toEqual([p.calendars[0].id, 'mine']);
     expect(project.entries).toEqual(now.entries);
+  });
+});
+
+describe('a version with another main calendar', () => {
+  /** year 1 of the main calendar is year 101 of the second one */
+  const base = world();
+  const one = base.calendars[0];
+  const two = { ...one, id: 'two', name: 'Two' };
+  const match: CalendarMatch = { id: 'm', kind: 'dates', a: one.id, b: 'two', aDate: { year: 1, item: 0, day: 1 }, bDate: { year: 101, item: 0, day: 1 } };
+  const start: Project = { ...base, calendars: [one, two], matches: [match] };
+  const year = (value: string, calendar?: string): Tag => ({ type: 'year', value, ...(calendar ? { calendar } : {}) });
+  const dated = (p: Project, id: string, ...tags: Tag[]): Project => ({ ...p, entries: { ...p.entries, [id]: { ...entry(id), tags } } });
+  /** each date of an entry: its calendar, its words, and the day in that calendar */
+  const read = (p: Project, id: string) => systemOf(p).resolve(p.entries[id].tags).dates.map((d) => [d.calendar, d.written, d.date?.local ?? null, d.problems.map((x) => x.code).join()]).sort();
+  const settings = { entries: [], novels: [], settings: true };
+  /** where the card of an undated entry stands, as a day of a calendar */
+  const placeIn = (p: Project, id: string, calendar: string) => systemOf(p).local(calendar, p.manual[id].tDay);
+  /** since the version the two calendars changed places, and four entries and a place were made */
+  function swapped() {
+    let p = applyCalendars(start, [two, one], [match]).project;
+    p = dated(p, 'x', year('500'));
+    p = dated(p, 'y', year('600'), year('500', one.id));
+    p = dated(p, 'z', year('soon'));
+    p = dated(p, 'u');
+    const waiting = { item: ['q', { tDay: 4321, lane: 2 }] as [string, { tDay: number; lane: number }], after: [] };
+    return { ...p, manual: { ...p.manual, u: { tDay: 1234, lane: 1 } }, aside: { links: [], manual: [waiting] } };
+  }
+
+  it('the settings alone: every date stays in its calendar, and every place at its day', () => {
+    const now = swapped();
+    const before = JSON.stringify(now);
+    const { project } = restoreSome(now, kept(start), settings);
+    expect(project.calendars.map((c) => c.id)).toEqual([one.id, 'two']);
+    for (const id of Object.keys(now.entries)) expect([id, read(project, id)]).toEqual([id, read(now, id)]);
+    for (const id of Object.keys(now.manual)) expect(placeIn(project, id, 'two')).toBe(placeIn(now, id, 'two'));
+    const waits = (p: Project) => systemOf(p).local('two', p.aside!.manual[0].item[1].tDay);
+    expect(waits(project)).toBe(waits(now));
+    expect(JSON.stringify(now)).toBe(before); // undo goes back to it
+  });
+  it('a main calendar that the version does not have stays for the dates in it', () => {
+    const three = { ...one, id: 'three', name: 'Three' };
+    const third: CalendarMatch = { ...match, id: 'm3', b: 'three' };
+    let now = applyCalendars(start, [three, one, two], [match, third]).project;
+    now = dated(now, 'x', year('500'));
+    const { project } = restoreSome(now, kept(start), settings);
+    expect(project.calendars.map((c) => c.id)).toEqual([one.id, 'two', 'three']);
+    expect(project.matches.map((m) => m.id)).toEqual(['m', 'm3']);
+    for (const id of Object.keys(now.entries)) expect([id, read(project, id)]).toEqual([id, read(now, id)]);
+  });
+  it('a damaged file keeps the calendar that was its main one', () => {
+    const three = { ...one, id: 'three', name: 'Three' };
+    const now: Project = { ...applyCalendars({ ...start, entries: {}, links: [], manual: {}, novels: [] }, [three, one, two], []).project, damaged: [{ id: 'q', path: 'entries/q--q.md', reason: '', text: '' }] };
+    expect(restoreSome(now, kept(start), settings).project.calendars.map((c) => c.id)).toContain('three');
+  });
+  it('an entry together with the settings: with the date of then', () => {
+    const now = edit(swapped(), 'a', { tags: [year('7')] });
+    const then = kept(start);
+    const { project } = restoreSome(now, then, { ...settings, entries: ['a'] });
+    expect(read(project, 'a')).toEqual(read(then, 'a'));
+    expect(read(project, 'x')).toEqual(read(now, 'x'));
+  });
+  it('an entry or the timeline alone: read as then, under the main calendar of now', () => {
+    const then = kept(start);
+    const now = edit(swapped(), 'a', { tags: [year('7')] });
+    const alone = restoreSome(now, then, { entries: ['a'], novels: [] }).project;
+    expect(read(alone, 'a')).toEqual(read(then, 'a'));
+    const places = restoreSome(now, then, { entries: [], novels: [], timeline: true }).project;
+    expect(placeIn(places, 'b', one.id)).toBe(placeIn(then, 'b', one.id));
+    expect(placeIn(places, 'u', one.id)).toBe(placeIn(now, 'u', one.id)); // made since then
+    const deleted = restoreSome(ok(ops.deleteEntry(now, 'b')), then, { entries: ['b'], novels: [] }).project;
+    expect(placeIn(deleted, 'b', one.id)).toBe(placeIn(then, 'b', one.id));
+  });
+  it('random projects: each date stays as it was, and a restored one is as then', () => {
+    const calendars = ['c0', 'c1', 'c2'].map((id) => ({ ...one, id, name: id }));
+    for (let seed = 1; seed <= 400; seed++) {
+      const rnd = numbers(seed);
+      const some = <T,>(list: T[]) => list.filter(() => rnd(2));
+      const order = <T,>(list: T[]) => list.map((x) => [rnd(1000), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      const matched = calendars.slice(1).map((c, i): CalendarMatch => ({ id: `m${i}`, kind: 'dates', a: 'c0', b: c.id, aDate: { year: 1, item: 0, day: 1 }, bDate: { year: 101 + i * 50, item: 0, day: 1 } }));
+      const dates = (p: Project, id: string): Project => {
+        const own = order(some(p.calendars.map((c) => c.id))).slice(0, 2);
+        const tags = own.flatMap((c) => [year(rnd(5) ? String(1 + rnd(900)) : 'soon', c === p.calendars[0].id && rnd(3) ? undefined : c)]);
+        const q = dated(p, id, ...tags);
+        return rnd(3) ? q : { ...q, manual: { ...q.manual, [id]: { tDay: rnd(100000), lane: 1 } } };
+      };
+      const make = (p: Project, ids: string[]) => ids.reduce(dates, p);
+      const change = (p: Project) => {
+        const next = order([calendars[0], ...some(calendars.slice(1))]);
+        return applyCalendars(p, next, matched).project;
+      };
+      let first: Project = { ...newProject('F'), calendars: [calendars[0], ...some(calendars.slice(1))] };
+      first = change({ ...first, matches: matched.filter((m) => first.calendars.some((c) => c.id === m.b)) });
+      first = make(first, ['a', 'b', 'c']);
+      const then = kept(first);
+      const now = make(change(first), some(['a', 'd', 'e']));
+      const chosen: Chosen = { entries: some(['a', 'b']), novels: [], settings: !!rnd(2), timeline: !!rnd(2) };
+      const before = JSON.stringify(now);
+      const { project } = restoreSome(now, then, chosen);
+      expect(JSON.stringify(now)).toBe(before);
+      const main = now.calendars[0].id;
+      const known = chosen.settings || now.calendars.some((c) => c.id === then.calendars[0].id);
+      for (const id of Object.keys(now.entries)) {
+        // a date whose calendar was not there can have it again now, and is then read
+        const same = (p: Project) => read(p, id).map((d, i) => (read(now, id)[i]?.[3] === 'no-calendar' ? d.slice(0, 2) : d));
+        if (!chosen.entries.includes(id)) expect([seed, id, same(project)]).toEqual([seed, id, same(now)]);
+        // its place: at the same day of the calendar that was the main one
+        const sys = systemOf(project);
+        if (!chosen.timeline && now.manual[id] && sys.status.get(main) && sys.status.get(main) !== 'unmatched') expect([seed, id, placeIn(project, id, main)]).toEqual([seed, id, placeIn(now, id, main)]);
+      }
+      // without the settings, a calendar of then that is gone now stays unknown
+      if (known) for (const id of chosen.entries.filter((x) => then.entries[x])) expect([seed, id, read(project, id).map((d) => d.slice(0, 2))]).toEqual([seed, id, read(then, id).map((d) => d.slice(0, 2))]);
+    }
   });
 });
 
