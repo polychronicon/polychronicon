@@ -5,19 +5,19 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 
 | | Change | Kind | Status |
 |---|---|---|---|
-| 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Done, three questions open |
-| 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Done, two questions open |
+| 1 | Auto-arrange is off by default when entries are made on the timeline | Changed default | Done, one more change decided |
+| 2 | Years are counted continuously; eras are no longer the main way of counting | Change | Done |
 | 3 | An era can have an end | New | Done |
 | 4 | Text typed in the box of a new entry on the timeline becomes its title | Change | Done |
 | 5 | Jump straight to a view of months, years, decades, centuries, and any others | New | Done |
-| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, three questions open |
+| 6 | The compact view has faults, among them zooming quickly, which ends at the wrong place | Repair | Done, two more changes decided |
 | 7 | Auto-arrange places cards without a clear logic | Review and repair | Done |
 | 8 | Clean lines between connected cards that stand almost above or below each other | Repair | Done |
 | 9 | A view that zooms in until no line has to bend more than normal | New | Done |
 | 10 | Dragging the timeline goes sideways only, unless the cards do not fit in its height | Change | Done |
-| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done |
-| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, nine questions open |
-| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done, four questions open |
+| 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done, one more change decided |
+| 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done, four more changes decided |
+| 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done, one more change decided |
 
 ## For all points
 
@@ -78,6 +78,33 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
     *   Decided on 29 December 2026: zooming with the wheel stretches only the line of years, and the cards stand still.
     *   Decided: the line of years stays in view, also in free placement. The writer can hide it.
     *   Proposed: the places of free placement are kept apart, so that switching back and forth loses nothing.
+
+## Decided when the points were built
+
+All on 30 December 2026. What is still to be built:
+
+| Point | Change | Status |
+|---|---|---|
+| 6 | "Fit" in the compact view zooms out too, as far as the view can shrink | To do |
+| 6 | Zooming out in the compact view stops when everything is at its smallest | To do |
+| 1 | Cards without a date and without a connection stand side by side before the first date, the oldest first | To do |
+| 12 | A date that gets a calendar with a fault, or one that is not matched, keeps its words and is not converted | To do |
+| 12 | In a calendar that only counts days, words that have no place in the date stay visible, and two years in one date get a sign | To do |
+| 12 | An entry file with something else than tags in its list of tags counts as damaged, so nothing in it is lost | To do |
+| 12 | Closing the app or the project asks first when the calendar editor has changes that are not confirmed with "Done" | To do |
+| 13 | The choices of placement and scale move from the toolbar into one "View" menu | To do |
+| 11 | The triangle of a line that lies under another card moves along the line to the nearest free spot | To do |
+| | An entry restored from an old version brings back the calendar that its date belongs to, when that is not in the project any more | To do |
+
+What stays as it was built:
+
+*   Point 1: cards that 1.0.1 arranged by itself take the new, tidier rows once. A changed date can take a connected card without a date along, without a sign, unless the writer dragged it there.
+*   Point 2: round marks before year 1 are 100 BC and 200 BC when there is no year 0. When an era of 1.0.1 without a colour of its own is moved or removed, the colour of others can change.
+*   Point 6: a new card without a date can push a card with one a little aside in a crowded compact view.
+*   Point 12: a version that was made while a file was damaged is restored only entry by entry. The sign for a mistake in a date comes when the date is left, or with Enter. An emptied number
+    field in the calendar editor gets its old number back. An empty or cut-off file, or one that is not UTF-8, counts as damaged, with a message at each opening.
+*   Point 13: the wheel zooms the whole view when the line of years is hidden. The place of the line is one setting for both kinds of placement. Restoring the timeline of a version from before
+    free placement takes the free places away, and undo brings them back.
 
 ## Order of work
 
