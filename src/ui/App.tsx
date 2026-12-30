@@ -1650,6 +1650,7 @@ function Workspace({
         <CalendarEditor
           project={project}
           initial={calendarsOpen || undefined}
+          onLeaving={store.onLeaving}
           onApply={(cals, matches, view) => {
             applyCalendarEdits(cals, matches, view);
             setCalendarsOpen(null);

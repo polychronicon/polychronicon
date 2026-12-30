@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { About, Files, OfEntry, Version } from '../src/core/versionFiles';
-import type { Flushed, Written } from '../src/platform/api';
+import type { CloseState, Flushed, Written } from '../src/platform/api';
 
 const api = {
   isElectron: true,
@@ -59,12 +59,12 @@ const api = {
     });
   },
   waitForMe: (on: boolean) => ipcRenderer.send('app:wait', on),
-  onCloseRequest: (fn: () => { unsaved: boolean; name: string }) => {
+  onCloseRequest: (fn: () => CloseState | Promise<CloseState>) => {
     ipcRenderer.removeAllListeners('app:close-request');
-    ipcRenderer.on('app:close-request', (_e, id: number) => {
-      let state = { unsaved: false, name: '' };
+    ipcRenderer.on('app:close-request', async (_e, id: number) => {
+      let state: CloseState = { unsaved: false, name: '' };
       try {
-        state = fn();
+        state = await fn();
       } finally {
         ipcRenderer.send('app:close-state', state, id);
       }
