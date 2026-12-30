@@ -180,7 +180,7 @@ function keepFree(was: Project, now: Project, axisHalf?: number): Project {
 
   if (todo.length) {
     const stood = shownLayout(was, { axisHalf }).pos;
-    const { pos } = layoutOf(now, { axisHalf });
+    const { pos, scale } = layoutOf(now, { axisHalf });
     const spot = ({ x, y }: FreePos) => ({ x: Math.round(x), y: Math.round(y) });
     // the first time each card starts where it stands
     for (const id of todo) if (stood.has(id)) free[id] = spot(stood.get(id)!);
@@ -203,6 +203,8 @@ function keepFree(was: Project, now: Project, axisHalf?: number): Project {
       }
       const covers = () => Object.values(free).some((f) => Math.abs(f.x - at.x) < CARD_W && Math.abs(f.y - at.y) < CARD_H);
       if (here) for (let i = 0; i < 50 && covers(); i++) at.y += ROW_H;
+      // One without a date and a connection stays in its row, and goes further along it: free places can differ from the others.
+      else if (!q.dated && !now.links.some((l) => l.source === id || l.target === id)) while (covers()) at.x += scale.lastDay === null ? STEP_PX : -STEP_PX;
       free[id] = at;
     }
   }
