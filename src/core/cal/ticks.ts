@@ -74,7 +74,14 @@ export function scalesOf(eng: CalendarEngine, min: number, max: number): ScaleSt
     const { description: name, step } = chooseTickScale(eng, px);
     const last = out[out.length - 1];
     if (last?.name !== name) {
-      if (name) out.push({ name, step, from: px, to: above });
+      // `to` is the widest of these pixels per day that still has the name, found between this step and the one before
+      let [to, other] = [px, above];
+      for (let i = 0; i < 30 && to < other; i++) {
+        const mid = Math.sqrt(to * other);
+        if (chooseTickScale(eng, mid).description === name) to = mid;
+        else other = mid;
+      }
+      if (name) out.push({ name, step, from: px, to: px === max ? max : to });
     } else if (last.step === step) last.from = px; // "Decades" also has marks every 20 and 50 years: a jump goes to every 10
   }
   return out.map(({ name, from, to }) => ({ name, from, to }));
@@ -83,24 +90,53 @@ export function scalesOf(eng: CalendarEngine, min: number, max: number): ScaleSt
 /** The pixels per day on the screen that a jump to a scale aims at: well inside it. */
 export const scaleAim = ({ from, to }: ScaleStop) => Math.min(Math.sqrt(from * to), from * 1.5);
 
+/** How many zooms, evenly apart between the closest and the widest, `zoomForScale` looks at before it narrows down. */
+const LOOKS = 60;
+
+const fits = (v: number, stop: ScaleStop) => v >= stop.from && v <= stop.to;
+const looks = (min: number, max: number) => Array.from({ length: LOOKS + 1 }, (_, i) => (i === LOOKS ? max : min * (max / min) ** (i / LOOKS)));
+
+/** Has `zoomForScale` a zoom? The same answer, without narrowing it down when one of the looks already has the scale. */
+export const hasZoom = (at: (zoom: number) => number, stop: ScaleStop, min: number, max: number) =>
+  looks(min, max).some((zoom) => fits(at(zoom), stop)) || zoomForScale(at, stop, min, max) !== null;
+
 /**
- * The zoom between `min` and `max` at which a place on the line has the scale `stop`. `at` gives the pixels per day on the screen at
- * that place for a zoom, and never falls when the zoom grows. In the compact scale a stretch between two dates has a narrowest and a
- * widest width: null means that no zoom gives this scale there.
+ * A zoom between `min` and `max` at which a place on the line has the scale `stop`, or null when the compact scale has none there.
+ * `at` gives the pixels per day on the screen at that place for a zoom. It can fall when the zoom grows: a place that goes with a
+ * card, such as its middle, can pass from a short stretch into a long one. So a zoom is only returned when `at` is in the scale there.
+ * Of the zooms that will do, it takes the largest that is not past the aim: where a stretch stays as narrow as it can be, the rest is
+ * not zoomed out for nothing. A range of zooms that lies wholly between two looks and on one side of the scale is not seen.
  */
 export function zoomForScale(at: (zoom: number) => number, stop: ScaleStop, min: number, max: number): number | null {
-  const [lowest, highest] = [at(min), at(max)];
-  if (highest < stop.from || lowest >= stop.to) return null;
-  // the largest zoom that is not past the aim: where a stretch stays as narrow as it can be, the rest is not zoomed out for nothing
-  const aim = Math.max(scaleAim(stop), lowest);
-  if (highest <= aim) return max;
-  let [lo, hi] = [min, max];
-  for (let i = 0; i < 50; i++) {
-    const mid = Math.sqrt(lo * hi);
-    if (at(mid) <= aim * (1 + 1e-9)) lo = mid;
-    else hi = mid;
+  const zooms = looks(min, max);
+  const values = zooms.map(at);
+  const aim = Math.max(scaleAim(stop), values[0]);
+  /** between a zoom that is not past `goal` and one that is, or the other way round */
+  const narrow = (low: number, high: number, goal: number) => {
+    const rising = at(low) <= goal;
+    for (let i = 0; i < 30; i++) {
+      const mid = Math.sqrt(low * high);
+      if (at(mid) <= goal * (1 + 1e-9) === rising) low = mid;
+      else high = mid;
+    }
+    return rising ? low : high;
+  };
+  let last = values.length - 1;
+  while (last >= 0 && values[last] > aim) last--;
+  if (last >= 0) {
+    const zoom = last === LOOKS ? max : narrow(zooms[last], zooms[last + 1], aim);
+    if (fits(at(zoom), stop)) return zoom;
   }
-  return lo;
+  const off = (i: number) => Math.abs(Math.log(values[i] / aim));
+  const [best] = zooms.map((_, i) => i).filter((i) => fits(values[i], stop)).sort((i, j) => off(i) - off(j));
+  if (best !== undefined) return zooms[best];
+  for (let i = 0; i < LOOKS; i++) {
+    const [a, b] = [values[i], values[i + 1]];
+    if (Math.min(a, b) > stop.to || Math.max(a, b) < stop.from) continue; // the scale is not between these two
+    const zoom = narrow(zooms[i], zooms[i + 1], aim);
+    if (fits(at(zoom), stop)) return zoom;
+  }
+  return null;
 }
 
 /** Ticks covering [fromDay, toDay] of the shared day count, in calendar `id`. */

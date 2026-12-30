@@ -1,10 +1,12 @@
 // The scales that a jump offers, and the zoom that it goes to.
 import { describe, expect, it } from 'vitest';
-import { makeTimeScale } from '../layout';
+import { CARD_W, makeTimeScale } from '../layout';
+import { shownLayout } from '../places';
+import { timeline } from '../testTimeline';
 import { newProject } from '../model';
 import { systemOf } from './system';
 import { TEMPLATES, standardCalendar } from './templates';
-import { chooseTickScale, scaleAim, scalesOf, zoomForScale } from './ticks';
+import { chooseTickScale, hasZoom, scaleAim, scalesOf, zoomForScale } from './ticks';
 import type { CalendarDef } from './types';
 
 const engineOf = (cal: CalendarDef) => systemOf({ ...newProject('t'), calendars: [cal] }).engine(cal.id)!;
@@ -68,5 +70,24 @@ describe('zoomForScale', () => {
     const zoom = zoomForScale(narrow, stop('Days'), MIN, MAX)!;
     expect(name(narrow(zoom))).toBe('Days');
     expect(zoom).toBeGreaterThan(1);
+  });
+
+  // The middle of a card can pass from a short stretch into a long one when the zoom grows, so the scale there can fall
+  it.each([
+    ['an undated card', { c0: 1814, c1: null, c2: 2, c3: 3, c4: null, c5: 4001 }, ['c0>c1', 'c2>c0', 'c3>c0', 'c2>c4'], 'c4', 0.6847, false],
+    ['a card wider than the stretch after its date', { c0: 3213, c1: 433, c2: 3130, c3: null }, ['c1>c0', 'c2>c0'], 'c2', 0.5201, true],
+  ] as const)('ends on the scale that was picked, at %s', (_, years, links, card, view, autoLayout) => {
+    const p = timeline(years, [...links]);
+    const sys = systemOf(p);
+    const axis = sys.engine(sys.pick(p.view.calendar))!;
+    const at = (px: number) => {
+      const to = shownLayout({ ...p, view: { ...p.view, autoLayout } }, { pxPerDay: px, xOnly: true });
+      return to.scale.localPx(to.scale.xToDay(to.pos.get(card)!.x + CARD_W / 2)) * view;
+    };
+    for (const s of scalesOf(axis, MIN * view, MAX * view)) {
+      const zoom = zoomForScale(at, s, MIN, MAX);
+      expect(hasZoom(at, s, MIN, MAX), s.name).toBe(zoom !== null);
+      if (zoom !== null) expect(chooseTickScale(axis, at(zoom)).description, s.name).toBe(s.name);
+    }
   });
 });

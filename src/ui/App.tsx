@@ -36,7 +36,7 @@ import { axisRoom } from '../core/cal/eraSpans';
 import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
-import { scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
+import { hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
 import { fewestBends, findRoom, leftText, type RoomInput } from '../core/room';
 import { dateLabel } from './dateLabel';
 import { type LinkApi, LinkContext } from './editor/links';
@@ -818,10 +818,17 @@ function Workspace({
     const off = (q: { x: number; y: number }) => Math.hypot((q.x + CARD_W / 2) * v.scale + v.x - w / 2, (q.y + CARD_H / 2) * v.scale + v.y - h / 2);
     const card = p.view.free ? undefined : [...l.pos].sort(([, a], [, b]) => off(a) - off(b))[0]?.[0];
     const day = l.scale.xToDay((w / 2 - v.x) / v.scale - (p.view.free ? (p.view.lineAt ?? 0) : 0));
-    const at = (scaleMode: Project['view']['scaleMode']) => (px: number) => {
-      const to = layoutFor({ ...p, view: { ...p.view, scaleMode } }, px);
-      const q = card ? to.pos.get(card) : undefined;
-      return to.scale.localPx(q ? to.scale.xToDay(q.x + CARD_W / 2) : day) * v.scale;
+    const at = (scaleMode: Project['view']['scaleMode']) => {
+      const seen = new Map<number, number>(); // `zoomForScale` asks at the same zooms for every scale
+      return (px: number) => {
+        let here = seen.get(px);
+        if (here === undefined) {
+          const to = shownLayout({ ...p, view: { ...p.view, scaleMode } }, { pxPerDay: px, xOnly: true });
+          const q = card ? to.pos.get(card) : undefined;
+          seen.set(px, (here = to.scale.localPx(q ? to.scale.xToDay(q.x + CARD_W / 2) : day) * v.scale));
+        }
+        return here;
+      };
     };
     return { v, l, card, at };
   };
@@ -888,8 +895,7 @@ function Workspace({
     if (!p) return;
     const sys = systemOf(p);
     const { v, at } = scaleAnchor(p);
-    // what the stretch at that place can show, from its narrowest to its widest
-    const compact = p.view.scaleMode === 'compact' ? [at('compact')(MIN_PX), at('compact')(MAX_PX)] : null;
+    const compact = p.view.scaleMode === 'compact' ? at('compact') : null;
     setMenu({
       ...client,
       items: [
@@ -897,7 +903,7 @@ function Workspace({
         ...scalesOf(sys.engine(sys.pick(p.view.calendar))!, MIN_PX * v.scale, MAX_PX * v.scale).map((stop) => ({
           label: stop.name[0].toUpperCase() + stop.name.slice(1),
           checked: stop.name === present,
-          note: compact && (compact[1] < stop.from || compact[0] >= stop.to) ? 'in true scale' : undefined,
+          note: compact && !hasZoom(compact, stop, MIN_PX, MAX_PX) ? 'in true scale' : undefined,
           testId: `jump-${stop.name}`,
           onSelect: () => jumpToScale(stop),
         })),

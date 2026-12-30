@@ -22,6 +22,10 @@ the cards stand still and the line holds the date at the middle (`holdDay`). The
 A stretch between two dates has a narrowest width (cards must not overlap) and widens only slowly with the zoom, so from a given place only some scales can be had; often few. The others say "in true scale" in the list, and
 choosing one switches the view to True scale. `zoomForScale` finds the zoom in the compact scale, or says that there is none.
 
+The scale is read at the middle of the card, and that can pass from a short stretch into a long one when the zoom grows (an undated card, or one wider than the stretch after its date). So the scale there can **fall** with more zoom. `zoomForScale`
+looks at 60 zooms, narrows down between them, and returns only a zoom at which the scale is the picked one. The list asks `hasZoom`, which is the same answer, so it says "in true scale" exactly when a jump switches. A zoom that lies wholly between two
+looks, with both on one side of the scale, is not seen. The layouts for this leave the rows out (`xOnly`): with 1,000 cards the list takes about 0.3 s, measured in a unit test and not in the window.
+
 ## Choices
 
 Decided by the author on 30 December 2026: which card is held and where it ends (the heading above), in place of choices 2 and 4; and that the view switches to the true scale where the compact view can't show a scale (choice 1).

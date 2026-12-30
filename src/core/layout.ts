@@ -166,6 +166,8 @@ export interface LayoutInput {
   axisAlign?: AxisAlign;
   /** place the cards as version 1.0.1 did, to take over where they stand */
   asBefore?: boolean;
+  /** leave all cards in one row: for asking where they stand sideways at many zooms, which the rows take most of the time of */
+  xOnly?: boolean;
   /** cards without a date that stood on the right side of the cards they are connected with: one that no longer does goes there */
   stoodRight?: Set<string>;
 }
@@ -571,7 +573,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     }
   }
 
-  const lanes = placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align);
+  const lanes = input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align);
 
   const pos = new Map<string, NodePos>();
   for (const id of order) {
