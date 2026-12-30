@@ -4,7 +4,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base } from './testFolder.mjs';
+import { base, choose, inView } from './testFolder.mjs';
 
 const shots = path.join(base, 'shots');
 const projectDir = path.join(base, 'Organise');
@@ -165,15 +165,15 @@ async function noOverlap(label) {
     }
 }
 for (const which of ['top', 'bottom', 'middle']) {
-  await win.getByTestId(`align-${which}`).click();
+  await choose(win, `align-${which}`);
   await win.keyboard.press('f');
   await settle(300);
   await noOverlap(which);
   await win.screenshot({ path: `${shots}/03-align-${which}.png` });
 }
-await win.getByTestId('auto-toggle').uncheck();
+await inView(win, () => win.getByTestId('auto-toggle').uncheck());
 for (const which of ['top', 'bottom']) {
-  await win.getByTestId(`align-${which}`).click();
+  await choose(win, `align-${which}`);
   await settle(200);
   await noOverlap(`${which}, manual`);
 }
@@ -190,7 +190,7 @@ await hint.waitFor();
 assert.equal(await win.locator('.card').count(), 0);
 async function hintCheck(lines, name) {
   for (const which of ['top', 'bottom', 'middle']) {
-    await win.getByTestId(`align-${which}`).click();
+    await choose(win, `align-${which}`);
     await settle(300);
     await win.screenshot({ path: `${shots}/04-empty-${name}-${which}.png` });
     const text = await hint.evaluate((el) => {

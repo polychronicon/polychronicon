@@ -5,7 +5,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base } from './testFolder.mjs';
+import { base, choose } from './testFolder.mjs';
 
 const shots = path.join(base, 'shots');
 const projectDir = path.join(base, 'Calendars');
@@ -446,8 +446,7 @@ await win.keyboard.press('Escape');
 const years = async () => (await win.locator('.tick-label').allTextContents()).filter((x) => /^\d+$/.test(x)).map(Number);
 for (const mode of ['true', 'compact'])
   for (const align of ['top', 'middle', 'bottom']) {
-    await win.getByTestId(`scale-${mode}`).click();
-    await win.getByTestId(`align-${align}`).click();
+    await choose(win, `scale-${mode}`, `align-${align}`);
     for (const zoom of [0, 240, -240]) {
       await toWar();
       if (zoom) {
@@ -474,8 +473,7 @@ for (const mode of ['true', 'compact'])
     await win.keyboard.press('f');
     await settle(200);
   }
-await win.getByTestId('align-middle').click();
-await win.getByTestId('scale-true').click();
+await choose(win, 'align-middle', 'scale-true');
 await win.keyboard.press('f');
 await settle(300);
 const round = await years();
@@ -502,7 +500,7 @@ assert.equal(await win.evaluate(([x, y]) => document.elementFromPoint(x, y)?.clo
 step('the marks stand at round years; a name stays in view; no card and no label over the strip, wherever the line is');
 
 // 18b. The strip takes the pointer, and is still empty space: a drag that starts on it ends where the button is let go, also when the era has gone from the screen
-await win.getByTestId('scale-compact').click();
+await choose(win, 'scale-compact');
 const placeOf = () => win.locator('.world').evaluate((w) => w.style.transform);
 const stuck = []; // every case is tried, so that a failure names all of them
 for (const [what, on, button] of [
@@ -578,7 +576,7 @@ await win.getByRole('button', { name: 'Undo', exact: true }).click();
 await settle(300);
 assert.equal(await win.locator('.card').count(), cards);
 await win.keyboard.press('Escape');
-await win.getByTestId('scale-true').click();
+await choose(win, 'scale-true');
 await win.keyboard.press('f');
 await settle(300);
 step('a drag that starts on the strip ends where the button is let go; click, wheel, menu and double-click work there as beside it');
@@ -608,12 +606,12 @@ assert.ok(Math.abs(tint[0].right - gap.x) < 2 && Math.abs(tint[1].left - gap.rig
 groups = await groupsShown();
 assert.ok(groups.includes('without an era') && groups.indexOf('the ember pact') > groups.indexOf('without an era'), `the pact is without an era: ${groups}`);
 await win.screenshot({ path: `${shots}/10-tint.png` });
-await win.getByTestId('align-top').click();
+await choose(win, 'align-top');
 await settle(300);
 const cover = await win.locator('.axis.sticky .axis-cover').boundingBox();
 assert.ok(cover.y + cover.height >= Math.max(...(await strip()).map((s) => s.bottom)), 'cards go behind the strip');
 assert.equal(await win.locator('.axis.sticky .era-tint rect').count(), 4, 'the tint goes on behind the line');
-await win.getByTestId('align-middle').click();
+await choose(win, 'align-middle');
 // like the numbers, both stop where cards without a date begin
 await card('The gates close').click();
 await win.getByRole('button', { name: '+ Next' }).click();
