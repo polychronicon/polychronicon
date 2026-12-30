@@ -338,6 +338,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **Eras on the timeline:** `eraSpans.ts` works out the strip, its rows, the tint and the colors, and `EraStrip.tsx` draws them. The marks on the line stand at round overall years. **What is
     drawn beside the line of years needs room in `stripEnd` / `axisRoom`**, or cards cover it: the layout, "Fit" and the cover behind a line at the top or bottom all take it from there.
 *   **A drag on the timeline captures the pointer on the timeline itself** (`host`), never on what is under the pointer: an era of the strip can leave the screen during the drag, and the drag then never ended.
+*   **A drag remembers where the pointer is in the window, never a place on the timeline:** the wheel can change the view and the zoom during it. `docs/handover/2026-12-30-free-placement.md`
 *   In the lists the chosen era comes before the one that runs then, and years between eras or after the last are under "Without an era" (`without` in `entryEras`).
 *   **A field whose value changes the meaning of what is typed takes its new text in a layout effect** (`YearInput`). With a normal effect, leaving the field right after Enter applied it twice.
 *   Cycles: year offset+1 is position 1. All options: `docs/CALENDARS.md`

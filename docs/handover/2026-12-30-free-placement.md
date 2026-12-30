@@ -36,7 +36,8 @@ differ, in 447 projects: the old code had pushed those right of an undated card,
 7.  The 📌 shows only while auto-arrange is on.
 8.  Several cards that are dragged with an undated one in the hand catch where they were, so that dated ones stay at their date.
 
-## A fault from before, not repaired
+## The wheel during a drag (a fault from before, repaired after part A)
 
-Turning the wheel while the view is dragged with the left button: the next move of the mouse takes back the shift of the view that belongs to the zoom, so the timeline jumps. A card that is being dragged is drawn beside
-the pointer after the wheel turns, until it is dropped. Both work out the drag from where it began (`onPointerMove` and `draggedTo` in `Timeline.tsx`), without the zoom in between.
+Turning the wheel while the view was dragged made the timeline jump at the next move of the mouse, and a dragged card, the selection box and a new connection were drawn beside the pointer. A drag remembered places on the timeline
+from where it began, and the wheel changes what those mean. Now `Drag` (`Timeline.tsx`) holds only where the pointer is in the window and what it holds; the rest is worked out from the view and the layout of that moment. The
+view is moved from `panFrom`, which the wheel makes begin anew. The box begins at a moment, so that what was in it stays in it. The last step of `e2e-places` tries every kind of drag with both kinds of wheel, in both scales.

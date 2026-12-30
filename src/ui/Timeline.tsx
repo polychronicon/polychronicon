@@ -7,9 +7,9 @@ import { eraRows, stripEnd } from '../core/cal/eraSpans';
 import { dateLabel } from './dateLabel';
 import { Sign, whyWrong } from './WrongPlace';
 import { EraStrip, EraTint } from './EraStrip';
-import { CARD_H, CARD_W, type LayoutResult } from '../core/layout';
+import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
 import { lineBetween, lineTo, needsMoreBends } from '../core/lines';
-import { ENTRY_TYPES, type Entry, type EntryType, type Link, type Project } from '../core/model';
+import { ENTRY_TYPES, type Entry, type EntryType, type Link, type ManualPos, type Project } from '../core/model';
 import { checkConnect } from '../core/ops';
 import type { Settings } from './settings';
 import { useAsset } from './useAsset';
@@ -72,22 +72,18 @@ const TYPE_LABEL: Record<Entry['type'], string> = { scene: 'Scene', lore: 'Lore'
 const MIN_PX = 1e-7;
 const MAX_PX = 300;
 
-type Drag =
-  | { kind: 'pan'; startX: number; startY: number; vx: number; vy: number; moved: boolean; clearOnClick: boolean; middle?: boolean }
-  | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; additive: boolean; base: string[]; moved: boolean }
-  | {
-      kind: 'cards';
-      anchor: string;
-      ids: string[];
-      origin: Map<string, { x: number; y: number; dateX?: number }>;
-      startX: number;
-      startY: number;
-      dx: number;
-      dy: number;
-      moved: boolean;
-      collapseTo: string | null;
-    }
-  | { kind: 'connect'; source: string; px: number; py: number; hover: string | null; valid: boolean; reason?: string; moved: boolean };
+/**
+ * What is being dragged. `cx` and `cy` say where the pointer is in the window. Where that is on the timeline is worked out when it is
+ * needed, because the wheel can change the view and the zoom during the drag.
+ */
+type Drag = { cx: number; cy: number; startX: number; startY: number; moved: boolean } & (
+  | { kind: 'pan'; clearOnClick: boolean; middle?: boolean }
+  /** `from`: the moment at which the box begins */
+  | { kind: 'box'; from: Pick<ManualPos, 'tDay' | 'dx'>; y0: number; additive: boolean; base: string[] }
+  /** `grab`: where the pointer holds the card `anchor`, from its corner */
+  | { kind: 'cards'; anchor: string; ids: string[]; grab: { x: number; y: number }; collapseTo: string | null }
+  | { kind: 'connect'; source: string; hover: string | null; valid: boolean; reason?: string }
+);
 
 export function Timeline(props: Props) {
   const { root, project, layout, viewport, setViewport, selection, onSelect, axisHalf, settings } = props;
@@ -96,6 +92,8 @@ export function Timeline(props: Props) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
+  /** What the view is moved from: the place of the pointer, and the view at that moment. The wheel makes it begin anew. */
+  const panFrom = useRef<{ x: number; y: number; view: Viewport | null }>({ x: 0, y: 0, view: null });
   const [hoverLink, setHoverLink] = useState<string | null>(null);
   const [editingLink, setEditingLink] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<{ source: string; wx: number; wy: number } | null>(null);
@@ -146,6 +144,7 @@ export function Timeline(props: Props) {
     const el = host.current!;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      panFrom.current = { x: e.clientX, y: e.clientY, view: null };
       const { hasDates } = wheelState.current;
       const r = el.getBoundingClientRect();
       const cx = e.clientX - r.left;
@@ -190,24 +189,27 @@ export function Timeline(props: Props) {
   };
 
   // ---- pointer handling
+  const begin = (e: React.PointerEvent) => {
+    host.current!.setPointerCapture?.(e.pointerId);
+    panFrom.current = { x: e.clientX, y: e.clientY, view: null };
+    return { cx: e.clientX, cy: e.clientY, startX: e.clientX, startY: e.clientY, moved: false };
+  };
   // The timeline itself holds the pointer: what is under it, such as an era of the strip, can be gone before the button is let go.
   const onPointerDownBg = (e: React.PointerEvent) => {
     if (prompt) setPrompt(null);
     if (e.button === 1) {
       e.preventDefault();
-      host.current!.setPointerCapture?.(e.pointerId);
-      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, vx: viewport.x, vy: viewport.y, moved: false, clearOnClick: false, middle: true });
+      setDrag({ kind: 'pan', ...begin(e), clearOnClick: false, middle: true });
       return;
     }
     if (e.button !== 0) return;
-    host.current!.setPointerCapture?.(e.pointerId);
     const selectMode = (settings.emptyDrag === 'select') !== e.shiftKey;
     if (selectMode) {
       const w = toWorld(e.clientX, e.clientY);
       const additive = isAdditive(e);
-      setDrag({ kind: 'box', x0: w.x, y0: w.y, x1: w.x, y1: w.y, additive, base: additive ? selectedIds(selection) : [], moved: false });
+      setDrag({ kind: 'box', ...begin(e), from: placeAt(layout.scale, w.x), y0: w.y, additive, base: additive ? selectedIds(selection) : [] });
     } else {
-      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, vx: viewport.x, vy: viewport.y, moved: false, clearOnClick: !isAdditive(e) });
+      setDrag({ kind: 'pan', ...begin(e), clearOnClick: !isAdditive(e) });
     }
   };
 
@@ -222,32 +224,35 @@ export function Timeline(props: Props) {
     }
     const ids = current.includes(id) ? current : [id];
     if (!current.includes(id)) onSelect(selectEntries([id]));
-    const origin = new Map<string, { x: number; y: number; dateX?: number }>();
-    for (const i of ids) {
-      const p = layout.pos.get(i);
-      if (p) origin.set(i, { x: p.x, y: p.y, dateX: p.dateX });
-    }
-    host.current!.setPointerCapture?.(e.pointerId);
-    setDrag({ kind: 'cards', anchor: id, ids, origin, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false, collapseTo: current.length > 1 && current.includes(id) ? id : null });
+    setDrag({ kind: 'cards', ...begin(e), anchor: id, ids, grab: { x: 0, y: 0 }, collapseTo: current.length > 1 && current.includes(id) ? id : null });
   };
 
   const onPointerDownHandle = (e: React.PointerEvent, id: string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     if (prompt) setPrompt(null);
-    host.current!.setPointerCapture?.(e.pointerId);
-    const w = toWorld(e.clientX, e.clientY);
-    setDrag({ kind: 'connect', source: id, px: w.x, py: w.y, hover: null, valid: false, moved: false });
+    setDrag({ kind: 'connect', ...begin(e), source: id, hover: null, valid: false });
   };
+  /** the card under the end of a new connection, and whether it can go there */
+  const aimedAt = (d: Drag & { kind: 'connect' }, cx: number, cy: number) => {
+    const under = entryUnder(cx, cy);
+    const hover = under === d.source ? null : under;
+    const c = hover ? checkConnect(project, d.source, hover) : null;
+    return { hover, valid: !!c?.ok, reason: c && !c.ok ? c.reason : undefined };
+  };
+  // the wheel moves other cards under the pointer
+  useLayoutEffect(() => {
+    if (drag?.kind === 'connect' && drag.moved) setDrag({ ...drag, ...aimedAt(drag, drag.cx, drag.cy) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewport, layout]);
 
   // The middle button moves up and down only to reach cards that are out of sight, and never past the outermost ones.
-  const middlePanY = (want: number) => {
-    const now = viewport.y;
+  const middlePanY = ({ y: now, scale }: Viewport, want: number) => {
     if (!layout.pos.size) return now;
-    const ys = [...layout.pos.values()].map((p) => p.y * viewport.scale);
+    const ys = [...layout.pos.values()].map((p) => p.y * scale);
     // the view with the highest card at the top edge, and with the lowest at the bottom one; a pinned axis ends its side
     const highest = align === 'top' ? AXIS_EDGE : PAN_EDGE - Math.min(...ys);
-    const lowest = align === 'bottom' ? size.h - AXIS_EDGE : size.h - PAN_EDGE - Math.max(...ys) - CARD_H * viewport.scale;
+    const lowest = align === 'bottom' ? size.h - AXIS_EDGE : size.h - PAN_EDGE - Math.max(...ys) - CARD_H * scale;
     // all cards fit: the only way is to the nearest place that shows them all
     const [from, to] = lowest >= highest ? Array(2).fill(Math.min(lowest, Math.max(highest, now))) : [lowest, highest];
     // from further out than that, the way leads back only
@@ -264,31 +269,28 @@ export function Timeline(props: Props) {
       cancelConnect();
       return;
     }
+    const at = { cx: e.clientX, cy: e.clientY };
+    const far = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
     if (d.kind === 'pan') {
-      const dx = e.clientX - d.startX;
-      const dy = e.clientY - d.startY;
-      setViewport({ ...viewport, x: d.vx + dx, y: d.middle ? middlePanY(d.vy + dy) : d.vy + dy });
-      if (!d.moved && Math.hypot(dx, dy) > 3) setDrag({ ...d, moved: true });
+      const from = panFrom.current;
+      const [cx, cy] = [e.clientX, e.clientY];
+      setViewport((now) => {
+        const { x, y } = (from.view ??= now); // the newest one, also when the wheel turned just before
+        return { ...now, x: x + cx - from.x, y: d.middle ? middlePanY(now, y + cy - from.y) : y + cy - from.y };
+      });
+      if (!d.moved && far > 3) setDrag({ ...d, ...at, moved: true });
     } else if (d.kind === 'box') {
-      const moved = d.moved || Math.hypot((w.x - d.x0) * viewport.scale, (w.y - d.y0) * viewport.scale) > 4;
-      setDrag({ ...d, x1: w.x, y1: w.y, moved });
+      setDrag({ ...d, ...at, moved: d.moved || far > 4 });
     } else if (d.kind === 'cards') {
-      const dx = (e.clientX - d.startX) / viewport.scale;
-      const dy = (e.clientY - d.startY) / viewport.scale;
-      const moved = d.moved || Math.hypot(dx, dy) > 4;
+      const moved = d.moved || far / viewport.scale > 4;
+      const held = layout.pos.get(d.anchor);
+      const start = toWorld(d.startX, d.startY);
+      const grab = d.moved || !held ? d.grab : { x: start.x - held.x, y: start.y - held.y };
       if (moved && !d.moved && project.view.autoLayout)
         props.onHint('pin', 'Cards you move stop following auto-arrange. Right-click → “Follow auto-arrange” puts them back.');
-      setDrag({ ...d, dx, dy, moved });
+      setDrag({ ...d, ...at, grab, moved });
     } else if (d.kind === 'connect') {
-      const hover = entryUnder(e.clientX, e.clientY);
-      let valid = false;
-      let reason: string | undefined;
-      if (hover && hover !== d.source) {
-        const c = checkConnect(project, d.source, hover);
-        valid = c.ok;
-        reason = c.ok ? undefined : c.reason;
-      }
-      setDrag({ ...d, px: w.x, py: w.y, hover: hover === d.source ? null : hover, valid, reason, moved: true });
+      setDrag({ ...d, ...at, ...aimedAt(d, e.clientX, e.clientY), moved: true });
     }
   };
 
@@ -309,16 +311,13 @@ export function Timeline(props: Props) {
       if (!d.moved) {
         if (!d.additive) onSelect(null);
       } else {
-        const x0 = Math.min(d.x0, d.x1);
-        const x1 = Math.max(d.x0, d.x1);
-        const y0 = Math.min(d.y0, d.y1);
-        const y1 = Math.max(d.y0, d.y1);
+        const { x0, x1, y0, y1 } = boxOf(d);
         const hits = [...layout.pos].filter(([, p]) => p.x < x1 && p.x + CARD_W > x0 && p.y < y1 && p.y + CARD_H > y0).map(([id]) => id);
         onSelect(selectEntries([...new Set([...d.base, ...hits])]));
       }
     } else if (d.kind === 'cards') {
       if (d.moved) {
-        props.onMoveMany(d.ids.flatMap((id) => (d.origin.has(id) ? [{ id, ...draggedTo(d, id) }] : [])));
+        props.onMoveMany(d.ids.flatMap((id) => (layout.pos.has(id) ? [{ id, ...draggedTo(d, id) }] : [])));
       } else if (d.collapseTo) onSelect(selectEntries([d.collapseTo]));
     } else if (d.kind === 'connect') {
       const target = entryUnder(e.clientX, e.clientY);
@@ -367,28 +366,36 @@ export function Timeline(props: Props) {
     props.onCreateAt(w.x - CARD_W / 2, w.y - CARD_H / 2);
   };
 
+  const boxOf = (d: Drag & { kind: 'box' }) => {
+    const { x, y } = toWorld(d.cx, d.cy);
+    const x0 = placeX(layout.scale, d.from);
+    return { x0: Math.min(x0, x), x1: Math.max(x0, x), y0: Math.min(d.y0, y), y1: Math.max(d.y0, y) };
+  };
+
   /**
    * Where a dragged card is. Near its date it catches on it, or every drag up or down would put it a little off. When several are
    * dragged, the one that is held decides that for all, so that they keep their distances.
    */
   const draggedTo = (d: Drag & { kind: 'cards' }, id: string) => {
-    const o = d.origin.get(id)!;
-    const held = d.origin.get(d.anchor)!;
+    const o = layout.pos.get(id)!;
+    const held = layout.pos.get(d.anchor) ?? o;
+    const w = toWorld(d.cx, d.cy);
+    const dy = w.y - d.grab.y - held.y;
     const near = (dx: number) => Math.abs(dx) * viewport.scale <= CATCH;
-    let dx = d.dx;
+    let dx = w.x - d.grab.x - held.x;
     if (held.dateX !== undefined) {
       if (near(held.x + dx - held.dateX)) dx = held.dateX - held.x;
-    } else if (near(dx) && [...d.origin.values()].some((q) => q.dateX !== undefined)) dx = 0;
+    } else if (near(dx) && d.ids.some((i) => layout.pos.get(i)?.dateX !== undefined)) dx = 0;
     const x = o.x + dx;
     const offDate = o.dateX !== undefined && Math.abs(x - o.dateX) > 0.5;
-    return { x: offDate || o.dateX === undefined ? x : o.dateX, y: o.y + d.dy, offDate };
+    return { x: offDate || o.dateX === undefined ? x : o.dateX, y: o.y + dy, offDate };
   };
 
   // ---- derived geometry
   const posOf = (id: string) => {
     const p = layout.pos.get(id);
     if (!p) return p;
-    if (drag?.kind === 'cards' && drag.moved && drag.origin.has(id)) {
+    if (drag?.kind === 'cards' && drag.moved && drag.ids.includes(id)) {
       const { x, y, offDate } = draggedTo(drag, id);
       return { ...p, x, y, wrong: offDate ? ({ kind: 'date' } as const) : p.wrong?.kind === 'date' ? undefined : p.wrong };
     }
@@ -423,7 +430,7 @@ export function Timeline(props: Props) {
     });
     return { links, bridges };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, project, drag]);
+  }, [layout, project, drag, drag?.kind === 'cards' && viewport]);
 
   // ---- axis ticks (screen space). With the compact scale every stretch between two
   // dates has its own density, so ticks are chosen per stretch.
@@ -560,7 +567,8 @@ export function Timeline(props: Props) {
   const tinted = layout.hasDates && !!cal.def.eraTint;
 
   const cursorClass = drag?.kind === 'pan' && drag.moved ? 'grabbing' : drag?.kind === 'connect' ? 'connecting' : drag?.kind === 'box' ? 'boxing' : '';
-  const box = drag?.kind === 'box' && drag.moved ? drag : null;
+  const box = drag?.kind === 'box' && drag.moved ? boxOf(drag) : null;
+  const aim = drag?.kind === 'connect' ? toWorld(drag.cx, drag.cy) : null;
   const promptSource = prompt ? project.entries[prompt.source] : null;
 
   return (
@@ -661,10 +669,10 @@ export function Timeline(props: Props) {
               </g>
             );
           })}
-          {drag?.kind === 'connect' && (() => {
+          {drag?.kind === 'connect' && aim && (() => {
             const s = posOf(drag.source);
             if (!s) return null;
-            const { d } = lineTo(s, drag.px, drag.py);
+            const { d } = lineTo(s, aim.x, aim.y);
             return <path d={d} className={`edge-line pending ${drag.hover ? (drag.valid ? 'ok' : 'bad') : ''}`} />;
           })()}
           {prompt && (() => {
@@ -726,7 +734,7 @@ export function Timeline(props: Props) {
               pinned={!!layout.pos.get(e.id)?.pinned && project.view.autoLayout}
               selected={sel.has(e.id)}
               extraClass={connectState}
-              dragging={drag?.kind === 'cards' && drag.moved && drag.origin.has(e.id)}
+              dragging={drag?.kind === 'cards' && drag.moved && drag.ids.includes(e.id)}
               onPointerDown={(ev) => onPointerDownCard(ev, e.id)}
               onHandleDown={(ev) => onPointerDownHandle(ev, e.id)}
               onDoubleClick={() => props.onOpen(e.id)}
@@ -737,13 +745,13 @@ export function Timeline(props: Props) {
         {box && (
           <div
             className="select-box"
-            style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }}
+            style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }}
           />
         )}
       </div>
 
-      {drag?.kind === 'connect' && drag.hover && !drag.valid && drag.reason && (
-        <div className="connect-reason" style={{ left: viewport.x + drag.px * viewport.scale + 14, top: viewport.y + drag.py * viewport.scale + 14 }}>
+      {drag?.kind === 'connect' && aim && drag.hover && !drag.valid && drag.reason && (
+        <div className="connect-reason" style={{ left: viewport.x + aim.x * viewport.scale + 14, top: viewport.y + aim.y * viewport.scale + 14 }}>
           {drag.reason}
         </div>
       )}

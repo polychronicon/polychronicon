@@ -249,5 +249,117 @@ for (const auto of [true, false]) {
 }
 step('projects from 1.0.1, with auto-arrange on and off and with out-of-date places: every card is there, unmarked, and stays where it stood');
 
+// 9. The wheel turns during a drag: what is dragged stays at the pointer, and the next move of the mouse takes nothing back
+await launch(path.join(base, 'Wheel'));
+await at('new-sample').click();
+await win.waitForSelector('.card');
+await settle(500);
+const amiss = []; // everything is tried, so that a failure names all of it
+const ELVES = 'The Decline of the Elves';
+const boxAt = (t) => card(t).boundingBox();
+for (const scale of ['compact', 'true'])
+  for (const wheel of ['time', 'view']) {
+    const same = (what, a, b, within = 1.5) => Math.abs(a - b) <= within || amiss.push(`${what} (${scale}, ${wheel}): ${Math.round(a)} instead of ${Math.round(b)}`);
+    const turn = async () => {
+      if (wheel === 'view') await win.keyboard.down('Control');
+      for (let i = 0; i < 3; i++) await win.mouse.wheel(0, wheel === 'view' ? -20 : -100);
+      if (wheel === 'view') await win.keyboard.up('Control');
+      await settle(120);
+    };
+    const start = async () => {
+      await win.keyboard.press('Escape');
+      await at(`scale-${scale}`).click();
+      await fit();
+      await bring(MAN);
+    };
+    const tl = await at('timeline').boundingBox();
+    const empty = [tl.x + 200, tl.y + 60];
+
+    for (const button of ['left', 'middle']) {
+      await start();
+      await win.mouse.move(...empty);
+      await win.mouse.down({ button });
+      await win.mouse.move(empty[0] + 20, empty[1], { steps: 3 });
+      await turn();
+      const was = await boxAt(MAN);
+      await win.mouse.move(empty[0] + 32, empty[1]);
+      await settle(80);
+      const now = await boxAt(MAN);
+      same(`${button} button, across`, now.x - was.x, 12);
+      same(`${button} button, up and down`, now.y, was.y);
+      await win.mouse.up({ button });
+    }
+
+    await start();
+    const m = await boxAt(MAN);
+    await win.keyboard.down('Shift');
+    await win.mouse.move(m.x - 15, m.y - 12);
+    await win.mouse.down();
+    await win.mouse.move(m.x + m.width + 40, m.y + m.height + 15, { steps: 4 });
+    await win.keyboard.up('Shift');
+    await turn();
+    const drawn = await win.locator('.select-box').boundingBox();
+    same('the box ends at the pointer', drawn.x + drawn.width, m.x + m.width + 40, 3);
+    same('the box ends at the pointer, down', drawn.y + drawn.height, m.y + m.height + 15, 3);
+    await win.mouse.up();
+    await settle(80);
+    if (!(await card(MAN).evaluate((e) => e.classList.contains('selected')))) amiss.push(`the card in the box is chosen (${scale}, ${wheel})`);
+
+    for (const several of [false, true]) {
+      const what = several ? 'several cards' : 'a card';
+      await start();
+      if (several) {
+        await card(MAN).click();
+        await card(ELVES).click({ modifiers: ['Control'] });
+      }
+      const c = await boxAt(MAN);
+      const to = [c.x + 60 + 90, c.y + 20 - 70];
+      await win.mouse.move(c.x + 60, c.y + 20);
+      await win.mouse.down();
+      await win.mouse.move(...to, { steps: 5 });
+      await turn();
+      const [now, other] = [await boxAt(MAN), await boxAt(ELVES)];
+      const k = now.width / c.width; // a larger view has a larger card, held at the same spot
+      same(`${what}: at the pointer`, now.x, to[0] - 60 * k);
+      same(`${what}: at the pointer, up and down`, now.y, to[1] - 20 * k);
+      await win.mouse.move(to[0] + 9, to[1]);
+      await settle(80);
+      same(`${what}: after the next move`, (await boxAt(MAN)).x, to[0] + 9 - 60 * k);
+      if (several) {
+        await win.keyboard.press('Escape');
+        await settle(80);
+        same('several cards: their distance', other.x - now.x, (await boxAt(ELVES)).x - (await boxAt(MAN)).x);
+        await win.mouse.up();
+      } else {
+        await win.mouse.up();
+        await settle();
+        same('a card: where it is dropped', (await boxAt(MAN)).x, to[0] + 9 - 60 * k, 2.5);
+        await win.keyboard.press('Control+z');
+        await settle();
+      }
+    }
+
+    await start();
+    const h = await card(MAN).locator('.handle.out').boundingBox();
+    const end = [h.x + 160, h.y + 130];
+    await win.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(...end, { steps: 5 });
+    await turn();
+    const tip = await win.locator('.edge-line.pending').evaluate((p) => {
+      const q = p.getPointAtLength(p.getTotalLength()).matrixTransform(p.getScreenCTM());
+      return [q.x, q.y];
+    });
+    same('a new connection ends at the pointer', tip[0], end[0], 3);
+    same('a new connection ends at the pointer, down', tip[1], end[1], 3);
+    await win.keyboard.press('Escape');
+    await win.mouse.up();
+    await settle(80);
+    if (await at('drop-prompt').count()) await win.keyboard.press('Escape');
+  }
+assert.deepEqual(amiss, [], 'the wheel during a drag');
+step('the wheel during a drag: the view, the box, one or more cards and a new connection stay at the pointer');
+await app.close();
+
 assert.deepEqual(errors, [], 'no renderer errors');
 console.log('E2E PLACES PASSED');
