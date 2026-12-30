@@ -20,13 +20,21 @@ In the compact scale it zooms time out only when the cards are wider than the vi
 only as far as that needs, at most to the limit. It never zooms in. The fit at opening does not zoom: it would change what was
 saved. Only the width counts, as before: rows that are higher than the view are not helped by a zoom through time.
 
-## Choices, not seen by the author yet
+## Choices
 
-1.  When the cards don't all fit even at the limit, "Fit" still goes to the limit, to show as many as it can. It could leave the
-    zoom as it is instead. The sample world in a window 1440 wide is such a case.
-2.  With fewer than two different dates, or dates so close that no zoom parts them, there is no limit: the wheel acts as before.
-3.  Out to the limit and as many steps back ends further in than it began, because the steps back count from the limit. The same
-    holds at the smallest and largest zoom (`2026-12-29-quick-zoom.md`).
+Decided while building. Each has the pick first, then the other way and what it would mean for a writer.
+
+1.  **The cards don't all fit even at the limit:** "Fit" goes to the limit and shows as many as it can. The sample world in a
+    window 1440 wide is such a case.
+    Other way: leave the zoom. The axis would keep its shortened stretches and their "≈ … years", and cards would not be pushed
+    close together, but fewer cards would be in view, and "Fit" would seem to do nothing to time.
+2.  **Fewer than two different dates, or dates so close that no zoom parts them:** there is no limit, and the wheel acts as before.
+    Other way: take no step out. The wheel would seem dead in a new project with one date, and the years on the axis could not
+    be changed with it.
+3.  **Steps back count from the limit,** so out to the limit and as many steps back ends further in than it began. The same holds
+    at the smallest and largest zoom (`2026-12-29-quick-zoom.md`).
+    Other way: remember the steps that went beyond. As many steps back would end where zooming began, but the first of them
+    would move nothing, which is the fault that was to be repaired.
 
 ## What follows from it
 
