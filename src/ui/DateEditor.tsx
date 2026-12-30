@@ -3,9 +3,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { CalendarEngine, Precision } from '../core/cal/engine';
-import { dateGroups, systemOf } from '../core/cal/system';
-import { inNewForm, ownDate, resolveLocal, tagsForLocal, wordsFor, yearTag, yearToField } from '../core/dates';
+import type { CalendarEngine } from '../core/cal/engine';
+import { convertedDate, dateGroups, switchedDate, systemOf } from '../core/cal/system';
+import { inNewForm, ownDate, resolveLocal, yearTag, yearToField } from '../core/dates';
 import { aboutEra } from '../core/mistakes';
 import { type Entry, isTimeTag, type Project, type Tag } from '../core/model';
 import { useHandOver } from './editor/links';
@@ -155,20 +155,6 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
     [entry.id],
   );
 
-  /** the moment of a date that can be read whole, for converting it into another calendar */
-  const momentOf = (cal: string, tags: Tag[]): { abs: number; precision: Precision } | null => {
-    const eng = sys.engine(cal);
-    if (!eng) return null;
-    const r = resolveLocal(eng, tags);
-    return r.date && !r.problems.length ? { abs: sys.abs(cal, r.date.local), precision: r.date.precision } : null;
-  };
-
-  /** Null: there is nothing to convert, or this calendar can't be used. */
-  const converted = (to: string, m: { abs: number; precision: Precision } | null): Tag[] | null => {
-    const eng = sys.engine(to);
-    return m && eng?.ok ? tagsForLocal(eng, sys.local(to, m.abs), m.precision) : null;
-  };
-
   const switchCalendar = (from: string, to: string) => {
     if (added.includes(from)) return setAdded((x) => x.map((c) => (c === from ? to : c)));
     // nothing written yet: just switch the calendar the fields are in
@@ -176,10 +162,7 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
     write((now) =>
       join(
         dateGroups(now, main).map((x) => {
-          if (x.calendar !== from) return x;
-          const [a, b] = [from, to].map((id) => sys.engine(id));
-          // words that can't be converted stay
-          return { calendar: to, tags: converted(to, momentOf(from, x.tags)) ?? (a && b ? wordsFor(a, b, x.tags) : x.tags) };
+          return x.calendar === from ? { calendar: to, tags: switchedDate(sys, from, to, x.tags) } : x;
         }),
         now,
       ),
@@ -190,7 +173,7 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
   const addCalendar = () => {
     const to = project.calendars.find((c) => !used.has(c.id))?.id;
     if (!to) return;
-    const tags = converted(to, momentOf(shown[0].calendar, shown[0].tags));
+    const tags = convertedDate(sys, shown[0].calendar, to, shown[0].tags);
     if (tags) write((now) => join([...dateGroups(now, main), { calendar: to, tags }], now));
     else setAdded((x) => [...x, to]);
   };
@@ -249,7 +232,7 @@ export function DateEditor({ project, entry, onSetTags, onTyping, children }: Pr
                 <select
                   value={g.calendar}
                   onChange={(e) => switchCalendar(g.calendar, e.target.value)}
-                  title="The calendar this date is written in. Switching converts the date. One that can’t be read keeps its words."
+                  title="The calendar this date is written in. Switching converts the date between matched calendars. Otherwise, and when it can’t be read, its words stay."
                   data-testid={gi === 0 ? 'date-calendar' : `date-calendar-${gi}`}
                 >
                   {unknown && <option value={g.calendar}>(missing calendar)</option>}

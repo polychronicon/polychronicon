@@ -368,6 +368,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **A field whose value changes the meaning of what is typed takes its new text in a layout effect** (`YearInput`). With a normal effect, leaving the field right after Enter applied it twice.
 *   **A year that the calendar does not have (0, "0 BC") has `typed: true` in its tag, and its value is what the writer typed, not an own year.** `yearTag` always gives a tag; code that reads the
     value of a year asks for `typed` first. It becomes an ordinary year when the calendar gets it (`followNames`). A date that can't be converted goes to another calendar through `wordsFor`, or it shows an own year.
+*   **A date moved to another calendar is converted only when both are matched** (`switchedDate` and `convertedDate`, `system.ts`); else its words stay (`keptWords`), with `typed` where the calendar
+    would write the year differently. `docs/handover/2026-12-30-unmatched-date.md`
 *   **What is typed in the calendar editor and can't be used is in `useKept`** (`calendar/kept.tsx`), by the place of its field. A new field there needs an `id`, and a list of rows without an id calls `useRows` when
     a row moves or goes. An update of React that reads what is on the screen can run later than its effect: decide in the effect. `docs/handover/2026-12-30-mistakes-in-fields.md`
 *   Cycles: year offset+1 is position 1. All options: `docs/CALENDARS.md`

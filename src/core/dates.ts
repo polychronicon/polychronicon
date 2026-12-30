@@ -278,6 +278,7 @@ export function carryDate(tags: Tag[], own: OwnDate, target: CalendarEngine): Ta
 
 /** What stands in the field for the year. A text that is no year goes through unchanged. */
 export function yearToField(cal: CalendarEngine, tags: Tag[]): string {
+  if (tags.find((t) => t.type === 'year')?.typed) return val(tags, 'year'); // the writer's own words
   const own = ownDate(cal, tags)?.year ?? ownYearAlone(cal, tags);
   return own === null ? val(tags, 'year') : yearText(cal, own);
 }
@@ -332,4 +333,15 @@ export function wordsFor(from: CalendarEngine, to: CalendarEngine, tags: Tag[]):
   const text = from.isCount ? year.value : yearToField(from, tags);
   const now: Tag = to.isCount ? { type: 'year', value: text, ...(year.era ? { era: year.era } : {}) } : yearTag(to, text, year.era);
   return tags.map((t) => (t === year ? { ...now, ...(t.calendar ? { calendar: t.calendar } : {}) } : t));
+}
+
+/** As `wordsFor`, for calendars with no days in common: there and back, the tags are the same again. */
+export function keptWords(from: CalendarEngine, to: CalendarEngine, tags: Tag[]): Tag[] {
+  const out = wordsFor(from, to, tags);
+  const i = tags.findIndex((t) => t.type === 'year');
+  if (i < 0 || out === tags || to.isCount) return out;
+  const text = from.isCount ? tags[i].value.trim() : yearToField(from, tags);
+  // a calendar can write the same year in other words, such as by its name or with "BC". The writer's words stay then
+  if (yearToField(to, [out[i]]) === text) return out;
+  return out.map((t, n) => (n === i ? { ...t, value: text, typed: true } : t));
 }
