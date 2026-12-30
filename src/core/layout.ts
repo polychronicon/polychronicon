@@ -3,6 +3,7 @@
 // x: dated entries sit exactly at their date (x = (day - origin) * pxPerDay).
 //    Undated entries sit between their nearest dated ancestor and descendant, spread by
 //    how many steps away they are; with no dated neighbours they are spaced by order.
+//    One without a connection either stands in a row before the first date; see `looseRow`.
 // y: lanes above and below the axis. Connected cards that follow each other form a line, and a
 //    line has one row; see `placeLanes`.
 
@@ -306,6 +307,21 @@ function computeX(input: LayoutInput, order: string[], scale: TimeScale): { xs: 
 }
 
 /**
+ * Where cards without a date and without a connection stand by themselves: side by side before the first date, the one that was made
+ * last next to it. Without any date they begin where the line does. `loose`: in the order in which they were made. `taken`: where
+ * cards are that were put in the row, which the others leave free.
+ */
+function looseRow(loose: string[], taken: number[], hasDates: boolean): Map<string, number> {
+  const spots: number[] = [];
+  for (let k = hasDates ? 1 : 0; spots.length < loose.length; k++) {
+    const x = (hasDates ? -k : k) * STEP_PX;
+    if (!taken.some((t) => Math.abs(t - x) < CARD_W + H_GAP)) spots.push(x);
+  }
+  if (hasDates) spots.reverse();
+  return new Map(loose.map((id, i) => [id, spots[i]]));
+}
+
+/**
  * Room needed between two consecutive dates so that undated entries strung between
  * them get a card's width each (compact scale only): for each of those, the dated entries around it and how many cards share the stretch.
  */
@@ -527,6 +543,16 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     if (!m) return false;
     return !autoLayout || !!m.pinned || isLoose(id);
   };
+
+  if (!input.asBefore) {
+    const loose = graph.ids.filter((id) => dayOf(id) === null && isLoose(id) && !held(id));
+    // The row is the one nearest to the line. A hidden card keeps its spot there too.
+    const inRow = Object.entries(manual).filter(([id, m]) => (!graph.preds.has(id) || (isLoose(id) && dayOf(id) === null)) && mirrorLane(m.lane, align) === clampLane(0, align));
+    for (const [id, x] of looseRow(loose, inRow.map(([, m]) => placeX(scale, m)), hasDates)) {
+      autoX.set(id, x);
+      autoOwn.set(id, x);
+    }
+  }
 
   // The dates on both sides of a card. Where the one before is later than the one after, a connection runs against the dates.
   const { at, to } = nearestDates(graph, dayOf, order);

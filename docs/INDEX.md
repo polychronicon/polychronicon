@@ -125,6 +125,8 @@ counts.
 *   Never set `current` while drawing: a redraw can show an older project. H "The badge that stayed on "Unsaved""
 *   Look for the gap in time too. A command that waits for a file or a question has the same gap, for seconds. H
     "Lessons so far"
+*   **The calendar editor keeps its changes until "Done", so closing asks it** (`onLeaving` in `useProject.ts`, one window at a time). It answers with what closing needs, or "stay". The window close waits for it (`CloseState.stay`, `waitForMe`). A new window that holds changes back registers there. An error in what it answers leaves everything open: the page's default answer would close the window.
+    `docs/handover/2026-12-30-closing-calendar.md`
 *   Every editor passes its text on (`useHandOver`) before a save, closing, undo, a command, or leaving a view. D
     "Handing over typed text"
 *   **An editor that passes its text on by itself (timer, blur, going away) uses the `pass` that `useHandOver` returns.** An error then counts as a
@@ -332,6 +334,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `timelineView` takes care of. Rules, reasons, and five choices not seen by the author yet: `docs/handover/2026-12-29-auto-arrange.md`
 *   **The places of cards** come from `src/core/places.ts`: `keepPlaces` runs on every change through the `store` of `App.tsx`, and `layoutOf` is the one way to a layout. Never read `tDay` of a place alone: use `placeX` and
     `placeAt`. The place of a dated card counts only with `offDate`. Whether a card stands on the wrong side is told by `own`, never by `x`. `docs/handover/2026-12-30-free-placement.md`
+*   **Cards without a date and without a connection stand in a row before the first date** (`looseRow` in `layout.ts`), the oldest at the left; without any date, from the start of the line. With auto-arrange off a
+    new one takes the next free spot further left, as no card moves. Where the row does not fit, opening and "Fit" begin at the first date and leave the row out of the zoom through time (`looseBefore` in `App.tsx`). "Re-arrange" by hand leaves loose cards with a place. A label of the axis can reach past the counted stretch, and the "undated" words make way for it. `docs/handover/2026-12-30-loose-cards.md`
 *   **A connection moves no card that has a place,** but for the small step beside a card of the same date. A card that stands elsewhere gets no room made for it (`away` in `layout.ts`); one without a place gets the one where it showed. A small step that covers a card placed by hand changes no row, and lies under it (`stepped`). **Connections never move the years by hand:** `keepRoom` writes the room on the line into `timeline.json` (`room`); a restored version brings its own (`withItsLine`), and "Re-arrange" drops it. `docs/handover/2026-12-30-cards-stay.md`
 *   **In free placement what is on the screen is `shownLayout`, not `layoutOf`:** cards stand at `project.free`, in pixels, and the line of years is moved from them by `view.lineAt`. So a place on the screen is no date there,
     and `scale` belongs to the line only. Every command that puts a card somewhere writes to the set that shows. The same file, "Free placement"

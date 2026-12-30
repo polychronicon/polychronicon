@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { holdsNews, secondOf } from '../src/core/synced';
 import type { About, Files } from '../src/core/versionFiles';
 import { type Box, openingPlace, toRemember } from '../src/core/windowPlace';
-import type { Flushed, Written } from '../src/platform/api';
+import type { CloseState, Flushed, Written } from '../src/platform/api';
 import { atomicWrite, inside, readProject } from './files';
 import { addVersion, listVersions, openVersion, readStored, versionsOfEntry } from './history';
 import { copyOldSettings } from './oldSettings';
@@ -184,9 +184,10 @@ function createWindow() {
     if (closing) return;
     closing = true;
     void (async () => {
-      const about = ask<{ unsaved: boolean; name: string }>(w, 'app:close-request', 'app:close-state');
+      // the page can ask the writer something first; `waitForMe` stops the clock then
+      const about = ask<CloseState>(w, 'app:close-request', 'app:close-state');
       const state = await Promise.race([about.reply, about.late(3000).then(() => undefined)]);
-      const action = state?.unsaved ? await askUnsaved(w, state.name, 'window') : 'save';
+      const action = state?.stay ? 'cancel' : state?.unsaved ? await askUnsaved(w, state.name, 'window') : 'save';
       if (action === 'cancel' || !(await saveFirst(w, action === 'save'))) {
         closing = false;
         quitting = false;

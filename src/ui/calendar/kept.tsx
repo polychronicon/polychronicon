@@ -12,7 +12,12 @@ export interface KeptText {
   counts: string;
   /** opens the section with this field */
   go: () => void;
+  /** not the text of one field: `why` says all of it */
+  whole?: boolean;
 }
+
+/** under this name the steps of a new calendar say that something was typed in them */
+export const STEPS = 'new steps';
 
 interface Kept {
   /** by field: the place in the editor, and the name of the field there */
@@ -143,6 +148,7 @@ export function useTyped(id: string | null, shown: string, use: (text: string) =
 /** Asks before texts that can't be saved are gone. */
 export function AskKept({ list, say, onLeave, onBack }: { list: KeptText[]; say: string; onLeave: () => void; onBack: () => void }) {
   const one = list.length === 1;
+  const whole = list.some((x) => x.whole);
   return (
     <div
       className="modal-backdrop"
@@ -153,7 +159,7 @@ export function AskKept({ list, say, onLeave, onBack }: { list: KeptText[]; say:
       }}
     >
       <div className="modal" role="alertdialog" aria-label="Not saved" data-testid="kept-question">
-        <div className="modal-title">{one ? 'What is in one field can’t be saved' : `What is in ${list.length} fields can’t be saved`}</div>
+        <div className="modal-title">{whole ? 'Something here can’t be saved' : one ? 'What is in one field can’t be saved' : `What is in ${list.length} fields can’t be saved`}</div>
         <ul className="kept-list">
           {list.slice(0, 6).map((x, i) => (
             <li key={i}>
@@ -162,7 +168,7 @@ export function AskKept({ list, say, onLeave, onBack }: { list: KeptText[]; say:
           ))}
           {list.length > 6 && <li>And {list.length - 6} more.</li>}
         </ul>
-        <p className="small muted">A calendar has no place for {one ? 'these words' : 'such words'}. They are gone when you go on.</p>
+        <p className="small muted">{whole ? 'It is gone when you go on.' : `A calendar has no place for ${one ? 'these words' : 'such words'}. They are gone when you go on.`}</p>
         <div className="modal-actions">
           <button onClick={onLeave} data-testid="kept-leave">
             {say}
@@ -176,7 +182,7 @@ export function AskKept({ list, say, onLeave, onBack }: { list: KeptText[]; say:
             }}
             data-testid="kept-back"
           >
-            {one ? 'Back to the field' : 'Back to the first'}
+            {whole ? 'Back to the editor' : one ? 'Back to the field' : 'Back to the first'}
           </button>
         </div>
       </div>

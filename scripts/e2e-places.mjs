@@ -661,5 +661,91 @@ assert.deepEqual(await standing(), anew, 'as auto-arrange has them');
 await app.close();
 step('“Re-arrange” works out the room on the line anew');
 
+// 12. The first and the last year stay written while cards without a date stand before and after them, and no “undated” lies on a year
+for (const k of ['b', 'c', 'e']) await fs.rm(path.join(over, 'entries', `card-${k}--${k}.md`), { force: true });
+for (const [k, y] of Object.entries({ a: 1000, d: 1010, f: null, u: null })) await fs.writeFile(path.join(over, 'entries', `card-${k}--${k}.md`), entry(k, y));
+await connections(['ad', 'df'], {});
+await open();
+const written = () =>
+  win.evaluate(() => {
+    const box = (e) => e.getBoundingClientRect();
+    const labels = [...document.querySelectorAll('.axis .tick-label:not(.undated-label)')];
+    const on = (m) => labels.filter((l) => box(l).left < box(m).right && box(l).right > box(m).left).map((l) => l.textContent);
+    return { years: labels.map((l) => l.textContent.trim()), covered: [...document.querySelectorAll('.undated-label')].flatMap(on) };
+  });
+/** zoom the view or the time, with the card of an end in the middle */
+const zoom = async (t, clicks, view) => {
+  await bring(t);
+  const c = await card(t).boundingBox();
+  const tl = await at('timeline').boundingBox();
+  await win.mouse.move(c.x, tl.y + 30);
+  if (view) await win.keyboard.down('Control');
+  for (let i = 0; i < Math.abs(clicks); i++) {
+    await win.mouse.wheel(0, Math.sign(clicks) * -100);
+    await settle(60);
+  }
+  if (view) await win.keyboard.up('Control');
+  await settle();
+  await bring(t);
+};
+for (const axis of ['Middle', 'Axis top', 'Bottom']) {
+  await win.getByRole('button', { name: axis, exact: true }).click();
+  for (const scale of ['Compact', 'True scale']) {
+    await win.getByRole('button', { name: scale, exact: true }).click();
+    await fit();
+    for (const [t, year] of [['Card a', '1000'], ['Card d', '1010']]) {
+      // as it opens, far out and far in as the view goes, and with more time on the screen and less
+      for (const [clicks, view] of [[0, true], [-20, true], [8, true], [20, true], [-8, true], [3, false], [-3, false]]) {
+        await zoom(t, clicks, view);
+        const now = await written();
+        const where = `${axis}, ${scale}, ${t}, ${view ? 'view' : 'time'} ${clicks}`;
+        assert.ok(now.years.includes(year), `${where}: ${year} is written, not only ${now.years}`);
+        assert.deepEqual(now.covered, [], `${where}: “undated” lies on no year`);
+      }
+    }
+  }
+}
+await app.close();
+step('the first and the last year stay written beside cards without a date');
+
+// 13. A long row of cards without a date: opening and “Fit” begin at the story, and “Fit” zooms the time as without them
+const row = path.join(base, 'Row');
+const rowOf = async (loose, scaleMode) => {
+  await fs.rm(row, { recursive: true, force: true });
+  await fs.mkdir(path.join(row, 'entries'), { recursive: true });
+  const cards = { a: 1000, b: 1100, c: 1200, ...Object.fromEntries(Array.from({ length: loose }, (_, i) => [`u${String(i).padStart(3, '0')}`, null])) };
+  for (const [k, y] of Object.entries(cards)) await fs.writeFile(path.join(row, 'entries', `card-${k}--${k}.md`), entry(k, y));
+  await fs.writeFile(path.join(row, 'project.json'), JSON.stringify({ ...sampleSettings, view: { ...sampleSettings.view, autoLayout: true, scaleMode, pxPerDay: 1 } }, null, 2) + '\n');
+  await launch(row);
+  await at('open-project').click();
+  await win.waitForSelector('.card');
+  await settle(900);
+};
+/** the first date is in sight, and with cards before it, one of them too */
+const storyInSight = async (loose, where) => {
+  const tl = await at('timeline').boundingBox();
+  const c = await card('Card a').boundingBox();
+  assert.ok(c.x >= tl.x && c.x + c.width <= tl.x + tl.width, `${where}: the first date is in sight, at ${Math.round(c.x - tl.x)} of ${Math.round(tl.width)}`);
+  if (!loose) return;
+  const n = await card(`Card u${String(loose - 1).padStart(3, '0')}`).boundingBox();
+  assert.ok(n.x + n.width > tl.x && n.x < c.x, `${where}: the newest card without a date is beside it`);
+};
+for (const scaleMode of ['compact', 'true']) {
+  const zooms = [];
+  for (const loose of [0, 3, 10, 200]) {
+    await rowOf(loose, scaleMode);
+    await storyInSight(loose, `${scaleMode}, ${loose} loose, opened`);
+    await win.getByRole('button', { name: 'Fit', exact: true }).click();
+    await settle(500);
+    await storyInSight(loose, `${scaleMode}, ${loose} loose, after “Fit”`);
+    await save();
+    zooms.push((await json(row, 'project.json')).view.pxPerDay);
+    await app.close();
+  }
+  assert.deepEqual(zooms, zooms.map(() => zooms[0]), `${scaleMode}: “Fit” zooms the time the same with and without them`);
+  if (scaleMode === 'compact') assert.ok(zooms[0] < 1, 'and it did zoom out for the dates');
+}
+step('a long row of cards without a date does not push the story out of sight');
+
 assert.deepEqual(errors, [], 'no renderer errors');
 console.log('E2E PLACES PASSED');

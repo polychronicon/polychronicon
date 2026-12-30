@@ -163,6 +163,15 @@ const joinPath = (a: string, b: string) => `${a.replace(/[\\/]+$/, '')}/${b}`;
 
 /** the furthest out that "Fit" zooms the view */
 const FIT_SCALE = 0.7;
+/** The cards without a date and a connection that stand before the first date, unless the writer put them in another row. */
+function looseBefore(p: Project, { pos, hasDates, scale, originDay }: LayoutResult): Set<string> {
+  if (p.view.free || !hasDates) return new Set();
+  const v = timelineView(p);
+  const linked = new Set([...v.links, ...v.bridges].flatMap((c) => [c.source, c.target]));
+  const dayOf = ops.dayOfFn(p);
+  const [row, first] = [clampLane(0, p.view.axisAlign), scale.dayToX(originDay)];
+  return new Set([...pos].flatMap(([id, q]) => (!linked.has(id) && dayOf(id) === null && (!q.held || q.lane === row) && q.x + CARD_W <= first ? [id] : [])));
+}
 
 /** All entries in timeline order. Sorted again only when a date, a connection or the set of entries changes, not while typing. */
 function useTimelineOrder(p: Project): string[] {
@@ -518,10 +527,29 @@ function Workspace({
       // In free placement the writer can have put the cards by the line, so opening leaves that as it was.
       if (p.view.scaleMode === 'true' && !(free && opening)) px = zoomToFit(days, W) ?? px;
       // In the compact scale only out, and only when the cards are wider than the view at its smallest. Opening keeps the zoom.
-      else if (limited(p) && !opening) px = zoomToShow(zoomInput(p), px, (W - 80) / FIT_SCALE);
+      // Cards without a date before the first one don't count: no zoom through time makes their row shorter.
+      else if (limited(p) && !opening) {
+        const input = zoomInput(p);
+        const loose = looseBefore(p, layoutFor(p, px));
+        const layoutAt = (at: number) => {
+          const l = input.layoutAt(at);
+          return { ...l, pos: new Map([...l.pos].filter(([id]) => !loose.has(id))) };
+        };
+        px = zoomToShow({ ...input, layoutAt }, px, (W - 80) / FIT_SCALE);
+      }
       const half = axisHalfAt(p, 1);
       const l = layoutFor(p, px, p.view.autoLayout, half);
-      const xs = [...l.pos.values()];
+      let xs = [...l.pos.values()];
+      let across = xs.map((q) => q.x); // where cards begin, for the width to show
+      // A row of such cards that is too long for the view does not push the story out of it: the view begins at the first date, or at
+      // another card left of that, with room for the newest card of the row beside it.
+      const row = looseBefore(p, l);
+      if (row.size && (Math.max(...across) + CARD_W - Math.min(...across)) * FIT_SCALE > W - 80) {
+        const rest = [...l.pos].flatMap(([id, q]) => (row.has(id) ? [] : [q]));
+        const left = Math.min(l.scale.dayToX(l.originDay), ...rest.map((q) => q.x)) - STEP_PX;
+        across = [left, ...rest.map((q) => q.x)];
+        xs = rest.filter((q) => q.x < left + (W - 80) / FIT_SCALE); // only what is in the width shown counts for the height
+      }
       const a = free ? 'middle' : p.view.axisAlign;
       let lineAt = p.view.lineAt;
       const yFor = (minY: number, maxY: number, scale: number) =>
@@ -529,8 +557,8 @@ function Workspace({
       if (!xs.length) {
         setViewport({ x: 120, y: yFor(0, 0, 1), scale: 1 });
       } else {
-        const minX = Math.min(...xs.map((q) => q.x));
-        const maxX = Math.max(...xs.map((q) => q.x + CARD_W));
+        const minX = Math.min(...across);
+        const maxX = Math.max(...across) + CARD_W;
         const minY = Math.min(...xs.map((q) => q.y), free ? Infinity : -half);
         const maxY = Math.max(...xs.map((q) => q.y + CARD_H), free ? -Infinity : half);
         // the line begins where it does otherwise, or at the first card when that is out of sight
@@ -1625,6 +1653,7 @@ function Workspace({
         <CalendarEditor
           project={project}
           initial={calendarsOpen || undefined}
+          onLeaving={store.onLeaving}
           onApply={(cals, matches, view) => {
             applyCalendarEdits(cals, matches, view);
             setCalendarsOpen(null);

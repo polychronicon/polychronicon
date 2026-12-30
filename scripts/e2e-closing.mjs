@@ -767,5 +767,354 @@ const left10 = await newInTrash();
 for (const text of ['in the app: Not shown: the app', 'in the file: Gone: the file']) assert.ok(left10.includes(text), text);
 step('the app is gone from the screen while it asks: it can still be closed, says that not all is saved, and both texts are kept');
 
+// 11. The calendar editor keeps its changes until "Done". Closing the window, the app or the project asks first.
+{
+  const dir = path.join(base, 'Draft');
+  const env2 = { ...env, POLYCHRONICON_TEST_DIR: dir, POLYCHRONICON_USER_DATA: path.join(base, 'ud-draft') };
+  let app, win;
+  const open = async () => {
+    app = await electron.launch({ args: ['.', '--no-sandbox'], env: env2 });
+    win = await app.firstWindow();
+    win.setDefaultTimeout(10_000);
+    win.on('pageerror', (e) => errors.push(String(e)));
+    await app.evaluate(({ dialog }) => {
+      Object.assign(globalThis, { __answers: [], __asked: [] });
+      dialog.showMessageBox = async (...args) => {
+        globalThis.__asked.push(args.find((a) => a && a.buttons).message);
+        return { response: globalThis.__answers.shift() ?? 2, checkboxChecked: false };
+      };
+    });
+  };
+  const at = (id) => win.getByTestId(id);
+  const editor = () => at('calendar-editor');
+  const question = () => at('draft-question');
+  const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+  const closeWindow = () => app.evaluate(({ BrowserWindow }) => void setTimeout(() => BrowserWindow.getAllWindows()[0].close(), 0));
+  const quitApp = () => app.evaluate(({ app }) => void setTimeout(() => app.quit(), 0));
+  const gone = async (how) => {
+    const end = app.waitForEvent('close', { timeout: 15_000 });
+    await how();
+    await end;
+  };
+  // the editor covers the toolbar, so the project menu is reached by the keyboard only, and here without it
+  const closeProjectNow = async () => {
+    await at('project-menu').dispatchEvent('click');
+    await at('close-project').dispatchEvent('click');
+  };
+  const calendar = async () => JSON.parse(await fs.readFile(path.join(dir, 'project.json'), 'utf8')).calendars[0];
+  const openEditor = async () => {
+    await win.locator('.timeline').click({ position: { x: 30, y: 30 } });
+    await at('open-calendars').click();
+    await editor().waitFor();
+    await at('cal-item').first().click();
+  };
+  /** typed, and the field is not left */
+  const rename = (name) => at('cf-name').fill(name);
+  const back = async () => {
+    await at('draft-back').click();
+    await question().waitFor({ state: 'detached' });
+    await win.waitForTimeout(400);
+  };
+  const reopenProject = async () => {
+    await at('open-project').click();
+    await win.waitForSelector('.card');
+  };
+
+  await open();
+  await at('new-sample').click();
+  await win.waitForSelector('.card');
+  const first = (await calendar()).name;
+
+  // nothing changed: nothing is asked
+  await openEditor();
+  await closeProjectNow();
+  await at('open-project').waitFor();
+  await reopenProject();
+  await openEditor();
+  await gone(closeWindow);
+  assert.equal((await calendar()).name, first);
+  step('the calendar editor without changes: closing the project or the window asks nothing');
+
+  // the window: back, drop, save
+  await open();
+  await reopenProject();
+  await openEditor();
+  await rename('Not left yet');
+  await closeWindow();
+  await question().waitFor();
+  await closeWindow(); // twice
+  await win.waitForTimeout(16_000); // longer than any time the app waits for the page: 3, 8 and 15 seconds
+  assert.deepEqual([await windows(), await question().count(), await app.evaluate(() => globalThis.__asked.length)], [1, 1, 0]);
+  assert.equal((await calendar()).name, first, 'nothing is saved before the answer');
+  await win.screenshot({ path: path.join(base, 'closing-calendar.png') });
+  await win.keyboard.press('Control+s'); // saving goes on while the question is up
+  await back();
+  assert.equal(await at('cf-name').inputValue(), 'Not left yet');
+  await quitApp();
+  await question().waitFor();
+  await win.keyboard.press('Escape'); // the same as back
+  await question().waitFor({ state: 'detached' });
+  await win.waitForTimeout(400);
+  assert.deepEqual([await windows(), await editor().count()], [1, 1]);
+  await closeWindow();
+  await question().waitFor();
+  await at('cal-done').evaluate((b) => b.focus());
+  assert.equal(await at('cal-done').evaluate((b) => document.activeElement === b), false, 'nothing behind the question takes the focus');
+  await gone(() => at('draft-drop').click());
+  assert.equal((await calendar()).name, first);
+  await open();
+  await reopenProject();
+  await openEditor();
+  await rename('Saved at closing');
+  await closeWindow();
+  await question().waitFor();
+  await gone(() => at('draft-save').click());
+  assert.equal((await calendar()).name, 'Saved at closing');
+  step('closing the window or quitting asks, also with the field not left: back stays, without them drops, save writes; no other box, and closing twice asks once');
+
+  // the project: back, drop, save
+  await open();
+  await reopenProject();
+  await openEditor();
+  await rename('For the project');
+  await closeProjectNow();
+  await question().waitFor();
+  await closeProjectNow();
+  await back();
+  assert.deepEqual([await editor().count(), await at('open-project').count()], [1, 0]);
+  await closeProjectNow();
+  await at('draft-drop').click();
+  await at('open-project').waitFor();
+  assert.equal((await calendar()).name, 'Saved at closing');
+  await reopenProject();
+  await openEditor();
+  await rename('For the project');
+  await closeProjectNow();
+  await at('draft-save').click();
+  await at('open-project').waitFor();
+  assert.equal((await calendar()).name, 'For the project');
+  assert.equal(await app.evaluate(() => globalThis.__asked.length), 0);
+  step('closing the project asks too: back, without them, save');
+
+  // the window closes while the project asks
+  await reopenProject();
+  await openEditor();
+  await rename('Both at once');
+  await closeProjectNow();
+  await question().waitFor();
+  await closeWindow();
+  await win.waitForTimeout(600);
+  assert.equal(await question().count(), 1);
+  await gone(() => at('draft-save').click());
+  assert.equal((await calendar()).name, 'Both at once');
+  step('the window closes while closing the project asks: one question, one answer for both');
+
+  // texts that a calendar can't use: in the same question, or in the editor's own when nothing else was changed
+  await open();
+  await reopenProject();
+  await openEditor();
+  await at('cal-section-year').click();
+  const days = () => at('cf-items').locator('tbody tr').nth(0).locator('input.cf-num');
+  await days().fill('ten');
+  await closeWindow();
+  await at('kept-question').waitFor();
+  assert.equal(await question().count(), 0);
+  await at('kept-back').click();
+  assert.equal(await days().inputValue(), 'ten');
+  await closeProjectNow();
+  await at('kept-question').waitFor();
+  await at('kept-leave').click();
+  await at('open-project').waitFor();
+  await reopenProject();
+  await openEditor();
+  await at('cal-section-year').click();
+  await days().fill('ten');
+  await days().press('Tab');
+  while (await at('cf-items').getByTitle('Remove').count()) await at('cf-items').getByTitle('Remove').first().click(); // a calendar with a fault
+  await at('cf-add-month').click();
+  await days().fill('many');
+  await days().press('Tab');
+  await at('cal-cancel').click(); // the editor's own question is up when the window closes
+  await at('kept-question').waitFor();
+  await closeWindow();
+  await question().waitFor();
+  assert.equal(await at('kept-question').count(), 0, 'one question');
+  assert.match(await question().innerText(), /“many” is not a number\./);
+  await back();
+  await at('cal-section-year').click();
+  while (await at('cf-items').getByTitle('Remove').count()) await at('cf-items').getByTitle('Remove').first().click();
+  await closeWindow();
+  await question().waitFor();
+  assert.match(await question().innerText(), /\d+ faults?\./);
+  await gone(() => at('draft-save').click());
+  assert.deepEqual((await calendar()).structure.items, []);
+  step('texts that can’t be used stand in the same one question, and a calendar with a fault can be saved');
+
+  // the steps of a new calendar: untouched they ask nothing, and what was typed in them does not go without a word
+  const steps = async () => {
+    await openEditor();
+    await at('cal-new').click();
+    await at('tpl-wizard').click();
+  };
+  const unfinished = async (name) => {
+    await at('kept-question').waitFor();
+    assert.match(await at('kept-question').innerText(), new RegExp(`The new calendar “${name}” is not finished\\.`));
+  };
+  await open();
+  await reopenProject();
+  await steps();
+  await at('wz-next').click();
+  await gone(closeWindow);
+  await open();
+  await reopenProject();
+  await steps();
+  await at('wz-name').fill('Harbour'); // not left
+  await closeWindow();
+  await unfinished('Harbour');
+  await at('kept-back').click();
+  assert.equal(await at('wz-name').inputValue(), 'Harbour');
+  await at('wz-shape').getByText('No years: a running count').click();
+  await at('cal-cancel').click();
+  await unfinished('Harbour');
+  await at('kept-back').click();
+  await at('cal-done').click();
+  await unfinished('Harbour');
+  await at('kept-back').click();
+  await closeProjectNow();
+  await unfinished('Harbour');
+  await at('kept-leave').click();
+  await at('open-project').waitFor();
+  await reopenProject();
+  await steps();
+  await at('wz-name').fill('Harbour');
+  while (!(await at('wz-create').count())) await at('wz-next').click();
+  await at('wz-create').click(); // no question: this is the end of the steps
+  await at('cal-item').filter({ hasText: 'Harbour' }).waitFor();
+  await at('cal-new').click();
+  await at('tpl-wizard').click();
+  await at('wz-name').fill('Second');
+  await closeWindow();
+  await question().waitFor(); // now the editor has changes too: one question
+  assert.match(await question().innerText(), /The new calendar “Second” is not finished\./);
+  await gone(() => at('draft-drop').click());
+  step('what was typed in the steps of a new calendar is asked about, in the same question; untouched steps ask nothing');
+
+  // the calendars can't be applied: nothing closes, the editor keeps the changes
+  const saveThatFails = () =>
+    at('draft-save').evaluate((b) => {
+      const now = Date.now;
+      Date.now = () => {
+        throw new Error('made for the test');
+      };
+      b.click();
+      setTimeout(() => (Date.now = now), 200);
+    });
+  const leftOpen = async () => {
+    await at('toasts').getByText(/left open.*made for the test/).first().waitFor();
+    await win.waitForTimeout(1500);
+    assert.deepEqual([await windows(), await editor().count(), await at('open-project').count(), await at('cf-name').inputValue()], [1, 1, 0, 'Does not apply']);
+  };
+  await open();
+  await reopenProject();
+  await openEditor();
+  await rename('Does not apply');
+  await closeWindow();
+  await question().waitFor();
+  await saveThatFails();
+  await leftOpen();
+  await closeProjectNow();
+  await question().waitFor();
+  await saveThatFails();
+  await leftOpen();
+  await closeProjectNow();
+  await at('draft-drop').click();
+  await at('open-project').waitFor();
+  await reopenProject();
+  await openEditor();
+  await rename('Does not apply');
+  await closeWindow();
+  await gone(() => at('draft-drop').click());
+  step('calendars that can’t be applied leave the window and the project open, with a message; without them still closes');
+
+  // a save that failed is made up for before the question comes up
+  const crown = async () => {
+    const names = await fs.readdir(path.join(dir, 'entries'));
+    return path.join(dir, 'entries', names.find((x) => x.startsWith('the-first-crown')));
+  };
+  const retitle = async (text) => {
+    await win.locator('.timeline').click({ position: { x: 30, y: 30 } });
+    await win.locator('.card', { hasText: 'Crown' }).first().click();
+    await at('entry-title').fill(text);
+    await at('entry-title').press('Tab');
+  };
+  await fs.rm(dir, { recursive: true });
+  await open();
+  await at('new-sample').click();
+  await win.waitForSelector('.card');
+  await win.waitForTimeout(1200);
+  // as in part 10: the project can't be turned into its files for a while
+  await win.evaluate(() => {
+    const was = JSON.stringify;
+    window.__mend = () => (JSON.stringify = was);
+    JSON.stringify = (x, ...rest) => {
+      if (x?.format === 'polychronicon-project') throw new Error('made for the test');
+      return was(x, ...rest);
+    };
+  });
+  await retitle('The First Crown (not yet)');
+  await win.waitForFunction(() => document.querySelector('[data-testid="save-state"]').textContent === 'Save failed');
+  await win.evaluate(() => window.__mend());
+  await openEditor();
+  await rename('Asked after saving');
+  await closeWindow();
+  await question().waitFor();
+  assert.match(await fs.readFile(await crown(), 'utf8'), /title: The First Crown \(not yet\)/, 'everything else is saved when the question comes up');
+  await gone(() => at('draft-drop').click());
+  step('everything else is saved before the question, also after a save that failed');
+
+  // autosave off: the calendars that are saved count as unsaved like any other change
+  await open();
+  await reopenProject();
+  await at('settings-btn').click();
+  await at('autosave-off').click();
+  await at('settings-btn').click();
+  const was = (await calendar()).name;
+  await openEditor();
+  await rename('Off, saved');
+  await closeProjectNow();
+  await answer(app, 2);
+  await at('draft-drop').waitFor();
+  await at('draft-drop').click();
+  await at('open-project').waitFor();
+  assert.deepEqual([(await calendar()).name, await app.evaluate(() => globalThis.__asked.length)], [was, 0], 'without them: nothing is unsaved, no box');
+  await reopenProject();
+  await retitle('The Second Crown');
+  await openEditor();
+  await rename('Off, not saved');
+  await closeWindow();
+  await at('draft-drop').click();
+  await win.waitForTimeout(800); // the system's box answers Cancel
+  assert.deepEqual([await windows(), await app.evaluate(() => globalThis.__asked.length), await at('cf-name').inputValue()], [1, 1, 'Off, not saved'], 'the draft is still there');
+  await closeProjectNow();
+  await at('draft-save').click();
+  await win.waitForTimeout(800);
+  assert.deepEqual([await app.evaluate(() => globalThis.__asked.length), await editor().count(), (await calendar()).name], [2, 0, was], 'the usual box, and Cancel writes nothing');
+  await answer(app, 0);
+  await gone(closeWindow);
+  assert.equal((await calendar()).name, 'Off, not saved');
+  step('autosave off: saved calendars are unsaved like any change, so the usual box follows; Cancel there loses nothing');
+
+  // a page that does not answer: closing goes on as before
+  await open();
+  await reopenProject();
+  await openEditor();
+  await rename('Never asked');
+  await answer(app, 1); // the box about a save that takes long: close without saving
+  await win.evaluate(() => void setTimeout(() => { for (;;); }, 100));
+  await win.waitForTimeout(500);
+  await gone(closeWindow);
+  step('a page that does not answer: the window closes as before');
+}
+
 assert.deepEqual(errors, [], errors.join('\n'));
 console.log('E2E CLOSING PASSED');
