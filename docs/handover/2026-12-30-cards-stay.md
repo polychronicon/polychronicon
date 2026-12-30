@@ -19,7 +19,7 @@ Projects of 1.0.1: cards without a date stand where 1.0.1 had them. A dated card
 **A card with a 📌** stays where it was put, also with auto-arrange on: that is decided. Between two dates that clash it was pulled beside a card that had made room, like the card of point 2; that is repaired too.
 It still makes the small step beside a card of the same date. Pinning saves the card's own place, not where it is drawn (`App.tsx`), so without that step a card would jump when it is pinned.
 
-## Open, waiting for the author
+## The small step over a card placed by hand
 
-1.  In the compact view, a connection that puts a card without a date between two dates *in order* widens that gap, although the card stands elsewhere. Later cards and the line move.
-2.  A card that makes its small step can come to cover a card placed by hand, which then changes its row.
+Decided by the author: neither card changes row, and the card at its own place lies on top. `byStep` in `placeLanes` leaves the rows where the two would not cover each other at their places, and
+`NodePos.stepped` says which card stepped aside. Drawing that one underneath is still to be built (`Timeline.tsx`), so until then the order of the drawing is that of the layout.
