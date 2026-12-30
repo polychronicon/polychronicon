@@ -19,3 +19,8 @@ dates. The guide has a check in its part `hiding`.
 
 1.  **A date of a matched calendar goes first, also when only a part of it can be read.** The card shows what was typed, "99 Highsun 2950", and stands at Highsun
     2950. Other way, as before: the whole date wins. The writer then sees the card jump to a day that stands in none of their dates.
+
+`e2e-mistakes`, `e2e-calendars`, `e2e-layout` and the guide's part `hiding` passed. Not tried: a Mac.
+
+Seen and left: the list below the fields shows, for a calendar that is not matched, the placing date counted over ("≈ Hush Moon -53", marked "not matched"),
+also when the entry has its own date in that calendar.
