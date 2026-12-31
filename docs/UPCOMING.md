@@ -24,6 +24,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 17 | Every level can be had in Compact, also with the wheel, and the level is remembered | New | Done |
 | 18 | Where a level would push cards out at the top or bottom, the timeline shows it in Compact | New | Done |
 | 19 | Cards far from the first date are drawn wrong at a close zoom in the true scale | Repair | Done |
+| 20 | A line between two cards of one row does not run behind a card between them | Repair | Done |
 
 ## For all points
 
@@ -101,6 +102,7 @@ The rule for all of them: **cards may run out of the window at the sides, never 
 17. **Every level in Compact.** With the wheel the marks go on when the cards can't come closer; the cards stand still then. The level that was chosen comes back after closing and opening.
 18. **Never out at the top or bottom.** When a level would push cards out there in the true scale, that level is shown in Compact, with a short message. At the next level that fits, the preferred view comes back. The same holds
     when the true scale is chosen at a level where the cards would not fit. The wheel in the true scale, "Fit" and opening a project do not switch the view.
+20. **No line behind a card of the same row.** Compact keeps a card in line where it was put between two others (16). A connection that passes such a card runs level below the row, or above it for rows above the line of years.
 
 ## Decided when the points were built
 
@@ -168,6 +170,7 @@ the handover of that piece, under "Choices" or "Small choices".
 | 17 | The wheel goes on through the levels when the cards can't come closer | It stops there, as before: centuries can only be had from the menu, and one step in jumps back |
 | 18 | The preferred view comes back at the next level that fits | Compact stays until the writer chooses another view |
 | 18 | Choosing the true scale where the cards don't fit follows the same rule | It is switched on, with cards out of sight |
+| 20 | The line goes round the card, close to the row | The card goes a row lower when it has such a connection: then it is not in line with the others |
 | | A restored entry brings its calendar back when that is gone | Its date gets a sign and no place, or is read in the main calendar of now and moves |
 
 ## Order of work
