@@ -8,6 +8,13 @@ import type { ManualPos } from './model';
 /** Does the layout show cards beside their own places? */
 export const isSideBySide = (l: LayoutResult) => l.scale.mode === 'compact' && !l.free;
 
+/** Between the line of years and the first row in the compact scale: with less, the lines to the dates would lie almost flat. */
+export const ROOM_FOR_LINES = 72;
+/** This close to its date, in screen px, a dragged card catches on it. */
+export const CATCH = 24;
+/** From here on the line from a card to its date is drawn in full, in screen px. It fades towards `CATCH`. */
+const FAR = 120;
+
 /** How many rows of cards fit in `height`, which is without the line of years and what is beside it. At least one. */
 export const rowsIn = (height: number) => Math.max(1, Math.floor((height + ROW_H - CARD_H) / ROW_H));
 
@@ -80,6 +87,30 @@ export function rowAt(l: LayoutResult, y: number, align: AxisAlign, axisHalf: nu
   if (!isSideBySide(l) || l.fits === undefined) return row;
   const { above, below } = extent([...l.pos].flatMap(([id, q]) => (without.has(id) ? [] : [q.lane])));
   return row < 0 ? Math.max(row, -Math.max(1, above, l.fits - below)) : Math.min(row, Math.max(1, below, l.fits - above) - 1);
+}
+
+/**
+ * The line from a card to its date, on the screen; null when there is none to draw. `view` is where the cards stand on the screen, and
+ * `axisY` the line of years. It begins at the point of the edge that is nearest to the date. `shown`: 0 is gone, 1 is in full.
+ */
+export function lineToDate(
+  { x, y, dateX }: { x: number; y: number; dateX?: number },
+  view: { x: number; y: number; scale: number },
+  axisY: number,
+  size: { w: number; h: number },
+): { x1: number; y1: number; x2: number; y2: number; shown: number } | null {
+  if (dateX === undefined) return null;
+  const shown = Math.min(1, (Math.abs(x - dateX) * view.scale - CATCH) / (FAR - CATCH));
+  if (shown <= 0) return null;
+  const left = view.x + x * view.scale;
+  const top = view.y + y * view.scale;
+  const bottom = top + CARD_H * view.scale;
+  if (top < axisY && bottom > axisY) return null; // the card lies on the line of years
+  const x2 = view.x + dateX * view.scale; // a card that has room begins at its date
+  const x1 = Math.max(left, Math.min(left + CARD_W * view.scale, x2));
+  const y1 = top >= axisY ? top : bottom;
+  const inSight = Math.max(x1, x2) >= 0 && Math.min(x1, x2) <= size.w && Math.max(y1, axisY) >= 0 && Math.min(y1, axisY) <= size.h;
+  return inSight ? { x1, y1, x2, y2: axisY, shown } : null;
 }
 
 const offItsDate = (q: NodePos) => q.wrong?.kind === 'date';

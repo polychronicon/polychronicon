@@ -9,7 +9,7 @@ import { orderReason, type Signs, whyWrongPlace } from '../core/mistakes';
 import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
-import { dragTo, type Move } from '../core/sideBySide';
+import { CATCH, dragTo, isSideBySide, lineToDate, type Move } from '../core/sideBySide';
 import { freePoints, lineBetween, lineTo, needsMoreBends } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
@@ -32,8 +32,6 @@ export type ContextTarget = { kind: 'canvas' } | { kind: 'entry'; id: string } |
 
 /** Distance of a pinned (top/bottom) time axis from the edge of the canvas, in screen px. */
 export const AXIS_EDGE = 46;
-/** This close to its date, in screen px, a dragged card catches on it. */
-const CATCH = 24;
 /** Room left above the highest and below the lowest card when the middle button reaches the end, in screen px. */
 const PAN_EDGE = 16;
 
@@ -97,6 +95,7 @@ export function Timeline(props: Props) {
   /** What the view is moved from: the place of the pointer, and the view at that moment. The wheel makes it begin anew. */
   const panFrom = useRef<{ x: number; y: number; view: Viewport | null }>({ x: 0, y: 0, view: null });
   const [hoverLink, setHoverLink] = useState<string | null>(null);
+  const [hoverCard, setHoverCard] = useState<string | null>(null);
   const [editingLink, setEditingLink] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<{ source: string; wx: number; wy: number } | null>(null);
   const suppressMenuUntil = useRef(0);
@@ -563,6 +562,19 @@ export function Timeline(props: Props) {
   const reach = [...written].map((t) => ({ x: dayToScreen(t.day), half: (t.label.length * 6.5) / 2 + 4 }));
   const labelsFrom = Math.min(Infinity, ...reach.map((l) => l.x - l.half));
   const labelsTo = Math.max(-Infinity, ...reach.map((l) => l.x + l.half));
+  // Side by side, a faint line goes from each card to its date
+  const faint = isSideBySide(layout)
+    ? [...layout.pos.keys()].flatMap((id) => {
+        const line = lineToDate(posOf(id)!, viewport, axisY, size);
+        return line ? [{ id, line, strong: sel.has(id) || hoverCard === id }] : [];
+      })
+    : [];
+  const faintEls = faint.map(({ id, line: { shown, ...line }, strong }) => (
+    <g key={id} className={`faint-line ${strong ? 'strong' : ''}`} opacity={shown} data-faint={id}>
+      <line {...line} />
+      <circle cx={line.x2} cy={line.y2} r={2.5} />
+    </g>
+  ));
   const tickEls = ticks.map((t, i) => {
     const sx = dayToScreen(t.day);
     return (
@@ -683,7 +695,15 @@ export function Timeline(props: Props) {
             </div>
           </foreignObject>
         )}
+        {/* the cover hides the last piece of each line */}
+        {sticky && faint.length > 0 && (
+          <>
+            <clipPath id="under-cover"><rect x={0} y={align === 'top' ? 0 : axisY - strip} width={size.w} height={align === 'top' ? axisY + strip : size.h - axisY + strip} /></clipPath>
+            <g clipPath="url(#under-cover)">{faintEls}</g>
+          </>
+        )}
       </svg>}
+      {faint.length > 0 && <svg className="axis" width={size.w} height={size.h} data-testid="faint-lines">{faintEls}</svg>}
 
       <div className="world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}>
         <svg className="edges" width={1} height={1}>
@@ -812,6 +832,7 @@ export function Timeline(props: Props) {
               selected={sel.has(e.id)}
               extraClass={connectState}
               dragging={dragged}
+              onHover={(h) => isSideBySide(layout) && setHoverCard((cur) => (h ? e.id : cur === e.id ? null : cur))}
               onPointerDown={(ev) => onPointerDownCard(ev, e.id)}
               onHandleDown={(ev) => onPointerDownHandle(ev, e.id)}
               onDoubleClick={() => props.onOpen(e.id)}
@@ -957,6 +978,7 @@ function Card(props: {
   why: string;
   dragging: boolean;
   extraClass: string;
+  onHover: (h: boolean) => void;
   onPointerDown: (e: React.PointerEvent) => void;
   onHandleDown: (e: React.PointerEvent) => void;
   onDoubleClick: () => void;
@@ -970,6 +992,8 @@ function Card(props: {
       className={`card type-${e.type} ${props.stepped ? 'stepped' : ''} ${props.selected ? 'selected' : ''} ${props.dragging ? 'dragging' : ''} ${img ? 'has-image' : ''} ${props.extraClass}`}
       style={{ left: props.x, top: props.y, width: CARD_W, height: CARD_H, backgroundImage: img ? `url("${img}")` : undefined }}
       data-entry-id={e.id}
+      onPointerEnter={() => props.onHover(true)}
+      onPointerLeave={() => props.onHover(false)}
       onPointerDown={props.onPointerDown}
       onDoubleClick={(ev) => {
         ev.stopPropagation();

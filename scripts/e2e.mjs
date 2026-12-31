@@ -447,11 +447,10 @@ await win.waitForTimeout(400);
   const near = (got, want, what) => assert.ok(Math.abs(got - want) < 0.01, `${what}: ${got} instead of ${want}`);
   const six = (d) => Array(6).fill(d);
 
-  // True scale: any two dates give the measure. Compact: each stretch between two dates has its own. The last one here
-  // has two undated cards in it, which makes it wider.
+  // Any two cards that stand at their dates give the measure. In Compact those are the first two; for a card beside its date see below.
   const stretches = {
     true: [['The Creation of the World', 'The Coming of Man', 0.4]],
-    compact: [['The First Crown', 'Mira finds the letter', 0.4], ['Mira finds the letter', 'The gates close', 0.7]],
+    compact: [['The Creation of the World', 'The Coming of Man', 0.4]],
   };
   for (const selected of [false, true]) {
     for (const mode of ['compact', 'true']) {
@@ -467,10 +466,6 @@ await win.waitForTimeout(400);
       }
       await win.waitForTimeout(200);
       assert.equal(await win.locator('.card.selected').count(), selected ? 1 : 0);
-      if (mode === 'compact') {
-        const { left } = await view();
-        assert.ok(left['The gates close'] - left['Mira finds the letter'] > 500, 'the two undated cards still widen this stretch');
-      }
       for (const [a, b, part] of stretches[mode]) {
         const start = await view();
         const cx = start.x + (start.left[a] + part * (start.left[b] - start.left[a])) * start.scale;
@@ -508,6 +503,70 @@ await win.waitForTimeout(400);
   await win.waitForTimeout(300);
 }
 step('quick zooming keeps the date under the cursor, in both scales, with and without a selected card');
+
+// Compact: a card that stands beside its date stays under the pointer. Faint lines go to the dates, and are gone where cards stand at them.
+{
+  const faint = () => win.locator('[data-testid=faint-lines] .faint-line').evaluateAll((l) => l.map((g) => {
+    const line = g.querySelector('line');
+    return { id: g.dataset.faint, shown: +g.getAttribute('opacity'), strong: g.classList.contains('strong'), x: +line.getAttribute('x1'), to: +line.getAttribute('x2'), clicks: getComputedStyle(g).pointerEvents };
+  }));
+  const level = async (name) => {
+    await win.getByTestId('scale-badge').click();
+    await win.getByTestId(`jump-${name}`).click();
+    await win.waitForTimeout(250);
+    assert.equal((await win.getByTestId('scale-badge').innerText()).trim(), `${name} · compact`, 'Compact stays on at every level');
+  };
+  const MIRA = 'Mira finds the letter';
+  const mira = card(win, MIRA);
+  const id = await mira.getAttribute('data-entry-id');
+  await reveal(MIRA);
+  await level('Centuries');
+  await reveal(MIRA);
+  const lines = await faint();
+  assert.ok(lines.length > 3 && lines.some((l) => l.id === id && l.shown === 1), `lines to the dates: ${JSON.stringify(lines)}`);
+  assert.ok(lines.every((l) => l.clicks === 'none'), 'they cannot be clicked');
+  // Mira finds the letter in 3312: the line ends there on the line of years
+  const years = await win.locator('.axis > g').evaluateAll((l) => l.flatMap((g) => {
+    const [text, mark] = [g.querySelector('.tick-label')?.textContent, g.querySelector('.tick')];
+    return mark && /^\d+$/.test(text ?? '') ? [[+text, new DOMMatrix(getComputedStyle(g).transform).e + (+mark.getAttribute('x1') || 0)]] : [];
+  }));
+  const [[y0, x0], [y1, x1]] = [years.filter(([y]) => y <= 3312).at(-1), years.find(([y]) => y > 3312)];
+  const [to, want] = [lines.find((l) => l.id === id).to, x0 + ((3312 - y0) / (y1 - y0)) * (x1 - x0)];
+  assert.ok(Math.abs(to - want) < 3, `the line of 3312 ends at ${to}, and the year is at ${want}`);
+  const cards = await win.evaluate(() => [...document.querySelectorAll('.card')].map((c) => c.getBoundingClientRect().toJSON()));
+  for (const [i, a] of cards.entries()) for (const b of cards.slice(i + 1)) assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, 'no card covers another');
+  const marks = await win.locator('.axis .tick-label').allTextContents();
+  assert.ok(marks.filter((w) => /^\d+$/.test(w)).every((w) => Number(w) % 100 === 0), `only marks of centuries: ${marks}`);
+
+  const box = await mira.boundingBox();
+  await win.mouse.move(box.x + 50, box.y + 30);
+  await win.waitForTimeout(150);
+  assert.deepEqual((await faint()).filter((l) => l.strong).map((l) => l.id), [id], 'the line of the card under the pointer is stronger');
+  await win.screenshot({ path: `${shots}/faint-lines.png` });
+  for (const [turns, by] of [[6, -120], [6, 120]]) {
+    for (let i = 0; i < turns; i++) await win.mouse.wheel(0, by);
+    await win.waitForTimeout(200);
+    const now = await mira.boundingBox();
+    assert.ok(Math.abs(now.x - box.x) < 1.5, `the card stays under the pointer: ${now.x} instead of ${box.x}`);
+  }
+  // while a card is dragged, its line goes along, and still ends at the date
+  const before = (await faint()).find((l) => l.id === id);
+  await win.mouse.down();
+  await win.mouse.move(box.x + 110, box.y + 30, { steps: 5 });
+  await win.waitForTimeout(100);
+  const moved = (await faint()).find((l) => l.id === id);
+  assert.ok(Math.abs(moved.to - before.to) < 0.5, 'the date stays');
+  await win.keyboard.press('Escape');
+  await win.mouse.up();
+  await win.waitForTimeout(150);
+  await win.mouse.move(5, 5);
+  await level('Days');
+  await reveal(MIRA);
+  assert.equal((await faint()).filter((l) => l.id === id).length, 0, 'at its date the card has no line');
+  await win.keyboard.press('f');
+  await win.waitForTimeout(300);
+}
+step('Compact shows every level; faint lines go to the dates, and the card under the pointer stays there');
 
 // The compact scale: what stands on the axis can be read, and the view stays where the writer is looking.
 {
@@ -791,7 +850,7 @@ const openScales = async () => {
   await scaleBadge.click();
   await menu.waitFor();
   return menu.locator('[data-testid^=jump-]').evaluateAll((rows) => rows.map((r) => ({
-    name: r.dataset.testid.slice(5), present: r.getAttribute('aria-current') === 'true', trueOnly: !!r.querySelector('.cm-note'),
+    name: r.dataset.testid.slice(5), present: r.getAttribute('aria-current') === 'true',
   })));
 };
 const jump = async (name) => {
@@ -871,21 +930,17 @@ for (const mode of ['compact', 'true', 'room']) {
   const scales = await openScales();
   assert.deepEqual(scales.map((s) => s.name), ['Days', 'Months', 'Years', '2 years', '5 years', 'Decades', 'Centuries', 'Millennia']);
   assert.equal(scales.filter((s) => s.present).map((s) => s.name).join(), (await scaleBadge.innerText()).split(' · ')[0], 'the present scale is ticked');
-  assert.equal(scales.some((s) => s.trueOnly), mode === 'compact', `${mode}: what only the true scale shows is named`);
   if (mode === 'compact') await win.screenshot({ path: `${shots}/scale-menu-compact.png` });
   await win.keyboard.press('Escape');
-  let switched = 0;
   for (const { name } of scales) {
-    await choose(win, `scale-${mode}`);
     await toMiddle(held, -60);
-    const note = (await openScales()).find((s) => s.name === name).trueOnly;
+    await openScales();
     const says = await jumpCentres(name, mode);
-    switched += note ? 1 : 0;
-    assert.equal(says, `${name}${note ? '' : after_[mode]}`, `${mode}: the badge after a jump to ${name}`);
+    assert.equal(says, `${name}${after_[mode]}`, `${mode}: the badge after a jump to ${name}`);
     assert.equal((await openScales()).find((s) => s.present).name, name);
     await win.keyboard.press('Escape');
   }
-  step(`${mode}: a jump to each of ${scales.length} scales${switched ? `, ${switched} of them in the true scale` : ''}, and the nearest card comes to the middle`);
+  step(`${mode}: a jump to each of ${scales.length} scales, and the nearest card comes to the middle`);
 
   // a selected card that is further away does not win. The last one stands after its date alone, so it has other scales than the middle
   for (const [far, beside] of [[held, 300], [last, 450]]) {
@@ -987,16 +1042,17 @@ assert.deepEqual(await menu.locator('[data-testid^=scale-]').evaluateAll((rows) 
 await win.keyboard.press('Escape');
 step(`Room for the lines keeps the level, no line needs extra bends (${trueBent} did in the true scale), and no mark is finer than the level`);
 
-// From the compact scale, where the badge reads the stretch under the middle, the other views take the level that it names
-await fitted('compact');
-await toMiddle(mira, 0);
-const compactSays = await says();
-assert.equal(compactSays, 'Months · compact', 'close cards: months under the middle');
-assert.equal(await view('true', 'from Compact'), 'Months');
-await fitted('compact');
-await toMiddle(mira, 0);
-assert.equal(await view('room', 'from Compact'), 'Months · room for lines');
-step('from Compact, True scale and Room for the lines keep the level that was named');
+// All three views have the same levels, and choosing another view keeps the level
+for (const name of ['Months', 'Decades', 'Centuries']) {
+  await choose(win, 'scale-compact');
+  await openScales();
+  assert.equal(await jump(name), `${name} · compact`);
+  await toMiddle(mira, 0);
+  assert.equal(await view('true', 'from Compact'), name);
+  assert.equal(await view('room', 'from True scale'), `${name} · room for lines`);
+  assert.equal(await view('compact', 'from Room for the lines'), `${name} · compact`);
+}
+step('Compact, True scale and Room for the lines keep the level of each other');
 
 // Further out than the cards can come closer, the marks go on. "Fit" fills the width, and the view and its level come back after closing
 await openScales();
@@ -1108,13 +1164,15 @@ env.POLYCHRONICON_USER_DATA = path.join(base, 'limit userdata');
 
   await wheel(300, 60);
   const narrow = await drawn();
-  assert.ok(Math.abs(narrow[2] - narrow[0] - 512) < 1, `every stretch is one card wide: ${narrow}`);
+  assert.ok(Math.abs(narrow[2] - narrow[0] - 512) < 1, `the cards stand side by side: ${narrow}`);
+  assert.equal((await win.getByTestId('scale-badge').innerText()).trim(), 'Millennia · compact', 'and the levels went on to the widest one');
   const atLimit = await saved();
   await wheel(300, 5);
   assert.equal(await saved(), atLimit, 'a step further out changes nothing');
+  const outermost = await pxNow();
   await wheel(-120);
-  assert.ok((await drawn())[2] - narrow[2] > 0.5, 'the first step back in moves the cards at once');
-  step('zooming out stops where every stretch is as narrow as the cards allow');
+  assert.ok((await pxNow()) > outermost * 1.05, 'the first step back in counts at once');
+  step('zooming out goes on through the levels, and stops at the widest one');
   // saved zoomed in: opening is no "Fit" that the writer asked for
   await wheel(-400, 8);
   const inside = await saved();
@@ -1144,7 +1202,7 @@ env.POLYCHRONICON_USER_DATA = path.join(base, 'limit userdata');
   await win.keyboard.press('f');
   assert.equal(await saved(), before, '"Fit" changes nothing while all cards are in view');
   await wheel(-120);
-  assert.ok((await drawn())[2] - narrow[2] > 0.5, 'the first step in moves the cards at once');
+  assert.ok((await pxNow()) > outermost * 1.05, 'the first step in counts from the limit');
   step('a project that was saved further out stays so, until the writer zooms in');
 
   await choose(win, 'scale-true');

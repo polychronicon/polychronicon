@@ -63,7 +63,7 @@ views, the cards are back in them. Zooming the whole view in with Ctrl and the w
 *   It fades as the card comes near its date: full from 120 pixels on the screen, gone at 24. The same 24 pixels are the distance at which a dragged card catches on its date.
 *   It runs under all cards. From the second row on it can be partly hidden.
 *   **It can't be taken for a connection.** A connection is a curve, 2 pixels thick, with an arrow head and a point in the middle that can be clicked, and it goes from card to card. A faint line is straight,
-    1 pixel thick, half transparent, in the colour of the line of years, without an arrow or a point, and it ends on the line of years. It is not dashed: a dashed line stands for hidden entries. It can't be clicked.
+    1 pixel thick, a little transparent, in the colour of the line of years, without an arrow or a point, and it ends on the line of years. It is not dashed: a dashed line stands for hidden entries. It can't be clicked.
 *   When the pointer is on a card, or the card is selected, its own faint line is drawn stronger. That is how one line is found among many.
 *   Between the line of years and the first row there is more room in Compact, 72 pixels instead of 42, or the lines would lie almost flat.
 
@@ -111,6 +111,20 @@ the level is remembered; never out at the top or bottom. `docs/UPCOMING.md`, poi
 | Two cards with the same moment can't be parted by a drop | An order of their own is saved: one more thing in the file, for a rare case |
 | The level comes back in all three views | Only in Compact: the true scale opens zoomed to fit, as now, and forgets the level |
 | The faint line of a card off its date goes to its date | None: the sign says that something is off, but not where the date is |
+
+Made while it was built:
+
+| Choice | The other way, and what it means for a writer |
+|---|---|
+| Several cards that are dropped together in a crowd go each where its own spot is, in the order they had | They stay side by side as a block: then their moments would have to change, so in the true scale they would stand elsewhere than where they were dropped |
+| Each card of such a group catches on its own date | The card that is held decides for all: side by side each stands at another distance from its date, so cards near their dates would be marked as off |
+| Cards without a saved place share the way to the next card of their row | A step of 270 pixels each, as in the other views: far out that is hundreds of years, and a new card would stand behind the whole crowd |
+| The outermost row of the side that has more rows is folded first, and at least one row stays on each side that has cards | Every side gets half of the height: rows are folded although the other side has room |
+| The view moves up or down when rows are folded or come back, and not when the writer moves it | It stays where it is: the outermost cards can be out of the window |
+| The wheel holds a card beside its date only when that card is in the window | Always the nearest one: the view would hold on to something that can't be seen |
+| A faint line is drawn at 80% of the colour of the line of years | At 50%, as planned: on the dark ground it can hardly be found, unless the pointer is on its card |
+| Zooming out ends at the zoom to which the list jumps for the widest level | At the last zoom with the marks of that level: the wheel and the list would end at different places |
+| The wider room beside the line of years is there in free placement too, when Compact is chosen | Not there: turning free placement on and off would move the cards up and down by 30 pixels |
 
 ## Critical User Journeys (CUJs)
 

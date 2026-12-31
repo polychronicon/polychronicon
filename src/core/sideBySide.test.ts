@@ -2,12 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseProject, serializeProject } from './format';
 import { buildGraph } from './graph';
-import { CARD_W, type LayoutResult, MIN_DATED_GAP_PX, MIN_ORDER_GAP, placeAt, ROW_H } from './layout';
+import { CARD_H, CARD_W, type LayoutResult, MIN_DATED_GAP_PX, MIN_ORDER_GAP, placeAt, ROW_H } from './layout';
 import type { Project } from './model';
 import * as ops from './ops';
 import { arrangeByHand, arrangeFree, keepPlaces, layoutOf, shownLayout } from './places';
 import { sampleProject } from './sample';
-import { dragTo, type Move, placeAfter, placeOfSpot, placesOfDrop, rowAt, rowsIn } from './sideBySide';
+import { dragTo, lineToDate, type Move, placeAfter, placeOfSpot, placesOfDrop, rowAt, rowsIn } from './sideBySide';
 import { numbers, randomTimeline, timeline } from './testTimeline';
 import { timelineView } from './visibility';
 
@@ -296,5 +296,41 @@ describe('dragging in the compact scale', () => {
     expect(q.manual.a).toEqual({ ...p.manual.a, lane: 1 });
     const l = shownLayout(q, { pxPerDay: 40 / YEAR });
     expect(l.pos.get('a')).toMatchObject({ x: l.pos.get('a')!.dateX, lane: 1 });
+  });
+
+  it('the faint line of a card that was put elsewhere goes to its date', () => {
+    const p = compact(timeline({ a: 1200, b: 1210, c: 1220 }), 40);
+    const q = drag(p, ['b'], 300, 0);
+    const l = shownLayout(q);
+    expect(q.manual.b.offDate).toBe(true);
+    expect(lineToDate(l.pos.get('b')!, { x: 0, y: 300, scale: 1 }, 300, { w: 1e6, h: 700 })!.x2).toBeCloseTo(l.scale.dayToX(ops.dayOfFn(q)('b')!));
+  });
+});
+
+describe('the faint line from a card to its date', () => {
+  const view = { x: 0, y: 300, scale: 1 };
+  const size = { w: 1000, h: 700 };
+  const card = (off: number, y = 72) => ({ x: 400 + off, y, dateX: 400 });
+
+  it('fades as the card comes near its date, by the distance on the screen', () => {
+    const shown = (off: number, scale = 1) => lineToDate(card(off), { ...view, scale }, 300, size)?.shown ?? 0;
+    expect([0, 24, 72, 120, 500].map((off) => shown(off))).toEqual([0, 0, 0.5, 1, 1]);
+    expect(shown(-72)).toBe(0.5);
+    expect([shown(144, 0.5), shown(48, 0.5)]).toEqual([0.5, 0]);
+  });
+
+  it('goes from the nearest point of the edge that faces the line of years to the exact date', () => {
+    expect(lineToDate(card(300), view, 300, size)).toMatchObject({ x1: 700, y1: 372, x2: 400, y2: 300 });
+    expect(lineToDate(card(-300), view, 300, size)).toMatchObject({ x1: 300, x2: 400 });
+    expect(lineToDate(card(-50), view, 300, size)).toMatchObject({ x1: 400, x2: 400 }); // straight up
+    expect(lineToDate(card(300, -172), view, 300, size)).toMatchObject({ y1: 300 - 172 + CARD_H, y2: 300 });
+  });
+
+  it('is not there for a card without a date, one on the line of years, or one of which nothing is in the window', () => {
+    expect(lineToDate({ x: 900, y: 72 }, view, 300, size)).toBeNull();
+    expect(lineToDate(card(300, -30), view, 300, size)).toBeNull();
+    expect(lineToDate(card(300), { ...view, x: -2000 }, 300, size)).toBeNull();
+    expect(lineToDate(card(300), { ...view, y: -900 }, -900, size)).toBeNull();
+    expect(lineToDate({ x: 5000, y: 72, dateX: 400 }, view, 300, size)).not.toBeNull(); // the date is in the window, the card is not
   });
 });

@@ -37,7 +37,7 @@ import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
 import { chooseTickScale, scaleAim, type ScaleStop, scalesOf } from '../core/cal/ticks';
-import { isSideBySide, type Move, placeAfter, placeOfSpot, placesOfDrop, rowAt, rowsIn } from '../core/sideBySide';
+import { isSideBySide, type Move, placeAfter, placeOfSpot, placesOfDrop, ROOM_FOR_LINES, rowAt, rowsIn } from '../core/sideBySide';
 import { type ZoomInput, zoomStep, zoomToShow, zoomToWidth } from '../core/zoomLimit';
 import { shownDate } from '../core/cal/dateLabel';
 import { type Mistake, mistakesOf, setMeant, signsOf } from '../core/mistakes';
@@ -265,7 +265,7 @@ function Workspace({
   // Keep the band around the time axis, with the strip of the eras, readable at any view zoom.
   const axisHalfAt = useCallback((p: Project, scale: number) => {
     const sys = systemOf(p);
-    return Math.max(AXIS_HALF, axisRoom(sys.engine(sys.pick(p.view.calendar))!) / scale);
+    return Math.max(p.view.scaleMode === 'compact' ? ROOM_FOR_LINES : AXIS_HALF, axisRoom(sys.engine(sys.pick(p.view.calendar))!) / scale);
   }, []);
   const axisHalf = axisHalfAt(project, viewport.scale);
   // A closer look at the cards folds no rows, so the zoom of the view counts only when it is out.
@@ -972,7 +972,9 @@ function Workspace({
    */
   const zoomTo = (p: Project, mode: Project['view']['scaleMode'], px: number) => {
     const { l, card } = scaleAnchor(p);
-    const to = layoutFor({ ...p, view: { ...p.view, scaleMode: mode } }, px, p.view.autoLayout, axisHalf);
+    const next = { ...p, view: { ...p.view, scaleMode: mode } };
+    const half = axisHalfAt(next, newest.current.scale);
+    const to = layoutFor(next, px, p.view.autoLayout, half);
     // the date at the middle, for when there is no card to go to; it also keeps the line of free placement by the cards
     const lineAt = holdDay(p, l.scale, to.scale, canvas.current.w / 2);
     const was = card ? l.pos.get(card) : undefined;
@@ -981,7 +983,7 @@ function Workspace({
       setViewport((q) => {
         const { w, h } = canvas.current;
         // an axis at the top or bottom stays there, over the cards
-        const band = AXIS_EDGE + axisHalf * q.scale;
+        const band = AXIS_EDGE + half * q.scale;
         const top = Math.max(align === 'top' ? band : 0, Math.min(was.y * q.scale + q.y, h - (align === 'bottom' ? band : 0) - CARD_H * q.scale));
         return { ...q, x: w / 2 - (now.x + CARD_W / 2) * q.scale, y: top - now.y * q.scale };
       });
