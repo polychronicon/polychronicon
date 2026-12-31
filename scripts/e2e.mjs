@@ -947,7 +947,9 @@ for (const mode of ['compact', 'true', 'room']) {
     await toMiddle(held, -60);
     await openScales();
     const says = await jumpCentres(name, mode);
-    assert.equal(says, `${name}${after_[mode]}`, `${mode}: the badge after a jump to ${name}`);
+    // the true scale has too many rows for this window at millennia, so Compact stands in (`e2e-stay`)
+    const shown = mode === 'true' && name === 'Millennia' ? 'compact' : mode;
+    assert.equal(says, `${name}${after_[shown]}`, `${mode}: the badge after a jump to ${name}`);
     assert.equal((await openScales()).find((s) => s.present).name, name);
     await win.keyboard.press('Escape');
   }
@@ -983,7 +985,7 @@ for (const mode of ['compact', 'true']) {
   step(`${mode}: a jump from an empty stretch ends on the nearest card`);
 }
 
-// with no card in view, the nearest one outside comes into view, with the smallest move up or down
+// with no card in view, the nearest one outside comes into view with those above and below it, by the smallest move up or down
 await fitted('true');
 for (let i = 0; i < 3; i++) await dragView(0, 500);
 const below = await timelineBox();
@@ -991,9 +993,11 @@ assert.ok((await cardBoxes()).every((c) => c.y > below.y + below.height), 'all c
 const outside = await nearestCard();
 await openScales();
 await jumpCentres('Centuries', 'with no card in view');
-const brought = (await cardBoxes()).find((c) => c.id === outside.id);
-near(brought.y + brought.h, below.y + below.height, 'it comes just into view');
-step('with no card in view, the nearest one comes into view');
+const across = (await cardBoxes()).filter((c) => c.x + c.w > below.x && c.x < below.x + below.width);
+assert.ok(across.some((c) => c.id === outside.id));
+near(Math.max(...across.map((c) => c.y + c.h)), below.y + below.height, 'the lowest card across the width comes just into view');
+assert.ok(across.every((c) => c.y >= below.y - 1), 'and none is out at the top');
+step('with no card in view, the nearest one comes into view, with all cards above and below it');
 
 // Room for the lines: a view that stays on. True lengths, but two dates are never closer than a card needs.
 await win.keyboard.press('Control+s');

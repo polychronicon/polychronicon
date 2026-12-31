@@ -45,3 +45,6 @@ Decided by the author: which cards count, moving the view first, the chosen view
 *   `onScreen.test.ts`, `format.test.ts`, `synced.test.ts`, `viewItems.test.ts`.
 *   `scripts/e2e-stay.mjs`: thirty scenes in a hundred years, and nine scenes of one date, at every level, in both views, with the line at each place; the sample world in a low window; the message, the menus, there and back, the wheel, "Fit", free placement, closing and opening.
 *   In the sample world, True scale at Millennia fits in a window of 1300 by 760 or more, because the view moves up or down first. In a lower one Compact stands in.
+*   Each protection in `zoomTo`, `setScaleMode` and the menus was broken once, and `e2e-stay` failed.
+*   `e2e.mjs` has two new expectations: in the true scale at Millennia Compact stands in, and a jump with no card in view brings all cards across the width into view, not only the nearest.
+*   All window suites, and the part `timeline` of the check of the guide. Not tried: a Mac, and a jump to a stand-in with the view zoomed in with Ctrl and the wheel.
