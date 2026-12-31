@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import logo from '../../build/logo-with-name.svg';
 import { type Clip, copyEntries, insertOnLink, parseClip, pasteClip, serializeClip, setTypes } from '../core/clipboard';
 import { addCategory, deleteCategory, type Group, moveCategory, renameCategory, setCategory } from '../core/categories';
-import { AXIS_HALF, CARD_H, CARD_W, clampLane, keepInPlace, type LayoutResult, placeAt, ROW_H, STEP_PX, yToLane, zoomToFit } from '../core/layout';
+import { AXIS_HALF, CARD_H, CARD_W, clampLane, keepInPlace, type LayoutResult, placeAt, ROW_H, STEP_PX, zoomToFit } from '../core/layout';
 import { type Entry, ENTRY_TYPES, type EntryType, makeId, type ManualPos, type PaneLayout, type Place, type Project, newProject, type Tag, VISIBLE_PANES, type WorkspaceState } from '../core/model';
 import { wordsInMarkdown } from '../core/markdown';
 import type { Editor } from '@tiptap/react';
@@ -24,7 +24,7 @@ import { type ExportRequest, ExportWindow } from './Export';
 import { HistoryWindow } from './History';
 import { Inspector } from './Inspector';
 import { type Settings, useSettings } from './settings';
-import { AXIS_EDGE, type ContextTarget, MAX_PX, MIN_PX, type Move, type Selection, selectedIds, selectEntries, Timeline, type Viewport } from './Timeline';
+import { AXIS_EDGE, type ContextTarget, MAX_PX, MIN_PX, type Selection, selectedIds, selectEntries, Timeline, type Viewport } from './Timeline';
 import { type CommitOptions, useProject } from './useProject';
 import { kbd, withCtrl } from './platform';
 import { between } from './range';
@@ -36,7 +36,8 @@ import { axisRoom } from '../core/cal/eraSpans';
 import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
-import { chooseTickScale, hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale, zoomOfLevel } from '../core/cal/ticks';
+import { chooseTickScale, scaleAim, type ScaleStop, scalesOf } from '../core/cal/ticks';
+import { isSideBySide, type Move, placeAfter, placeOfSpot, placesOfDrop, ROOM_FOR_LINES, rowAt, rowsIn } from '../core/sideBySide';
 import { type ZoomInput, zoomStep, zoomToShow, zoomToWidth } from '../core/zoomLimit';
 import { shownDate } from '../core/cal/dateLabel';
 import { type Mistake, mistakesOf, setMeant, signsOf } from '../core/mistakes';
@@ -154,14 +155,19 @@ function Welcome({ store, toast }: { store: Store; toast: (t: string, k?: 'info'
 }
 // ---------------------------------------------------------------- workspace
 
-/** what the limit of zooming out in the compact scale and "Fit" look at. Only the compact scale has that limit: the other views and free placement have none */
-const zoomInput = (p: Project): ZoomInput => ({ layoutAt: (px) => shownLayout(p, { pxPerDay: px, xOnly: true }), min: MIN_PX, max: MAX_PX });
+/**
+ * What the limit of zooming out in the compact scale and "Fit" look at. Only the compact scale has that limit: the other views and free
+ * placement have none. `fits`: the rows there is height for, which say what stands side by side.
+ */
+const zoomInput = (p: Project, fits?: number): ZoomInput => ({ layoutAt: (px) => shownLayout(p, { pxPerDay: px, xOnly: true, fits }), min: MIN_PX, max: MAX_PX });
 const limited = (p: Project) => p.view.scaleMode === 'compact' && !p.view.free;
 
 const joinPath = (a: string, b: string) => `${a.replace(/[\\/]+$/, '')}/${b}`;
 
 /** the room left beside a card that the view goes to */
 const BESIDE = 40;
+/** the room left above and below all cards, in screen px */
+const EDGE = 16;
 /** the furthest out that "Fit" zooms the view */
 const FIT_SCALE = 0.7;
 /** The cards without a date and a connection that stand before the first date, unless the writer put them in another row. */
@@ -171,7 +177,7 @@ function looseBefore(p: Project, { pos, hasDates, scale, originDay }: LayoutResu
   const linked = new Set([...v.links, ...v.bridges].flatMap((c) => [c.source, c.target]));
   const dayOf = ops.dayOfFn(p);
   const [row, first] = [clampLane(0, p.view.axisAlign), scale.dayToX(originDay)];
-  return new Set([...pos].flatMap(([id, q]) => (!linked.has(id) && dayOf(id) === null && (!q.held || q.lane === row) && q.x + CARD_W <= first ? [id] : [])));
+  return new Set([...pos].flatMap(([id, q]) => (!linked.has(id) && dayOf(id) === null && (!q.held || q.lane === row) && q.own + CARD_W <= first ? [id] : [])));
 }
 
 /** All entries in timeline order. Sorted again only when a date, a connection or the set of entries changes, not while typing. */
@@ -206,9 +212,10 @@ function Workspace({
 }) {
   // Whatever changes the project here, every card keeps its place, and a new one gets one.
   const { update: change0, restore: restore0 } = outer;
-  const room = useRef(AXIS_HALF); // beside the line of years, as on the screen
-  const update = useCallback<Store['update']>((fn, opts) => change0((p) => keepPlaces(p, fn(p), room.current), opts), [change0]);
-  const restore = useCallback<Store['restore']>((make) => restore0((p) => keepPlaces(p, make(p), room.current)), [restore0]);
+  /** as on the screen: the room beside the line of years, and the number of rows that there is height for in the compact scale */
+  const screen = useRef<{ axisHalf: number; fits?: number }>({ axisHalf: AXIS_HALF });
+  const update = useCallback<Store['update']>((fn, opts) => change0((p) => keepPlaces(p, fn(p), screen.current.axisHalf, screen.current.fits), opts), [change0]);
+  const restore = useCallback<Store['restore']>((make) => restore0((p) => keepPlaces(p, make(p), screen.current.axisHalf, screen.current.fits)), [restore0]);
   const store = { ...outer, update, restore };
   const root = store.root!;
   const [selection, setSelection] = useState<Selection>(null);
@@ -219,6 +226,7 @@ function Workspace({
   const [calendarsOpen, setCalendarsOpen] = useState<string | null>(null);
   const [tagTypesOpen, setTagTypesOpen] = useState(false);
   const canvas = useRef<{ w: number; h: number; top?: number }>({ w: 1000, h: 700 });
+  const [height, setHeight] = useState<number | null>(null); // of the timeline; null until it is measured
   const pointerWorld = useRef<{ x: number; y: number } | null>(null);
   const hintsShown = useRef(new Set<string>());
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
@@ -251,17 +259,22 @@ function Workspace({
 
   const layoutFor = useCallback(
     (p: Project, pxPerDay = p.view.pxPerDay, autoLayout = p.view.autoLayout, axisHalf = AXIS_HALF) =>
-      shownLayout(p, { axisHalf, pxPerDay, autoLayout }),
+      shownLayout(p, { axisHalf, pxPerDay, autoLayout, fits: screen.current.fits }),
     [],
   );
   // Keep the band around the time axis, with the strip of the eras, readable at any view zoom.
   const axisHalfAt = useCallback((p: Project, scale: number) => {
     const sys = systemOf(p);
-    return Math.max(AXIS_HALF, axisRoom(sys.engine(sys.pick(p.view.calendar))!) / scale);
+    return Math.max(p.view.scaleMode === 'compact' ? ROOM_FOR_LINES : AXIS_HALF, axisRoom(sys.engine(sys.pick(p.view.calendar))!) / scale);
   }, []);
   const axisHalf = axisHalfAt(project, viewport.scale);
-  room.current = axisHalf;
-  const layout = useMemo(() => layoutFor(project, project.view.pxPerDay, project.view.autoLayout, axisHalf), [project, layoutFor, axisHalf]);
+  // A closer look at the cards folds no rows, so the zoom of the view counts only when it is out.
+  const out = Math.min(1, viewport.scale);
+  const beside = axisHalfAt(project, out) * out;
+  const fits = height === null ? undefined : rowsIn((height - (align === 'middle' ? 2 * (EDGE + beside) : AXIS_EDGE + beside + EDGE)) / out);
+  screen.current = { axisHalf, fits };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `fits` goes in by `screen`
+  const layout = useMemo(() => layoutFor(project, project.view.pxPerDay, project.view.autoLayout, axisHalf), [project, layoutFor, axisHalf, fits]);
   const mistakes = useMemo(() => mistakesOf(project, layout.pos), [project, layout]);
   const signsNow = useMemo(() => signsOf(mistakes), [mistakes]);
   /** While the date of an entry is typed, its signs wait: they are as they were at the start. The details panel says at once what is wrong. */
@@ -281,6 +294,20 @@ function Workspace({
       return by ? { ...v, x: v.x + by * v.scale } : v;
     });
   }, [layout, setViewport]);
+  // In the compact scale no card is out of the window at the top or the bottom when rows come or go, or the window gets lower. When the writer
+  // moves the view, it stays there.
+  const outermost = layout.order && layout.pos.size ? [Math.min(...[...layout.pos.values()].map((q) => q.y)), Math.max(...[...layout.pos.values()].map((q) => q.y))].join() : '';
+  useLayoutEffect(() => {
+    if (!outermost || height === null) return;
+    const [top, bottom] = outermost.split(',').map(Number);
+    setViewport((v) => {
+      if (v.scale > 1) return v;
+      const [from, to] = [Math.min(top, -axisHalf) * v.scale + v.y - EDGE, (Math.max(bottom + CARD_H, axisHalf) * v.scale + v.y + EDGE) - height];
+      const by = from < 0 ? -from : to > 0 ? -Math.min(to, from) : 0;
+      return by ? { ...v, y: v.y + by } : v;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outermost, height, setViewport]);
   // “+ Entry” puts a loose card where the view may not be: go sideways to it, no further than it takes
   const comeIntoSight = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -511,21 +538,33 @@ function Workspace({
 
   // ---- positions <-> stored spots
   const toSpot = useCallback(
-    (x: number, y: number, pinned = false): ManualPos => {
-      const spot: ManualPos = { ...placeAt(layout.scale, x), lane: clampLane(yToLane(y, axisHalf), align) };
-      if (pinned) spot.pinned = true;
-      return spot;
+    (x: number, y: number): ManualPos => {
+      const lane = rowAt(layout, y, align, axisHalf);
+      return { ...placeAt(layout.scale, placeOfSpot(layout, x, lane)), lane };
     },
     [layout, axisHalf, align],
   );
-  const posMap = useCallback(() => new Map([...layout.pos].map(([id, p]) => [id, { x: p.x, lane: p.lane, ...(layout.free ? { y: p.y } : {}) }])), [layout]);
+  /** where the cards are, for a copy: in the compact scale their own places, as they are shown beside them */
+  const posMap = useCallback(
+    () => new Map([...layout.pos].map(([id, p]) => [id, { x: isSideBySide(layout) ? p.own : p.x, lane: p.ownLane ?? p.lane, ...(layout.free ? { y: p.y } : {}) }])),
+    [layout],
+  );
 
   const freeSpot = (x: number, y: number) => ({ x: Math.round(x), y: Math.round(y) });
-  /** the zoom of the line of years, and where it is in free placement */
+  /** the zoom of the line of years with that of the view, and where the line is in free placement */
   const withLine = (p: Project, pxPerDay: number, lineAt?: number): Project => {
     const { lineAt: _, ...view } = p.view;
-    return { ...p, view: { ...view, pxPerDay, ...(lineAt ? { lineAt } : {}) } };
+    return { ...p, view: { ...view, pxPerDay, zoom: newest.current.scale, ...(lineAt ? { lineAt } : {}) } };
   };
+
+  // The zoom of the view is kept at each change, so that closing right after it loses nothing. It only says how the window looks, so it is no
+  // unsaved change, and opening writes nothing.
+  const opened = useRef<number | null>(null);
+  const kept = project.view.zoom;
+  useEffect(() => {
+    if (opened.current === null || viewport.scale === (kept ?? opened.current)) return;
+    update((p) => ({ ...p, view: { ...p.view, zoom: newest.current.scale } }), { noUndo: true, quiet: true });
+  }, [viewport.scale, kept, update]);
 
   // ---- fit view
   const fit = useCallback(
@@ -539,14 +578,16 @@ function Workspace({
       const days = timelineView(p).visible.map(dayOf).filter((d): d is number => d !== null);
       const free = !!p.view.free;
       const mode = p.view.scaleMode;
+      // the zoom that the project was left with; one that has none yet is fitted
+      const left = opening ? p.view.zoom : undefined;
       // In free placement the writer can have put the cards by the line, so opening leaves that as it was. There the cards stand
       // still, so with room for the lines the line is fitted as in the true scale.
-      if ((mode === 'true' && !(free && opening)) || (mode === 'room' && free && !opening)) px = zoomToFit(days, W) ?? px;
+      if ((mode === 'true' && left === undefined && !(free && opening)) || (mode === 'room' && free && !opening)) px = zoomToFit(days, W) ?? px;
       // In the compact scale only out, and only when the cards are wider than the view at its smallest; with room for the lines
       // in or out. Opening keeps the zoom in both: the level that was chosen comes back.
       // Cards without a date before the first one don't count: no zoom through time makes their row shorter.
       else if (mode !== 'true' && !free && !opening) {
-        const input = zoomInput(p);
+        const input = zoomInput(p, screen.current.fits);
         const loose = looseBefore(p, layoutFor(p, px));
         const layoutAt = (at: number) => {
           const l = input.layoutAt(at);
@@ -561,18 +602,18 @@ function Workspace({
       // A row of such cards that is too long for the view does not push the story out of it: the view begins at the first date, or at
       // another card left of that, with room for the newest card of the row beside it.
       const row = looseBefore(p, l);
-      if (row.size && (Math.max(...across) + CARD_W - Math.min(...across)) * FIT_SCALE > W - 80) {
+      if (row.size && (Math.max(...across) + CARD_W - Math.min(...across)) * (left ?? FIT_SCALE) > W - 80) {
         const rest = [...l.pos].flatMap(([id, q]) => (row.has(id) ? [] : [q]));
-        const left = Math.min(l.scale.dayToX(l.originDay), ...rest.map((q) => q.x)) - STEP_PX;
-        across = [left, ...rest.map((q) => q.x)];
-        xs = rest.filter((q) => q.x < left + (W - 80) / FIT_SCALE); // only what is in the width shown counts for the height
+        const from = Math.min(l.scale.dayToX(l.originDay), ...rest.map((q) => q.x)) - STEP_PX;
+        across = [from, ...rest.map((q) => q.x)];
+        xs = rest.filter((q) => q.x < from + (W - 80) / (left ?? FIT_SCALE)); // only what is in the width shown counts for the height
       }
       const a = free ? 'middle' : p.view.axisAlign;
       let lineAt = p.view.lineAt;
       const yFor = (minY: number, maxY: number, scale: number) =>
         a === 'top' ? AXIS_EDGE : a === 'bottom' ? H - AXIS_EDGE : H / 2 - ((minY + maxY) / 2) * scale;
       if (!xs.length) {
-        setViewport({ x: 120, y: yFor(0, 0, 1), scale: 1 });
+        setViewport({ x: 120, y: yFor(0, 0, 1), scale: left ?? 1 });
       } else {
         const minX = Math.min(...across);
         const maxX = Math.max(...across) + CARD_W;
@@ -580,11 +621,13 @@ function Workspace({
         const maxY = Math.max(...xs.map((q) => q.y + CARD_H), free ? -Infinity : half);
         // the line begins where it does otherwise, or at the first card when that is out of sight
         if (free && !opening) lineAt = minX <= 0 && maxX >= 0 ? undefined : minX;
-        const scale = Math.min(1, Math.max(FIT_SCALE, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
+        const scale = left ?? Math.min(1, Math.max(FIT_SCALE, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
         const wide = (maxX - minX) * scale > W - 80;
         setViewport({ x: wide ? 40 - minX * scale : 40 + (W - 80 - (maxX - minX) * scale) / 2 - minX * scale, y: yFor(minY, maxY, scale), scale });
       }
-      if (px !== p.view.pxPerDay || lineAt !== p.view.lineAt) store.update((q) => withLine(q, px, lineAt), { noUndo: true, quiet: opening });
+      if (opening) opened.current = newest.current.scale;
+      if (px !== p.view.pxPerDay || lineAt !== p.view.lineAt)
+        store.update((q) => (opening ? { ...q, view: { ...q.view, pxPerDay: px } } : withLine(q, px, lineAt)), { noUndo: true, quiet: opening });
     },
     [layoutFor, axisHalfAt, store, setViewport],
   );
@@ -687,7 +730,7 @@ function Workspace({
       for (const id of list) {
         const pos = layout.pos.get(id);
         if (pinned) {
-          if (pos) manual[id] = { ...toSpot(pos.own, pos.y, true), ...(pos.wrong?.kind === 'date' ? { offDate: true } : {}) };
+          if (pos) manual[id] = { ...placeAt(layout.scale, pos.own), lane: pos.ownLane ?? pos.lane, pinned: true, ...(pos.wrong?.kind === 'date' ? { offDate: true } : {}) };
         } else if (manual[id]) {
           if (p.view.autoLayout) delete manual[id];
           else {
@@ -704,12 +747,7 @@ function Workspace({
       // at another place it is another mistake
       if (!freely) p = ops.withoutMeant(p, (x) => x.kind === 'place' && moves.some((m) => m.id === x.on[0]));
       if (freely) return { ...p, free: { ...p.free, ...Object.fromEntries(moves.map((m) => [m.id, freeSpot(m.x, m.y)])) } };
-      const manual = { ...p.manual };
-      for (const m of moves) {
-        manual[m.id] = toSpot(m.x, m.y, p.view.autoLayout || !!p.manual[m.id]?.pinned);
-        if (m.offDate) manual[m.id].offDate = true;
-      }
-      return { ...p, manual };
+      return { ...p, manual: placesOfDrop(layout, p.manual, moves, { auto: p.view.autoLayout, align, axisHalf }) };
     });
   const putBack = (list: string[]) => store.update((p) => backToPlace(p, list));
   const backItem = (list: string[]): MenuItem[] => {
@@ -760,7 +798,7 @@ function Workspace({
       toast(`Pasted, but ${r.skipped.length === 1 ? 'one connection was' : `${r.skipped.length} connections were`} left out: ${r.skipped[0]}`, 'error');
   };
   const freeRow = () => {
-    const lanes = [...layout.pos.values()].map((p) => p.lane);
+    const lanes = [...layout.pos.values()].map((p) => p.ownLane ?? p.lane);
     if (!lanes.length) return align === 'bottom' ? -1 : 0;
     return align === 'bottom' ? Math.min(...lanes) - 1 : Math.max(...lanes) + 1;
   };
@@ -768,7 +806,8 @@ function Workspace({
     const now = store.latest();
     const clip = now && copyEntries(now, list, posMap(), root);
     if (!clip) return;
-    const x = Math.min(...list.map((id) => layout.pos.get(id)?.x ?? 0));
+    const at = posMap();
+    const x = Math.min(...list.map((id) => at.get(id)?.x ?? 0));
     void paste({ at: { x, lane: freeRow(), ...(freely ? { y: below(list, clip) } : {}) } }, clip);
   };
   /** in free placement: the height of the leftmost card of a copy, so that all of it is below these cards */
@@ -778,12 +817,13 @@ function Workspace({
   };
   const pasteAtWorld = async (w: { x: number; y: number } | null) => {
     const clip = await readClip();
-    const at = w ? { x: w.x - CARD_W / 2, lane: clampLane(yToLane(w.y - CARD_H / 2, axisHalf), align) } : { x: 0, lane: freeRow() };
+    const row = w ? rowAt(layout, w.y - CARD_H / 2, align, axisHalf) : freeRow();
+    const at = { x: w ? placeOfSpot(layout, w.x - CARD_W / 2, row) : 0, lane: row };
     void paste({ at: freely && clip ? { ...at, y: w ? w.y - CARD_H / 2 : below([...layout.pos.keys()], clip) } : at }, clip);
   };
   const pasteAfter = (id: string) => {
     const p = layout.pos.get(id);
-    void paste({ after: id, at: p && freely ? { x: p.x + STEP_PX, lane: p.lane, y: p.y } : !project.view.autoLayout && p ? { x: p.x + STEP_PX, lane: p.lane } : undefined });
+    void paste({ after: id, at: p && freely ? { x: p.x + STEP_PX, lane: p.lane, y: p.y } : !project.view.autoLayout && p ? { x: placeAfter(layout, id), lane: p.ownLane ?? p.lane } : undefined });
   };
 
   // ---- view options
@@ -796,13 +836,13 @@ function Workspace({
   };
   const rearrange = () =>
     store.update((p) => {
-      if (freely) return arrangeFree(p, axisHalf);
+      if (freely) return arrangeFree(p, axisHalf, screen.current.fits);
       const { room: _, ...rest } = p; // the room on the line is worked out anew
-      const auto = layoutFor(rest, p.view.pxPerDay, true, axisHalf);
+      const auto = layoutOf(rest, { autoLayout: true, axisHalf }); // not as it is shown: these are saved
       const manual = { ...p.manual }; // a hidden card keeps its place
       for (const [id, q] of auto.pos) {
         // by the line that there will be, which can be another one than on the screen
-        const spot: ManualPos = { ...placeAt(auto.scale, q.own), lane: clampLane(yToLane(q.y, axisHalf), align) };
+        const spot: ManualPos = { ...placeAt(auto.scale, q.own), lane: q.lane };
         manual[id] = { ...spot, ...(p.manual[id]?.pinned ? { pinned: true } : {}), ...(q.wrong?.kind === 'date' ? { offDate: true } : {}) };
       }
       return { ...rest, manual };
@@ -811,7 +851,7 @@ function Workspace({
   const setFreely = (on: boolean) => {
     const p = store.latest();
     if (!p) return;
-    const next = keepPlaces(p, placeFreely(p, on), axisHalf);
+    const next = keepPlaces(p, placeFreely(p, on), axisHalf, screen.current.fits);
     alignRef.current = on ? 'middle' : align;
     setViewport((v) => {
       const mid = { x: (canvas.current.w / 2 - v.x) / v.scale - CARD_W / 2, y: (canvas.current.h / 2 - v.y) / v.scale - CARD_H / 2 };
@@ -850,24 +890,10 @@ function Workspace({
     },
     [setViewport],
   );
-  /**
-   * Another view. The view goes where a jump would: to the nearest card. The true scale and room for the lines keep the level: from
-   * the compact scale, where each stretch has its own, that is the one that the badge names now. Compact keeps the zoom.
-   */
+  /** Another view, at the same level. The view goes where a jump would: to the nearest card. */
   const setScaleMode = (mode: Project['view']['scaleMode']) => {
     const p = store.latest();
-    if (!p || p.view.scaleMode === mode) return;
-    let px = p.view.pxPerDay;
-    if (mode !== 'compact') {
-      const v = newest.current;
-      const { scale } = layoutFor(p, px, p.view.autoLayout, axisHalf);
-      if (scale.level === null) {
-        const sys = systemOf(p);
-        const day = scale.xToDay((canvas.current.w / 2 - v.x) / v.scale - (p.view.free ? (p.view.lineAt ?? 0) : 0));
-        px = zoomOfLevel(sys.engine(sys.pick(p.view.calendar))!, px, scale.localPx(day) * v.scale, v.scale, MIN_PX, MAX_PX);
-      }
-    }
-    zoomTo(p, mode, px);
+    if (p && p.view.scaleMode !== mode) zoomTo(p, mode, p.view.pxPerDay);
   };
   /** show every date in another calendar; the previous one is remembered for swapping back */
   const setViewCalendar = (id: string) =>
@@ -903,25 +929,42 @@ function Workspace({
     if (!freely) setViewport((v) => ({ ...v, y: a === 'top' ? AXIS_EDGE : a === 'bottom' ? H - AXIS_EDGE : H / 2 }));
     store.update((p) => ({ ...p, view: { ...p.view, axisAlign: a } }), { noUndo: true });
   };
+  /** the scales that there are at this zoom of the view, from the closest to the widest */
+  const levelsOf = useCallback((p: Project) => {
+    const sys = systemOf(p);
+    return scalesOf(sys.engine(sys.pick(p.view.calendar))!, MIN_PX * newest.current.scale, MAX_PX * newest.current.scale);
+  }, []);
   const onZoomTime = useCallback(
-    (zoom: (pxPerDay: number) => number, screenX: number) => {
+    (zoom: (pxPerDay: number) => number, at: { x: number; y: number }) => {
       const p = store.latest();
       if (!p) return;
-      const px = limited(p) ? zoomStep(zoomInput(p), p.view.pxPerDay, zoom) : zoom(p.view.pxPerDay);
-      if (limited(p) && px === p.view.pxPerDay) return; // a step that would change nothing between the dates
-      // the scales the cards are placed with, before and after: hidden entries and the room for undated ones count
-      const from = layoutFor(p).scale;
-      const to = layoutFor(p, px).scale;
-      const lineAt = holdDay(p, from, to, screenX);
+      const v = newest.current;
+      const px = limited(p) ? zoomStep(zoomInput(p, screen.current.fits), scaleAim(levelsOf(p).slice(-1)[0]) / v.scale, p.view.pxPerDay, zoom) : zoom(p.view.pxPerDay);
+      if (limited(p) && px === p.view.pxPerDay) return; // as far out as there is something to see
+      // the cards as they stand before and after: hidden entries and the room for undated ones count
+      const half = screen.current.axisHalf;
+      const from = layoutFor(p, p.view.pxPerDay, p.view.autoLayout, half);
+      const to = layoutFor(p, px, p.view.autoLayout, half);
+      const lineAt = holdDay(p, from.scale, to.scale, at.x);
+      // A card that stands beside its date stays under the pointer. With the date held, zooming in would drive it out of the window.
+      if (isSideBySide(from)) {
+        const { w, h } = canvas.current;
+        const away = (a: number, size: number, c: number) => Math.max(a - c, 0, c - a - size * v.scale);
+        const [near] = [...from.pos].flatMap(([id, q]) => {
+          const [x, y] = [q.x * v.scale + v.x, q.y * v.scale + v.y];
+          const inView = x < w && x + CARD_W * v.scale > 0 && y < h && y + CARD_H * v.scale > 0;
+          return inView ? [{ id, q, far: Math.hypot(away(x, CARD_W, at.x), away(y, CARD_H, at.y)) }] : [];
+        }).sort((a, b) => a.far - b.far);
+        if (near && Math.abs(near.q.x - near.q.own) > 0.5) setViewport({ ...v, x: v.x + (near.q.x - to.pos.get(near.id)!.x) * v.scale });
+      }
       store.update((q) => withLine(q, px, lineAt), { noUndo: true });
     },
-    [store, holdDay, layoutFor],
+    [store, holdDay, layoutFor, setViewport, levelsOf],
   );
 
   /**
    * What a jump to another scale holds on to: the card whose middle is nearest to the middle of the timeline, in view or not, so that
-   * a jump never ends on an empty stretch. In free placement the cards stand still, and the line holds the date at the middle. `at`
-   * gives the pixels per day on the screen at that card as it will stand, for a scale mode and a zoom: what the badge will read there.
+   * a jump never ends on an empty stretch. In free placement the cards stand still, and the line holds the date at the middle.
    */
   const scaleAnchor = (p: Project) => {
     const v = newest.current;
@@ -929,33 +972,12 @@ function Workspace({
     const { w, h } = canvas.current;
     const off = (q: { x: number; y: number }) => Math.hypot((q.x + CARD_W / 2) * v.scale + v.x - w / 2, (q.y + CARD_H / 2) * v.scale + v.y - h / 2);
     const card = p.view.free ? undefined : [...l.pos].sort(([, a], [, b]) => off(a) - off(b))[0]?.[0];
-    const day = l.scale.xToDay((w / 2 - v.x) / v.scale - (p.view.free ? (p.view.lineAt ?? 0) : 0));
-    const at = (scaleMode: Project['view']['scaleMode']) => {
-      const seen = new Map<number, number>(); // `zoomForScale` asks at the same zooms for every scale
-      return (px: number) => {
-        let here = seen.get(px);
-        if (here === undefined) {
-          const to = shownLayout({ ...p, view: { ...p.view, scaleMode } }, { pxPerDay: px, xOnly: true });
-          const q = card ? to.pos.get(card) : undefined;
-          seen.set(px, (here = to.scale.localPx(q ? to.scale.xToDay(q.x + CARD_W / 2) : day) * v.scale));
-        }
-        return here;
-      };
-    };
-    return { v, l, card, at };
+    return { l, card };
   };
-  /** Straight to a scale, in the view that is on. Where the compact scale can't show it, the line goes to the true scale. */
+  /** Straight to a scale, in the view that is on. */
   const jumpToScale = (stop: ScaleStop) => {
     const p = store.latest();
-    if (!p) return;
-    const { v, at } = scaleAnchor(p);
-    let mode = p.view.scaleMode;
-    let px = mode === 'compact' ? zoomForScale(at(mode), stop, MIN_PX, MAX_PX) : null;
-    if (px === null) {
-      if (mode === 'compact') mode = 'true';
-      px = Math.min(MAX_PX, Math.max(MIN_PX, scaleAim(stop) / v.scale));
-    }
-    zoomTo(p, mode, px);
+    if (p) zoomTo(p, p.view.scaleMode, Math.min(MAX_PX, Math.max(MIN_PX, scaleAim(stop) / newest.current.scale)));
   };
   /**
    * Another zoom or scale. The card of `scaleAnchor` comes to the middle sideways, and keeps its height on the screen as far as it is
@@ -963,7 +985,9 @@ function Workspace({
    */
   const zoomTo = (p: Project, mode: Project['view']['scaleMode'], px: number) => {
     const { l, card } = scaleAnchor(p);
-    const to = layoutFor({ ...p, view: { ...p.view, scaleMode: mode } }, px, p.view.autoLayout, axisHalf);
+    const next = { ...p, view: { ...p.view, scaleMode: mode } };
+    const half = axisHalfAt(next, newest.current.scale);
+    const to = layoutFor(next, px, p.view.autoLayout, half);
     // the date at the middle, for when there is no card to go to; it also keeps the line of free placement by the cards
     const lineAt = holdDay(p, l.scale, to.scale, canvas.current.w / 2);
     const was = card ? l.pos.get(card) : undefined;
@@ -972,25 +996,20 @@ function Workspace({
       setViewport((q) => {
         const { w, h } = canvas.current;
         // an axis at the top or bottom stays there, over the cards
-        const band = AXIS_EDGE + axisHalf * q.scale;
+        const band = AXIS_EDGE + half * q.scale;
         const top = Math.max(align === 'top' ? band : 0, Math.min(was.y * q.scale + q.y, h - (align === 'bottom' ? band : 0) - CARD_H * q.scale));
         return { ...q, x: w / 2 - (now.x + CARD_W / 2) * q.scale, y: top - now.y * q.scale };
       });
     store.update((q) => ({ ...q, view: { ...withLine(q, px, lineAt).view, scaleMode: mode } }), { noUndo: true });
   };
   /** the scales that can be jumped to; the one with the name `present` is shown now */
-  const jumpItems = (p: Project, present: string): JumpItem[] => {
-    const sys = systemOf(p);
-    const { v, at } = scaleAnchor(p);
-    const compact = p.view.scaleMode === 'compact' ? at('compact') : null;
-    return scalesOf(sys.engine(sys.pick(p.view.calendar))!, MIN_PX * v.scale, MAX_PX * v.scale).map((stop) => ({
+  const jumpItems = (p: Project, present: string): JumpItem[] =>
+    levelsOf(p).map((stop) => ({
       label: stop.name[0].toUpperCase() + stop.name.slice(1),
       checked: stop.name === present,
-      note: compact && !hasZoom(compact, stop, MIN_PX, MAX_PX) ? 'in true scale' : undefined,
       testId: `jump-${stop.name}`,
       onSelect: () => jumpToScale(stop),
     }));
-  };
   const openScaleMenu = (present: string, client: { x: number; y: number }) => {
     const p = store.latest();
     if (!p) return;
@@ -1007,11 +1026,8 @@ function Workspace({
   /** what the View menu of the toolbar shows, made anew each time the menu is drawn */
   const viewMenuItems = (): MenuItem[] => {
     const p = project;
-    const v = newest.current;
     const sys = systemOf(p);
-    // the name of the scale at the middle of the view, as the badge of the timeline has it
-    const day = layout.scale.xToDay((canvas.current.w / 2 - v.x) / v.scale - (freely ? (p.view.lineAt ?? 0) : 0));
-    const present = chooseTickScale(sys.engine(sys.pick(p.view.calendar))!, (layout.scale.level ?? layout.scale.localPx(day)) * v.scale).description;
+    const present = chooseTickScale(sys.engine(sys.pick(p.view.calendar))!, p.view.pxPerDay * newest.current.scale).description;
     return viewItems(
       {
         autoLayout: p.view.autoLayout,
@@ -1530,6 +1546,7 @@ function Workspace({
               // a toolbar that gets or loses a row, as a new sign can make it do at any time, moves nothing on the screen
               const by = (canvas.current.top ?? s.top) - s.top;
               canvas.current = s;
+              setHeight(s.h);
               setViewport((v) => (by ? { ...v, y: v.y + by } : v));
             }}
             onEditLinkNote={(id, note) => apply((p) => ops.setLinkNote(p, id, note))}

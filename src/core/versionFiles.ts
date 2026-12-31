@@ -68,6 +68,7 @@ export function forHistory(files: Files): Files {
     const all = JSON.parse(files['project.json']);
     delete all.view?.workspace;
     delete all.view?.pxPerDay;
+    delete all.view?.zoom;
     delete all.view?.lineAt;
     delete all.meant; // an earlier version of an entry has words of its own, and those decide
     return { ...files, 'project.json': JSON.stringify(all, null, 2) + '\n' };

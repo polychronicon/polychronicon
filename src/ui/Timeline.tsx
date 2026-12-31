@@ -9,8 +9,9 @@ import { orderReason, type Signs, whyWrongPlace } from '../core/mistakes';
 import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
+import { CATCH, dragTo, isSideBySide, lineToDate, type Move } from '../core/sideBySide';
 import { type Curve, freePoints, lineBetween, lineTo, needsMoreBends, pathBetween, straight } from '../core/lines';
-import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project } from '../core/model';
+import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project, VIEW_ZOOM } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
 import type { Settings } from './settings';
 import { useAsset } from './useAsset';
@@ -29,18 +30,8 @@ export interface Viewport {
 
 export type ContextTarget = { kind: 'canvas' } | { kind: 'entry'; id: string } | { kind: 'link'; id: string };
 
-export interface Move {
-  id: string;
-  x: number;
-  y: number;
-  /** dropped away from its date */
-  offDate: boolean;
-}
-
 /** Distance of a pinned (top/bottom) time axis from the edge of the canvas, in screen px. */
 export const AXIS_EDGE = 46;
-/** This close to its date, in screen px, a dragged card catches on it. */
-const CATCH = 24;
 /** Room left above the highest and below the lowest card when the middle button reaches the end, in screen px. */
 const PAN_EDGE = 16;
 /**
@@ -67,8 +58,8 @@ interface Props {
   /** the point of a connection was dropped onto a card */
   onPutBetween: (linkId: string, id: string) => void;
   onMoveMany: (moves: Move[]) => void;
-  /** `zoom` gets the pixels per day as they are now, and returns the new ones */
-  onZoomTime: (zoom: (pxPerDay: number) => number, screenX: number) => void;
+  /** `zoom` gets the pixels per day as they are now, and returns the new ones; `at`: the pointer on the timeline */
+  onZoomTime: (zoom: (pxPerDay: number) => number, at: { x: number; y: number }) => void;
   /** the badge with the scale was clicked; `scale` is what it says */
   onScaleMenu: (scale: string, client: { x: number; y: number }) => void;
   onCreateAt: (x: number, y: number) => void;
@@ -111,6 +102,7 @@ export function Timeline(props: Props) {
   /** What the view is moved from: the place of the pointer, and the view at that moment. The wheel makes it begin anew. */
   const panFrom = useRef<{ x: number; y: number; view: Viewport | null }>({ x: 0, y: 0, view: null });
   const [hoverLink, setHoverLink] = useState<string | null>(null);
+  const [hoverCard, setHoverCard] = useState<string | null>(null);
   const [editingLink, setEditingLink] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<{ source: string; wx: number; wy: number } | null>(null);
   const suppressMenuUntil = useRef(0);
@@ -177,13 +169,13 @@ export function Timeline(props: Props) {
       // Ctrl (or ⌘, or a trackpad pinch, which arrives as Ctrl) zooms the view itself
       if (e.ctrlKey || e.metaKey || !hasDates) {
         setViewport((now) => {
-          const scale = Math.min(2.5, Math.max(0.2, now.scale * factor));
+          const scale = Math.min(VIEW_ZOOM.max, Math.max(VIEW_ZOOM.min, now.scale * factor));
           const k = scale / now.scale;
           return { x: cx - (cx - now.x) * k, y: cy - (cy - now.y) * k, scale };
         });
         return;
       }
-      props.onZoomTime((px) => Math.min(MAX_PX, Math.max(MIN_PX, px * factor)), cx);
+      props.onZoomTime((px) => Math.min(MAX_PX, Math.max(MIN_PX, px * factor)), { x: cx, y: cy });
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -416,23 +408,11 @@ export function Timeline(props: Props) {
     return { x0: Math.min(x0, x), x1: Math.max(x0, x), y0: Math.min(d.y0, y), y1: Math.max(d.y0, y) };
   };
 
-  /**
-   * Where a dragged card is. Near its date it catches on it, or every drag up or down would put it a little off. When several are
-   * dragged, the one that is held decides that for all, so that they keep their distances.
-   */
+  /** where a dragged card is */
   const draggedTo = (d: Drag & { kind: 'cards' }, id: string) => {
-    const o = layout.pos.get(id)!;
-    const held = layout.pos.get(d.anchor) ?? o;
+    const held = layout.pos.get(d.anchor) ?? layout.pos.get(id)!;
     const w = toWorld(d.cx, d.cy);
-    const dy = w.y - d.grab.y - held.y;
-    const near = (dx: number) => Math.abs(dx) * viewport.scale <= CATCH;
-    let dx = w.x - d.grab.x - held.x;
-    if (held.dateX !== undefined) {
-      if (near(held.x + dx - held.dateX)) dx = held.dateX - held.x;
-    } else if (near(dx) && d.ids.some((i) => layout.pos.get(i)?.dateX !== undefined)) dx = 0;
-    const x = o.x + dx;
-    const offDate = o.dateX !== undefined && Math.abs(x - o.dateX) > 0.5;
-    return { x: offDate || o.dateX === undefined ? x : o.dateX, y: o.y + dy, offDate };
+    return dragTo(layout, d, id, w.x - d.grab.x - held.x, w.y - d.grab.y - held.y, (dx) => Math.abs(dx) * viewport.scale <= CATCH);
   };
 
   // ---- derived geometry
@@ -490,7 +470,7 @@ export function Timeline(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs, origin]);
 
-  // ---- axis ticks (screen space). With the compact scale every stretch between two
+  // ---- axis ticks (screen space). With the compact scale a shortened stretch between two
   // dates has its own density, so ticks are chosen per stretch.
   const ts = layout.scale;
   const sys = systemOf(project);
@@ -512,8 +492,9 @@ export function Timeline(props: Props) {
     let rightUndated = Infinity;
     for (const p of layout.pos.values()) {
       if (p.dated) continue;
-      if (p.x < minD) leftUndated = Math.max(leftUndated, p.x);
-      else if (p.x > maxD) rightUndated = Math.min(rightUndated, p.x);
+      // by its own place: beside a crowd it can be shown before the first date
+      if (p.own < minD) leftUndated = Math.max(leftUndated, p.own);
+      else if (p.own > maxD) rightUndated = Math.min(rightUndated, p.own);
     }
     // The counted stretch ends just past the last dated card's date (and starts just before the
     // first); the "undated" labels sit where the undated cards begin.
@@ -546,19 +527,18 @@ export function Timeline(props: Props) {
       }
       if (dTo > last.d1) regions.push({ d0: Math.max(last.d1, dFrom), d1: dTo, px: ts.pxPerDay });
     }
-    // Where the whole line is read by its zoom, no stretch gets finer marks than that, however wide it is. Stretches beside each
-    // other that are read alike are marked in one go.
-    const level = ts.level;
-    if (level !== null)
-      for (let i = 0; i < regions.length; i++) {
-        const r = regions[i];
-        if (r.px > level * (1 - 1e-6)) r.px = level;
-        const before = regions[i - 1];
-        if (before && before.px === r.px && before.d1 >= r.d0) {
-          before.d1 = Math.max(before.d1, r.d1);
-          regions.splice(i--, 1);
-        }
+    // The whole line is read by its zoom: no stretch gets finer marks than that, however wide it is. Stretches beside each other that
+    // are read alike are marked in one go.
+    const level = ts.pxPerDay;
+    for (let i = 0; i < regions.length; i++) {
+      const r = regions[i];
+      if (r.px > level * (1 - 1e-6)) r.px = level;
+      const before = regions[i - 1];
+      if (before && before.px === r.px && before.d1 >= r.d0) {
+        before.d1 = Math.max(before.d1, r.d1);
+        regions.splice(i--, 1);
       }
+    }
     const seen = new Set<number>();
     for (const r of regions) {
       if (!(r.d1 > r.d0)) continue;
@@ -585,8 +565,7 @@ export function Timeline(props: Props) {
   const sticky = align !== 'middle' && !free;
   const axisY = align === 'top' ? AXIS_EDGE : align === 'bottom' ? size.h - AXIS_EDGE : free ? Math.max(AXIS_EDGE, Math.min(size.h - AXIS_EDGE, viewport.y)) : viewport.y;
   const labelBelow = align === 'bottom';
-  const centerDay = ts.xToDay((size.w / 2 - lineX) / vs);
-  const scaleInfo = chooseTickScale(cal, (ts.level ?? ts.localPx(centerDay)) * vs);
+  const scaleInfo = chooseTickScale(cal, ts.pxPerDay * vs);
 
   // Thin out labels that would overlap each other. All stand on the counted stretch: the first and the last can reach past its
   // end, and the "undated" markers make way for them.
@@ -597,6 +576,19 @@ export function Timeline(props: Props) {
   const reach = [...written].map((t) => ({ x: dayToScreen(t.day), half: (t.label.length * 6.5) / 2 + 4 }));
   const labelsFrom = Math.min(Infinity, ...reach.map((l) => l.x - l.half));
   const labelsTo = Math.max(-Infinity, ...reach.map((l) => l.x + l.half));
+  // Side by side, a faint line goes from each card to its date
+  const faint = isSideBySide(layout)
+    ? [...layout.pos.keys()].flatMap((id) => {
+        const line = lineToDate(posOf(id)!, viewport, axisY, size);
+        return line ? [{ id, line, strong: sel.has(id) || hoverCard === id }] : [];
+      })
+    : [];
+  const faintEls = faint.map(({ id, line: { shown, ...line }, strong }) => (
+    <g key={id} className={`faint-line ${strong ? 'strong' : ''}`} opacity={shown} data-faint={id}>
+      <line {...line} />
+      <circle cx={line.x2} cy={line.y2} r={2.5} />
+    </g>
+  ));
   const tickEls = ticks.map((t, i) => {
     const sx = dayToScreen(t.day);
     return (
@@ -717,7 +709,15 @@ export function Timeline(props: Props) {
             </div>
           </foreignObject>
         )}
+        {/* the cover hides the last piece of each line */}
+        {sticky && faint.length > 0 && (
+          <>
+            <clipPath id="under-cover"><rect x={0} y={align === 'top' ? 0 : axisY - strip} width={size.w} height={align === 'top' ? axisY + strip : size.h - axisY + strip} /></clipPath>
+            <g clipPath="url(#under-cover)">{faintEls}</g>
+          </>
+        )}
       </svg>}
+      {faint.length > 0 && <svg className="axis" width={size.w} height={size.h} data-testid="faint-lines">{faintEls}</svg>}
 
       <div className="world" style={{ transform: `translate(${viewport.x + origin * viewport.scale}px, ${viewport.y}px) scale(${viewport.scale})` }}>
         <svg className="edges" width={1} height={1}>
@@ -846,6 +846,7 @@ export function Timeline(props: Props) {
               selected={sel.has(e.id)}
               extraClass={connectState}
               dragging={dragged}
+              onHover={(h) => isSideBySide(layout) && setHoverCard((cur) => (h ? e.id : cur === e.id ? null : cur))}
               onPointerDown={(ev) => onPointerDownCard(ev, e.id)}
               onHandleDown={(ev) => onPointerDownHandle(ev, e.id)}
               onDoubleClick={() => props.onOpen(e.id)}
@@ -991,6 +992,7 @@ function Card(props: {
   why: string;
   dragging: boolean;
   extraClass: string;
+  onHover: (h: boolean) => void;
   onPointerDown: (e: React.PointerEvent) => void;
   onHandleDown: (e: React.PointerEvent) => void;
   onDoubleClick: () => void;
@@ -1004,6 +1006,8 @@ function Card(props: {
       className={`card type-${e.type} ${props.stepped ? 'stepped' : ''} ${props.selected ? 'selected' : ''} ${props.dragging ? 'dragging' : ''} ${img ? 'has-image' : ''} ${props.extraClass}`}
       style={{ left: props.x, top: props.y, width: CARD_W, height: CARD_H, backgroundImage: img ? `url("${img}")` : undefined }}
       data-entry-id={e.id}
+      onPointerEnter={() => props.onHover(true)}
+      onPointerLeave={() => props.onHover(false)}
       onPointerDown={props.onPointerDown}
       onDoubleClick={(ev) => {
         ev.stopPropagation();

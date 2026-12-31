@@ -1,4 +1,5 @@
 // The rules by which auto-arrange chooses the row of a card: docs/handover/2026-12-29-auto-arrange.md
+// They are looked at where the cards stand at their dates. For the compact scale see sideBySide.test.ts.
 import { describe, expect, it } from 'vitest';
 import { buildGraph } from './graph';
 import { type AxisAlign, CARD_W, keepInPlace, layoutTimeline, makeTimeScale, MIN_DATED_GAP_PX, type ScaleMode } from './layout';
@@ -17,7 +18,7 @@ interface Case {
   scaleMode?: ScaleMode;
   autoLayout?: boolean;
 }
-const place = ({ days, links = [], pinned = {}, align, scaleMode, autoLayout = true }: Case) =>
+const place = ({ days, links = [], pinned = {}, align, scaleMode = 'room', autoLayout = true }: Case) =>
   layoutTimeline({
     graph: buildGraph(Object.keys(days), links.map((l, i) => ({ id: `l${i}`, source: l[0], target: l[1], note: '' }))),
     dayOf: (id) => days[id],
@@ -198,7 +199,7 @@ describe('auto-arrange: many projects made at random', () => {
         if (!links.includes(l)) links.push(l);
       }
     });
-    return { days, links, align: (['top', 'middle', 'bottom'] as const)[n(3)], scaleMode: (['compact', 'true'] as const)[n(2)] };
+    return { days, links, align: (['top', 'middle', 'bottom'] as const)[n(3)], scaleMode: (['room', 'true'] as const)[n(2)] };
   };
 
   it('no card covers another, and all are on the open side of the axis', () => {
@@ -248,8 +249,8 @@ describe('auto-arrange: many projects made at random', () => {
   });
 });
 
-describe('the compact scale', () => {
-  const chain = (days: Record<string, number | null>, links: string[], scaleMode: ScaleMode = 'compact', pxPerDay = 0.5) =>
+describe('the line of years', () => {
+  const chain = (days: Record<string, number | null>, links: string[], scaleMode: ScaleMode = 'room', pxPerDay = 0.5) =>
     layoutTimeline({
       graph: buildGraph(Object.keys(days), links.map((l, i) => ({ id: `l${i}`, source: l.split('>')[0], target: l.split('>')[1], note: '' }))),
       dayOf: (id) => days[id],
@@ -269,10 +270,11 @@ describe('the compact scale', () => {
     expect(x(beside, 'B')).toBe(4 * MIN_DATED_GAP_PX);
   });
 
-  it('marks a stretch as shortened only when it is narrower than in the true scale', () => {
-    const days = { A: 0, U: null, V: null, W: null, X: null, B: 600 };
-    const [widened] = chain(days, ['A>U', 'U>V', 'V>W', 'W>X', 'X>B'], 'compact', 1).scale.segments;
-    expect([widened.x1 - widened.x0, widened.compressed]).toEqual([5 * MIN_DATED_GAP_PX, false]);
+  it('makes no room in the compact scale, and marks a stretch as shortened only when it is narrower than in the true scale', () => {
+    const days = { A: 0, U: null, V: null, W: null, X: null, B: 500 };
+    const [plain] = chain(days, ['A>U', 'U>V', 'V>W', 'W>X', 'X>B'], 'compact', 1).scale.segments;
+    expect([plain.x1 - plain.x0, plain.compressed]).toEqual([500, false]);
+    expect(chain({ A: 0, B: 1 }, [], 'compact', 1).scale.segments[0].x1).toBe(1);
     const [long] = chain({ A: 0, B: 600 }, [], 'compact', 1).scale.segments;
     expect([long.x1 - long.x0 < 600, long.compressed]).toEqual([true, true]);
   });
@@ -282,7 +284,7 @@ describe('the compact scale', () => {
       const n = numbers(seed);
       const days = Array.from({ length: 1 + n(12) }, () => (n(2) ? n(20) - 10 : n(2_000_000) - 1_000_000));
       const pxPerDay = [1e-7, 0.004, 0.5, 30, 300][n(5)];
-      for (const mode of ['compact', 'true'] as const) {
+      for (const mode of ['compact', 'true', 'room'] as const) {
         const scale = makeTimeScale(days, pxPerDay, mode);
         const all = [...days, ...days.map((d) => d - 1), ...days.map((d) => d + 1)].sort((a, b) => a - b);
         all.forEach((d, i) => {
@@ -310,8 +312,8 @@ describe('the view stays where it is when dates change', () => {
     });
 
   it('a date between two others moves not the card in the middle of the view', () => {
-    const was = at(days);
-    const now = at({ ...days, C: 400_200 });
+    const was = at(days, 'room');
+    const now = at({ ...days, C: 400_200 }, 'room');
     expect(moved(was, now, 'B', was.pos.get('B')!.x)).toBeCloseTo(0);
     expect(moved(was, now, 'A', was.pos.get('A')!.x)).toBeCloseTo(0);
     expect(moved(was, now, 'A', was.pos.get('B')!.x)).not.toBeCloseTo(0);

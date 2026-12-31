@@ -24,7 +24,7 @@ import { defaultWorkspace, ENTRY_TYPES, readType, type WorkspaceState } from './
 import { isFormat, isOldFormat } from './oldName';
 import { takeOverPlaces } from './places';
 import { isBlank } from './synced';
-import { type Aside, type Damaged, type Meant, type Entry, FORMAT_ID, FORMAT_VERSION, isTimeTag, type Link, makeId, type FreePos, type Room, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag } from './model';
+import { type Aside, type Damaged, type Meant, type Entry, FORMAT_ID, FORMAT_VERSION, isTimeTag, type Link, makeId, type FreePos, type Room, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag, VIEW_ZOOM } from './model';
 
 export const PROJECT_FILE = 'project.json';
 export const TIMELINE_FILE = 'timeline.json';
@@ -391,6 +391,7 @@ export function serializeProject(p: Project): Record<string, string> {
         ...(p.mainWas ? { mainWas: p.mainWas } : {}),
         view: {
           pxPerDay: p.view.pxPerDay,
+          ...(p.view.zoom === undefined ? {} : { zoom: p.view.zoom }),
           ...(p.view.autoLayout ? { arrange: true } : {}),
           scaleMode: p.view.scaleMode,
           axisAlign: p.view.axisAlign,
@@ -564,6 +565,7 @@ export function parseProject(files: Record<string, string>, unreadable: Record<s
     novels,
     view: {
       pxPerDay: typeof proj.view?.pxPerDay === 'number' && proj.view.pxPerDay > 0 ? proj.view.pxPerDay : 0.5,
+      ...(Number.isFinite(proj.view?.zoom) && proj.view.zoom > 0 ? { zoom: Math.min(VIEW_ZOOM.max, Math.max(VIEW_ZOOM.min, proj.view.zoom)) } : {}),
       autoLayout: proj.view?.arrange === true,
       ...(proj.view?.free === true ? { free: true as const } : {}),
       ...(proj.view?.hideLine === true ? { hideLine: true as const } : {}),

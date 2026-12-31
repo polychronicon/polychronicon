@@ -109,13 +109,13 @@ describe('layout: pinning, loose entries, alignment', () => {
   it('pinned entries keep their spot under auto-arrange, also before the card that they follow', () => {
     const { p, a, b, c } = chain();
     const q: Project = { ...p, manual: { [b]: { tDay: 5000, lane: 4, pinned: true } } };
-    const r = layoutTimeline({ graph: buildGraph(Object.keys(q.entries), q.links), dayOf: ops.dayOfFn(q), pxPerDay: 1, autoLayout: true, manual: q.manual });
+    const r = layoutTimeline({ graph: buildGraph(Object.keys(q.entries), q.links), dayOf: ops.dayOfFn(q), pxPerDay: 1, autoLayout: true, manual: q.manual, scaleMode: 'room' });
     expect(r.pos.get(b)!.lane).toBe(4);
     expect(r.pos.get(b)!.pinned).toBe(true);
     expect(r.pos.get(c)!.x).toBeGreaterThan(r.pos.get(b)!.x);
     // a pinned card before its predecessor stays there, and says so
     const q2: Project = { ...p, manual: { [b]: { tDay: -9999, lane: 2, pinned: true } } };
-    const r2 = layoutTimeline({ graph: buildGraph(Object.keys(q2.entries), q2.links), dayOf: ops.dayOfFn(q2), pxPerDay: 1, autoLayout: true, manual: q2.manual });
+    const r2 = layoutTimeline({ graph: buildGraph(Object.keys(q2.entries), q2.links), dayOf: ops.dayOfFn(q2), pxPerDay: 1, autoLayout: true, manual: q2.manual, scaleMode: 'room' });
     expect(r2.pos.get(b)!.x).toBeLessThan(r2.pos.get(a)!.x);
     expect(r2.pos.get(b)!.wrong).toEqual({ kind: 'before', other: a });
   });
@@ -141,7 +141,7 @@ describe('layout: pinning, loose entries, alignment', () => {
     p = { ...p, manual: { [ids[0]]: { tDay: 0, lane: -1 }, [ids[1]]: { tDay: 0, lane: 0 }, [ids[2]]: { tDay: 10, lane: -2 }, [ids[3]]: { tDay: 5, lane: 1 } } };
     for (const align of ['top', 'middle', 'bottom'] as const)
       for (const autoLayout of [true, false]) {
-        const r = layoutTimeline({ graph: buildGraph(Object.keys(p.entries), p.links), dayOf: ops.dayOfFn(p), pxPerDay: 1, autoLayout, manual: p.manual, axisAlign: align });
+        const r = layoutTimeline({ graph: buildGraph(Object.keys(p.entries), p.links), dayOf: ops.dayOfFn(p), pxPerDay: 1, autoLayout, manual: p.manual, axisAlign: align, scaleMode: 'room' });
         const list = [...r.pos.values()];
         for (let i = 0; i < list.length; i++)
           for (let j = i + 1; j < list.length; j++)
@@ -157,7 +157,7 @@ describe('layout: pinning, loose entries, alignment', () => {
     p = a.project;
     for (let i = 0; i < 4; i++) p = ok(ops.addBranch(p, a.id!, `B${i}`)).project;
     for (const align of ['top', 'bottom'] as const) {
-      const r = layoutTimeline({ graph: buildGraph(Object.keys(p.entries), p.links), dayOf: ops.dayOfFn(p), pxPerDay: 1, autoLayout: true, manual: {}, axisAlign: align });
+      const r = layoutTimeline({ graph: buildGraph(Object.keys(p.entries), p.links), dayOf: ops.dayOfFn(p), pxPerDay: 1, autoLayout: true, manual: {}, axisAlign: align, scaleMode: 'room' });
       const lanes = [...r.pos.values()].map((q) => q.lane);
       if (align === 'top') expect(Math.min(...lanes)).toBeGreaterThanOrEqual(0);
       else expect(Math.max(...lanes)).toBeLessThanOrEqual(-1);

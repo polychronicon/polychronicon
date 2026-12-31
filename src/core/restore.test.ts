@@ -445,7 +445,7 @@ describe('the room on the line', () => {
   /** `before`: no list yet. `after`: b lost its connection to a, and the list keeps the room for it. */
   const two = () => {
     const p: Project = { ...newProject('R'), entries: Object.fromEntries([entry('a', undefined, 1000), entry('b'), entry('c', undefined, 1002), entry('d', undefined, 1003)].map((e) => [e.id, e])) };
-    let q = p;
+    let q: Project = { ...p, view: { ...p.view, scaleMode: 'room' } };
     for (const [x, y] of [['a', 'b'], ['b', 'c'], ['c', 'd']]) q = ok(ops.connect(q, x, y));
     const before = arrangeByHand(q);
     return { before, after: keepPlaces(before, { ...before, links: before.links.filter((l) => l.source !== 'a') }) };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGraph, canConnect, canSetDay, nearestDates } from './graph';
-import { CARD_W, layoutTimeline, MAX_GAP_PX, MIN_DATED_GAP_PX } from './layout';
+import { CARD_W, layoutTimeline, MAX_GAP_PX } from './layout';
 import type { Link } from './model';
 
 const L = (source: string, target: string, id = `${source}-${target}`): Link => ({ id, source, target, note: '' });
@@ -65,7 +65,7 @@ describe('layout', () => {
     expect(r.pos.get('u2')!.x).toBe(600);
   });
 
-  it('compact scale squeezes long gaps but never lets dated cards pile up', () => {
+  it('compact scale squeezes long gaps, and gives close dates no room', () => {
     const ids = ['a', 'b', 'c', 'd'];
     const g = buildGraph(ids, [L('a', 'b'), L('b', 'c'), L('c', 'd')]);
     const days: Record<string, number | null> = { a: 0, b: 1_000_000, c: 1_000_001, d: 1_000_400 };
@@ -73,16 +73,16 @@ describe('layout', () => {
     const x = (id: string) => r.pos.get(id)!.x;
     expect(x('b') - x('a')).toBeGreaterThan(MAX_GAP_PX);
     expect(x('b') - x('a')).toBeLessThan(MAX_GAP_PX * 10);
-    expect(x('c') - x('b')).toBe(MIN_DATED_GAP_PX);
+    expect(x('c') - x('b')).toBeCloseTo(1);
     expect(x('d') - x('c')).toBeCloseTo(399);
     expect(r.scale.xToDay(r.scale.dayToX(1_000_200))).toBeCloseTo(1_000_200);
     expect(r.scale.segments[0].compressed).toBe(true);
   });
 
-  it('compact scale makes room for undated entries between close dates', () => {
+  it('the scale with room for the lines makes room for undated entries between close dates', () => {
     const g = buildGraph(['a', 'u1', 'u2', 'b'], [L('a', 'u1'), L('u1', 'u2'), L('u2', 'b')]);
     const days: Record<string, number | null> = { a: 0, b: 1 };
-    const r = layoutTimeline({ graph: g, dayOf: (id) => days[id] ?? null, pxPerDay: 1, autoLayout: true, manual: {}, scaleMode: 'compact' });
+    const r = layoutTimeline({ graph: g, dayOf: (id) => days[id] ?? null, pxPerDay: 1, autoLayout: true, manual: {}, scaleMode: 'room' });
     const x = (id: string) => r.pos.get(id)!.x;
     expect(x('u1') - x('a')).toBeGreaterThanOrEqual(CARD_W);
     expect(x('u2') - x('u1')).toBeGreaterThanOrEqual(CARD_W);

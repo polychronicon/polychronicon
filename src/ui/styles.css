@@ -121,6 +121,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .axis { position: absolute; inset: 0; pointer-events: none; }
 .axis-band { fill: #ffffff05; }
 .axis-line { stroke: #6b6a74; stroke-width: 1.5; }
+.faint-line line { stroke: #6b6a74; stroke-opacity: 0.8; }
+.faint-line circle { fill: #6b6a74; }
+.faint-line.strong line { stroke: #b4b1c0; stroke-opacity: 1; }
+.faint-line.strong circle { fill: #b4b1c0; }
 .tick { stroke: #6b6a74; stroke-width: 1; }
 .tick.major { stroke: var(--accent); stroke-width: 1.5; }
 .tick-label { fill: var(--muted); font-size: 11px; text-anchor: middle; }
