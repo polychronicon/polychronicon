@@ -26,8 +26,9 @@ export const MIN_ORDER_GAP = 36;
 // consecutive dates gets its true width, but never less than a card (so a sequence of
 // dated events never piles up) and never more than MAX_GAP_PX (long empty stretches of
 // history are compressed; the axis shows how much time each compressed gap covers).
+// 'room' scale ("Room for the lines"): as 'compact', but long stretches keep their true width, so it only widens.
 
-export type ScaleMode = 'compact' | 'true';
+export type ScaleMode = 'compact' | 'true' | 'room';
 export const MAX_GAP_PX = 520;
 export const MIN_DATED_GAP_PX = CARD_W + H_GAP;
 
@@ -42,6 +43,8 @@ export interface Segment {
 export interface TimeScale {
   mode: ScaleMode;
   pxPerDay: number;
+  /** the pixels per day by which the marks and the badge read the whole line; null: every stretch is read by its own width */
+  level: number | null;
   originDay: number;
   /** the last date in use; null when there is none */
   lastDay: number | null;
@@ -62,8 +65,11 @@ export function makeTimeScale(days: number[], pxPerDay: number, mode: ScaleMode,
   const uniq = [...new Set(days)].sort((a, b) => a - b);
   const originDay = uniq[0] ?? 0;
   const segments: Segment[] = [];
-  if (mode === 'compact') {
-    const widths = uniq.slice(1).map((d1, i) => compressGap((d1 - uniq[i]) * pxPerDay));
+  if (mode !== 'true') {
+    const widths = uniq.slice(1).map((d1, i) => {
+      const lin = (d1 - uniq[i]) * pxPerDay;
+      return mode === 'compact' ? compressGap(lin) : Math.max(MIN_DATED_GAP_PX, lin);
+    });
     // Room for undated cards between two dates, also when other dates lie between those. Short stretches first.
     const at = new Map(uniq.map((d, i) => [d, i]));
     const rooms = [...(minGaps ?? [])].flatMap(([key, width]) => {
@@ -111,7 +117,8 @@ export function makeTimeScale(days: number[], pxPerDay: number, mode: ScaleMode,
     const s = segments.find((g) => d <= g.d1) ?? segments[segments.length - 1];
     return (s.x1 - s.x0) / Math.max(1e-9, s.d1 - s.d0);
   };
-  return { mode, pxPerDay, originDay, lastDay: uniq.length ? lastDay : null, segments, dayToX, xToDay, localPx };
+  const level = mode === 'compact' ? null : pxPerDay;
+  return { mode, pxPerDay, level, originDay, lastDay: uniq.length ? lastDay : null, segments, dayToX, xToDay, localPx };
 }
 
 /** Where a place is on the canvas. */

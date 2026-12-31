@@ -26,6 +26,12 @@ function last(lo: number, hi: number, ok: (px: number) => boolean): number {
   return lo;
 }
 
+/** from the left edge of the first card to the right edge of the last */
+function widthAt({ layoutAt }: ZoomInput, px: number): number {
+  const xs = [...layoutAt(px).pos.values()].map((q) => q.x);
+  return xs.length ? Math.max(...xs) + CARD_W - Math.min(...xs) : 0;
+}
+
 /** The limit, one and the same number for the wheel and for "Fit". */
 const limitOf = ({ min, max }: ZoomInput, at: (px: number) => boolean) => last(min, max, at);
 
@@ -48,12 +54,21 @@ export function zoomStep(input: ZoomInput, now: number, zoom: (px: number) => nu
  * beyond the limit.
  */
 export function zoomToShow(input: ZoomInput, now: number, width: number): number {
-  const wide = (px: number) => {
-    const xs = [...input.layoutAt(px).pos.values()].map((q) => q.x);
-    return xs.length ? Math.max(...xs) + CARD_W - Math.min(...xs) : 0;
-  };
+  const wide = (px: number) => widthAt(input, px);
   const at = narrowest(input);
   if (wide(now) <= width || at(now)) return now;
   const limit = limitOf(input, at);
   return wide(limit) > width ? limit : last(limit, now, (px) => wide(px) <= width);
+}
+
+/**
+ * The zoom for "Fit" with room for the lines, further in or out: as far in as the cards are still within `width`. When they are wider
+ * also where they stand as close as they can, it is the zoom from which that is so: further out only the marks change. Null: no zoom
+ * changes anything between the dates, as with one date.
+ */
+export function zoomToWidth(input: ZoomInput, width: number): number | null {
+  const at = narrowest(input);
+  if (at(input.max)) return null;
+  const limit = limitOf(input, at);
+  return widthAt(input, limit) > width ? limit : last(limit, input.max, (px) => widthAt(input, px) <= width);
 }

@@ -120,8 +120,9 @@ const timelineOf = (p: Project) => ({
 /** Would the years stand elsewhere in `p` with the room on the line that `other` has written down? */
 function roomApart(p: Project, other: Project): boolean {
   if (!p.room && !other.room) return false;
+  // With room for the lines, far out: there every stretch is as narrow as it can be, so the room shows wherever it can show at any zoom.
   const line = (room: Project['room']) =>
-    layoutOf({ ...p, room, view: { ...p.view, scaleMode: 'compact', autoLayout: other.view.autoLayout } }, { pxPerDay: other.view.pxPerDay }).scale.segments.map((s) => s.x1 - s.x0);
+    layoutOf({ ...p, room, view: { ...p.view, scaleMode: 'room', autoLayout: other.view.autoLayout } }, { pxPerDay: 1e-7 }).scale.segments.map((s) => s.x1 - s.x0);
   return !same(line(p.room), line(other.room));
 }
 
