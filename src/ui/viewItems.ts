@@ -19,8 +19,6 @@ export interface ViewState {
   scaleMode: Project['view']['scaleMode'];
   align: Project['view']['axisAlign'];
   hasDates: boolean;
-  /** that "Room for the lines" would change the scale */
-  roomNote?: string;
   jumps: JumpItem[];
 }
 
@@ -29,8 +27,23 @@ export interface ViewActions {
   setFreely: (on: boolean) => void;
   toggleLine: () => void;
   setScaleMode: (mode: Project['view']['scaleMode']) => void;
-  roomForLines: () => void;
   setAlign: (align: Project['view']['axisAlign']) => void;
+}
+
+const VIEWS: [Project['view']['scaleMode'], string][] = [['compact', 'Compact'], ['true', 'True scale'], ['room', 'Room for the lines']];
+
+/** The three views, of which one is on. The View menu and the menu of the badge of the scale both have them. */
+export function scaleItems(chosen: Project['view']['scaleMode'], choose: ViewActions['setScaleMode'], off?: string): MenuItem[] {
+  return VIEWS.map(([mode, label]) => ({
+    label,
+    role: 'menuitemradio',
+    checked: chosen === mode,
+    disabled: !!off,
+    note: off,
+    title: 'Compact squeezes long empty stretches of time. True scale keeps time strictly to scale. Room for the lines does too, but never puts two dates closer than a card needs.',
+    onSelect: () => choose(mode),
+    testId: `scale-${mode}`,
+  }));
 }
 
 export function viewItems(v: ViewState, on: ViewActions): MenuItem[] {
@@ -38,17 +51,6 @@ export function viewItems(v: ViewState, on: ViewActions): MenuItem[] {
   const noLine = v.free && v.hideLine;
   const hidden = noLine ? 'line is hidden' : undefined;
   const noDates = v.hasDates ? undefined : 'no dates yet';
-  const scale = (mode: Project['view']['scaleMode'], label: string): MenuItem => ({
-    label,
-    role: 'menuitemradio',
-    checked: v.scaleMode === mode,
-    disabled: noLine,
-    note: hidden,
-    title: 'Compact squeezes long empty stretches of time; True keeps time strictly to scale',
-    stays: true,
-    onSelect: () => on.setScaleMode(mode),
-    testId: `scale-${mode}`,
-  });
   const axis = (align: Project['view']['axisAlign'], label: string): MenuItem => ({
     label,
     role: 'menuitemradio',
@@ -86,18 +88,7 @@ export function viewItems(v: ViewState, on: ViewActions): MenuItem[] {
       ? [{ label: v.hideLine ? 'Show line' : 'Hide line', checked: false, title: 'The line of years, with its eras. It says nothing about where the cards stand.', stays: true, onSelect: on.toggleLine, testId: 'line-toggle' }]
       : []),
     { separator: true },
-    scale('compact', 'Compact'),
-    scale('true', 'True scale'),
-    {
-      label: 'Room for the lines',
-      checked: false,
-      // in free placement the zoom moves no card
-      disabled: v.free || !v.hasDates,
-      note: v.free ? 'cards stand still' : noDates ?? v.roomNote,
-      stays: true,
-      onSelect: on.roomForLines,
-      testId: 'room-for-lines',
-    },
+    ...scaleItems(v.scaleMode, on.setScaleMode, hidden).map((item): MenuItem => ({ ...item, stays: true })),
     { separator: true },
     axis('top', 'Axis top'),
     axis('middle', 'Middle'),

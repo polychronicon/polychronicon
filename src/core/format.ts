@@ -568,7 +568,7 @@ export function parseProject(files: Record<string, string>, unreadable: Record<s
       ...(proj.view?.free === true ? { free: true as const } : {}),
       ...(proj.view?.hideLine === true ? { hideLine: true as const } : {}),
       ...(Number.isFinite(proj.view?.lineAt) && proj.view.lineAt ? { lineAt: proj.view.lineAt } : {}),
-      scaleMode: proj.view?.scaleMode === 'true' ? 'true' : 'compact',
+      scaleMode: proj.view?.scaleMode === 'true' || proj.view?.scaleMode === 'room' ? proj.view.scaleMode : 'compact',
       axisAlign: proj.view?.axisAlign === 'top' || proj.view?.axisAlign === 'bottom' ? proj.view.axisAlign : 'middle',
       workspace,
       calendar: viewCal,

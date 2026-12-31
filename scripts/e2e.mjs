@@ -863,7 +863,9 @@ const fitted = async (mode) => {
   await win.waitForTimeout(300);
 };
 
-for (const mode of ['compact', 'true']) {
+/** what the badge says after the name of a scale */
+const after_ = { compact: ' · compact', true: '', room: ' · room for lines' };
+for (const mode of ['compact', 'true', 'room']) {
   await fitted(mode);
   await toMiddle(held, -60);
   const scales = await openScales();
@@ -879,7 +881,7 @@ for (const mode of ['compact', 'true']) {
     const note = (await openScales()).find((s) => s.name === name).trueOnly;
     const says = await jumpCentres(name, mode);
     switched += note ? 1 : 0;
-    assert.equal(says, `${name}${mode === 'compact' && !note ? ' · compact' : ''}`, `${mode}: the badge after a jump to ${name}`);
+    assert.equal(says, `${name}${note ? '' : after_[mode]}`, `${mode}: the badge after a jump to ${name}`);
     assert.equal((await openScales()).find((s) => s.present).name, name);
     await win.keyboard.press('Escape');
   }
@@ -927,7 +929,7 @@ const brought = (await cardBoxes()).find((c) => c.id === outside.id);
 near(brought.y + brought.h, below.y + below.height, 'it comes just into view');
 step('with no card in view, the nearest one comes into view');
 
-// room for the lines: once, the smallest zoom at which no line needs extra bends
+// Room for the lines: a view that stays on. True lengths, but two dates are never closer than a card needs.
 await win.keyboard.press('Control+s');
 await win.waitForTimeout(500);
 const linked = JSON.parse(await fs.readFile(path.join(env.POLYCHRONICON_TEST_DIR, 'timeline.json'), 'utf8')).links.map((l) => [l.source, l.target]);
@@ -938,45 +940,87 @@ const bentLines = () => win.evaluate((pairs) => pairs.filter(([a, b]) => {
   const gap = Math.max(t.left - s.right, s.left - t.right);
   return gap < (Math.abs(t.top - s.top) < 88 * zoom ? 32 * zoom : 0) - 0.5;
 }).length, linked);
-const room = async (mode) => {
-  await win.locator('.toast').first().waitFor({ state: 'detached' });
-  await openScales();
+const named = (title) => win.evaluate((t) => [...document.querySelectorAll('.card')].find((c) => c.innerText.includes(t)).dataset.entryId, title);
+const [man, pact, crown, mira] = [await named('The Coming of Man'), await named('The Ember Pact'), await named('The First Crown'), await named('Mira finds the letter')];
+const between = async (a, b) => { const all = await cardBoxes(); return all.find((c) => c.id === b).x - all.find((c) => c.id === a).x; };
+const says = async () => (await scaleBadge.innerText()).trim();
+/** choose a view, and look that the card that was nearest is in the middle */
+const view = async (mode, what) => {
   const was = await nearestCard();
-  await win.getByTestId('room-for-lines').click();
+  await choose(win, `scale-${mode}`);
   await win.waitForTimeout(250);
   const [t, is] = [await timelineBox(), (await cardBoxes()).find((c) => c.id === was.id)];
-  near(is.x + is.w / 2, t.x + t.width / 2, `${mode}, room for the lines: the nearest card comes to the middle`);
-  const said = (await win.locator('.toast').allInnerTexts()).join(' ');
-  return { said, left: Number(said.match(/(\d+) lines? still bends?/)?.[1] ?? 0) };
+  near(is.x + is.w / 2, t.x + t.width / 2, `${what}: the nearest card comes to the middle`);
+  return says();
 };
-for (const mode of ['compact', 'true']) {
-  await choose(win, `scale-${mode}`);
-  await win.keyboard.press('f');
-  await win.waitForTimeout(300);
-  await toMiddle(held, -60);
-  const bentBefore = await bentLines();
-  const { said, left } = await room(mode);
-  assert.equal(await bentLines(), left, `${mode}: what still bends is what the message says: ${said}`);
-  if (mode === 'compact') assert.ok(bentBefore > left || said.includes('The lines have room already'), said);
-  else {
-    assert.ok(bentBefore > left, `true: ${bentBefore} lines bent before and ${left} after`);
-    await win.screenshot({ path: `${shots}/room-for-lines.png` });
-    // the smallest zoom that does it: a little further out, a line bends again
-    const t = await timelineBox();
-    await win.mouse.move(t.x + t.width / 2, t.y + t.height - 60);
-    await win.mouse.wheel(0, 10);
-    await win.waitForTimeout(250);
-    assert.ok(await bentLines() > left, 'true: a little further out, one more line bends');
-  }
-  // chosen again, with a selected card further away: nothing is zoomed out, and the nearest card comes to the middle
-  await room(mode);
-  await fitted(mode);
-  await win.locator(`.card[data-entry-id="${held}"]`).click();
-  await toMiddle(held, 300);
-  await room(mode);
-  await win.locator('[data-testid=timeline]').click({ position: { x: 20, y: 60 } });
-  step(`${mode}: room for the lines (${bentBefore} bent before, ${left} after)`);
+const marks = () => win.locator('.axis .tick-label').allTextContents();
+const roundHundreds = async (what) => {
+  const words = await marks();
+  assert.ok(words.length > 2 && words.every((w) => Number(w.replace(/,/g, '')) % 100 === 0), `${what}: marks of centuries only, not ${words.join(', ')}`);
+};
+
+await fitted('true');
+await openScales();
+await jump('Centuries');
+await toMiddle(pact, -60);
+const trueBent = await bentLines();
+const [longTrue, shortTrue] = [await between(creation, man), await between(pact, crown)];
+assert.ok(trueBent > 0, 'the true scale crowds cards at centuries');
+assert.equal(await view('room', 'from the true scale'), 'Centuries · room for lines', 'choosing the view keeps the level');
+assert.equal(await bentLines(), 0, 'no line needs extra bends');
+near(await between(creation, man), longTrue, 'a long stretch keeps its length');
+assert.ok((await between(pact, crown)) > shortTrue + 50 && (await between(pact, crown)) >= 255, 'two close dates get room for a card');
+assert.equal(await win.locator('.break-label').count(), 0, 'nothing is shortened');
+await roundHundreds('in a widened stretch');
+await win.screenshot({ path: `${shots}/room-for-lines.png` });
+assert.equal(await view('true', 'back'), 'Centuries', 'and back keeps the level');
+near(await between(pact, crown), shortTrue, 'as it was');
+await view('room', 'again');
+for (const name of ['Years', 'Decades', 'Centuries']) {
+  await openScales();
+  assert.equal(await jump(name), `${name} · room for lines`, 'picking a level keeps the view');
+  assert.equal(await bentLines(), 0, name);
 }
+await openScales();
+assert.deepEqual(await menu.locator('[data-testid^=scale-]').evaluateAll((rows) => rows.map((r) => [r.dataset.testid, r.getAttribute('aria-checked')])),
+  [['scale-compact', 'false'], ['scale-true', 'false'], ['scale-room', 'true']], 'the menu of the badge has the three views too');
+await win.keyboard.press('Escape');
+step(`Room for the lines keeps the level, no line needs extra bends (${trueBent} did in the true scale), and no mark is finer than the level`);
+
+// From the compact scale, where the badge reads the stretch under the middle, the other views take the level that it names
+await fitted('compact');
+await toMiddle(mira, 0);
+const compactSays = await says();
+assert.equal(compactSays, 'Months · compact', 'close cards: months under the middle');
+assert.equal(await view('true', 'from Compact'), 'Months');
+await fitted('compact');
+await toMiddle(mira, 0);
+assert.equal(await view('room', 'from Compact'), 'Months · room for lines');
+step('from Compact, True scale and Room for the lines keep the level that was named');
+
+// Further out than the cards can come closer, the marks go on. "Fit" fills the width, and the view and its level come back after closing
+await openScales();
+await jump('Centuries');
+const t0 = await timelineBox();
+await win.mouse.move(t0.x + t0.width / 2, t0.y + t0.height - 60);
+for (let i = 0; i < 8; i++) await win.mouse.wheel(0, 200);
+await win.waitForTimeout(300);
+assert.equal(await says(), 'Millennia · room for lines', 'the wheel goes on out');
+await win.keyboard.press('f');
+await win.waitForTimeout(300);
+const fit = await says();
+assert.match(fit, / · room for lines$/, '"Fit" keeps the view');
+await openScales();
+await jump('Decades');
+await win.keyboard.press('Control+s');
+await win.waitForTimeout(500);
+await win.getByTestId('project-menu').click();
+await win.getByTestId('close-project').click();
+await win.getByTestId('open-project').click();
+await win.waitForSelector('.card');
+await win.waitForTimeout(600);
+assert.equal(await says(), 'Decades · room for lines', 'the view and the level come back');
+step('the wheel goes on through the levels, "Fit" keeps the view, and view and level come back after closing');
 await choose(win, 'scale-true');
 await win.keyboard.press('f');
 await win.waitForTimeout(300);
@@ -994,11 +1038,11 @@ await win.setViewportSize({ width: 1440, height: 880 });
 await choose(win, 'scale-true');
 await inView(win, () => win.getByTestId('free-toggle').check());
 await win.waitForTimeout(300);
-await openScales();
-assert.ok(await win.getByTestId('room-for-lines').isDisabled(), 'in free placement no zoom moves the cards');
-await win.screenshot({ path: `${shots}/room-for-lines-free.png` });
-await win.keyboard.press('Escape');
 const before1 = await cardBoxes();
+await choose(win, 'scale-room');
+await win.waitForTimeout(250);
+assert.deepEqual(await cardBoxes(), before1, 'in free placement no view moves the cards');
+await win.screenshot({ path: `${shots}/room-for-lines-free.png` });
 const words = () => win.locator('.axis .tick-label').allTextContents().then((t) => t.join());
 await openScales();
 await jump('Centuries');
