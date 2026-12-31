@@ -272,7 +272,7 @@ const parts = {
       const x0 = await axis(); for (let i = 0; i < 14; i++) await win.mouse.wheel(0, -120); await settle(200); is('scrolling zooms through time (the axis changes)', (await axis()) !== x0); for (let i = 0; i < 14; i++) await win.mouse.wheel(0, 120); await settle(200);
       const box = async (x) => card(x).boundingBox();
       const apart = async () => (await box('The gates close')).x - (await box('The Creation of the World')).x;
-      for (let i = 0; i < 30; i++) await win.mouse.wheel(0, 200); await settle(300); const short = await apart(); await win.mouse.wheel(0, -120); await settle(200); is('zooming out stops at the shortest stretches: the first step back in moves the cards', (await apart()) > short + 0.5);
+      for (let i = 0; i < 30; i++) await win.mouse.wheel(0, 200); await settle(300); const short = await axis(); is('zooming out goes on to the widest scale', await badge(), 'Millennia · compact'); await win.mouse.wheel(0, 200); await settle(200); is('…and stops there', (await axis()) === short);
       for (let i = 0; i < 20; i++) await win.mouse.wheel(0, -200); await settle(300); const long = await apart(); await key('f'); await settle(300); is('in the compact view Fit zooms out through time', (await apart()) < long - 100);
       let a = await box('Mira finds the letter'); await win.keyboard.down('Control'); await win.mouse.wheel(0, -60); await win.keyboard.up('Control'); await settle(200); is('Ctrl+scroll zooms the view', (await box('Mira finds the letter')).width > a.width);
       a = await box('Mira finds the letter'); await win.keyboard.down('Shift'); await win.mouse.wheel(0, 200); await win.keyboard.up('Shift'); await settle(200); is('Shift+scroll moves sideways', (await box('Mira finds the letter')).x !== a.x);
@@ -326,8 +326,13 @@ const parts = {
       // last, because a jump changes the zoom
       const jumpTo = async (name) => { await id('scale-badge').click(); await id(`jump-${name}`).click(); await settle(200); };
       await jumpTo('Centuries'); is('the box at the bottom left jumps to a scale', (await badge()).startsWith('Centuries'));
-      await jumpTo('Days'); is('a scale that the compact view can’t show switches to the true scale', await badge(), 'Days');
-      await choose(win, 'scale-compact'); await key('f'); await settle(200);
+      is('Compact shows it, with faint lines to the dates', await badge(), 'Centuries · compact');
+      const crown = await card('The First Crown').boundingBox(); await win.mouse.move(tl.x + 700, tl.y + 80); await win.keyboard.down('Shift'); await win.mouse.wheel(0, crown.x - tl.x - 420); await win.keyboard.up('Shift'); await settle(200);
+      const mira = card('Mira finds the letter'), its = win.locator(`[data-testid=faint-lines] [data-faint="${await mira.getAttribute('data-entry-id')}"]`); is('…one for a card beside its date', await its.count(), 1);
+      const [mx, my] = await t.middle(mira); await win.mouse.move(mx, my); await settle(150); is('…stronger under the pointer', await its.evaluate((g) => g.classList.contains('strong')), true);
+      { const line = await win.locator('.axis-line').first().boundingBox(); await win.screenshot({ path: path.join(images, 'compact.png'), clip: { x: tl.x + 20, y: line.y - 50, width: 1100, height: 260 } }); }
+      await jumpTo('Days'); is('Compact shows every scale', await badge(), 'Days · compact'); await inList(t, 'Mira finds the letter'); await settle(200); is('at its date a card has no faint line', await its.count(), 0);
+      await key('f'); await settle(200);
       await choose(win, 'scale-true'); await key('f'); await settle(200); 
       const gap = async () => (await box('The First Crown')).x - (await box('The Ember Pact')).x; await jumpTo('Centuries'); const close = await gap(), long = async () => (await box('The Coming of Man')).x - (await box('The Creation of the World')).x; const full = await long();
       await choose(win, 'scale-room'); await settle(300); is('“Room for the lines” keeps the level', await badge(), 'Centuries · room for lines'); is('…gives close cards room', (await gap()) > close + 50); is('…and keeps a long stretch at its length', Math.abs((await long()) - full) < 1.5);
