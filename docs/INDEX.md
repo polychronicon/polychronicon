@@ -199,7 +199,7 @@ counts.
 *   An editor that holds a text by itself, like the page of the novel, needs `useReplaced`: it gets the version that was chosen.
 *   **Only a save that worked tells the version history** (`recorder.current?.saved(files)` at the end of `saveAll`), and no save waits for it.
     "Version history" below
-*   After a change here, run all fourteen suites. The unit tests miss faults.
+*   After a change here, run all 20 suites. The unit tests miss faults.
 
 ### Novel view
 
@@ -472,7 +472,9 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   `website/index.html` has the addresses of the two downloads, and their sizes. They hold the version and the names of the files, so a new release
     needs new ones there and in the README. A release has two files, the installer and the zip, and its tag is only the version, like `1.0.1`: a tag that begins with `v` starts `.github/workflows/build.yml`. The names of the
     files have no spaces, because GitHub changes them.
-*   **The public version is 1.0.1.** 1.0.0 stays online as it is. A release goes in this order, so that no link ever leads to a file that is not there: a commit with the version; the tests;
+*   **The public version is 1.1.0.** 1.0.0 and 1.0.1 stay online as they are. The project format went up to 3 with it, so 1.0.1 can't open a project that 1.1.0 has changed: a release text says so.
+    What to know for the next release (the version by hand, the pictures of the front page, trying the packed app): `docs/handover/2026-12-31-release-1-1-0.md`
+*   A release goes in this order, so that no link ever leads to a file that is not there: a commit with the version; the tests;
     `npm run dist:win` from that commit; push it; a draft release on it with the two files; publish; download both and compare their SHA-256; and only then push a second commit, with
     the links and sizes in `website/index.html` and the README. A size there is the number of bytes divided by a million, rounded.
 *   `README.md` is the first thing a visitor sees, so it begins with the logo, the notice that the project is developed entirely by AI, and links to the guide on the web
@@ -496,7 +498,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     version that is there by that id. No 0.9.0 is known to be installed; one that is has to be removed first, or removing it later removes the new one. The settings do not depend on it.
 *   Never unpack `package.json` from `app.asar` into the project. It overwrote the real one once.
 *   Signing a Mac build here was blocked. Do not try it, and look for no way around it.
-*   The user guide is `docs/guide/index.html`: one page with its pictures, for version 1.0. `docs/guide/check-guide.mjs` goes
+*   The user guide is `docs/guide/index.html`: one page with its pictures, for version 1.1. `docs/guide/check-guide.mjs` goes
     through its steps in the real app, out of sight, and takes the pictures. Run `npm run build`, then
     `node docs/guide/check-guide.mjs` (90 seconds; add names of parts for less). After a change that the writer sees, the
     guide needs the same change, with a check there.

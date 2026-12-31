@@ -63,12 +63,35 @@
       <tr><td><kbd>B</kbd> <b>+ Branch</b></td><td>A new card after this one, on a path of its own.</td></tr>
       <tr><td><kbd>P</kbd> <b>+ Parallel</b></td><td>A new card at the same time as this one, between the same neighbours.</td></tr>
     </table>
-    <p>To connect two cards that are already there, drag from the small circle on the right edge of the first card to the second card. To cancel while dragging, right-click. In <a href="settings.html">Settings</a> you can choose that a line dropped on an empty spot makes a new entry there.</p>
+    <p>To connect two cards that are already there, drag from the small circle on the right edge of the first card to the second card. To cancel while dragging, right-click. Drop the line on an empty spot of the timeline to make a new card there, connected to the first one: type its title and press <kbd>Enter</kbd>, or press <kbd>Esc</kbd> for no card. You can switch this off in <a href="settings.html">Settings</a>.</p>
+    <p>A line goes from the side of one card to the side of the next. When two connected cards stand above each other, it goes from the bottom of one to the top of the other, and round beside them when another card is in the way. Two cards in one row with hardly any room between them are joined underneath. A card that covers the middle of a line does not cover its dot: the dot moves along the line to a free place beside the card.</p>
     <h3>Notes on a connection</h3>
-    <figure class="small"><img src="images/connection-note.png" alt="A small window at a connection: Men only arrive once the world has been shaped" width="850" height="193"></figure>
+    <figure class="small"><img src="images/connection-note.png" alt="A small window at a connection: Men only arrive once the world has been shaped" width="899" height="193"></figure>
     <p>Click the dot in the middle of a line to write why one thing leads to another. The dot becomes an orange <b><i>i</i></b>. Point at it to read the note. The same window has <b>Remove connection</b>. Right-click the dot for <b>Insert entry here</b>.</p>
-    <h3>When Polychronicon says no</h3>
-    <p>Time only goes forward. Polychronicon refuses a connection that runs backwards, and a date that does not fit the connections, and tells you why. Change the date or remove the connection first. If you go on to another entry instead, the old date stays, and a message says so.</p>
+    <h3 id="between">Putting a card in the middle</h3>
+    <p>Cards 1 and 3 are connected, and card 2 belongs between them: drag the dot of their line onto card 2. Then 1 leads to 2, and 2 leads to 3. The line from 1 to 3 is gone. Beside the mouse you see which three cards these will be. To cancel, press <kbd>Esc</kbd> or right-click, or let go on an empty spot.</p>
+    <ul>
+      <li>A note on the old line stays on the line from 1 to 2. If that line is there already with a note of its own, the old note goes below it.</li>
+      <li>A line that is there already is not made twice.</li>
+      <li>Dates that are in the wrong order don’t stop it. The line then gets the <a href="#mistakes">sign</a>.</li>
+      <li>If the lines would run in a circle, nothing changes, and a message says why.</li>
+      <li><b>Undo</b> puts everything back at once.</li>
+      <li>A dashed line past hidden cards can’t be dragged. Show the cards first.</li>
+    </ul>
+    <h3 id="mistakes">When something is not right</h3>
+    <p>Polychronicon keeps what you type and place, also when it can’t be right. It then shows an orange triangle with an exclamation mark. Point at the sign, or click the card or the line, to read what is wrong. The sign goes when you repair it.</p>
+    <table>
+      <tr><td>A date that does not exist, or can’t be read</td><td>The card shows it as you wrote it, and stands at the part that can be read. “31 February 1204” stands at February 1204. Without a year that can be read, the card has no place in time. The sign on the card waits until you leave the date or press <kbd>Enter</kbd>.</td></tr>
+      <tr><td>A connection from a later card to an earlier one</td><td>Both cards stand at their dates, and the line points back. While you draw it, the reason is beside the mouse. With cards without a date in between, all lines between the two dates get the sign.</td></tr>
+      <tr><td>Two dates of one entry that do not agree</td><td>The first one that can be read places the card. A date in the main calendar, or in one that is matched to it, goes first, also when only a part of it can be read.</td></tr>
+      <tr><td>A card that is not at its date, or before one that it follows</td><td>See <a href="timeline.html#places">Placing cards</a>.</td></tr>
+      <tr><td>A calendar that does not add up</td><td>The sign stands at its name, when nothing is selected. Cards that need this calendar have no place in time until you repair it.</td></tr>
+      <tr><td>A file that can’t be read</td><td>The project opens without that entry or novel. See <a href="help.html#damaged">“The project opened without …”</a>.</td></tr>
+    </table>
+    <p><b>The triangle in the toolbar</b> says how many there are. It is only there when there is something to show. Click it for a list, in all three views. A click on a row takes you there.</p>
+    <p><b>This is meant</b>, in the panel and in the list, hides the sign when you want it so, as in a story with time travel. The list keeps it under <b>Meant</b>, and <b>Show again</b> brings the sign back. If you change the date, or move the card, the sign comes back by itself.</p>
+    <p>A date can hold more words than it uses, from a file or from another calendar: a second year, or a year in a calendar that only counts days. They stay, and the panel lists them under the date. Two years get a sign, and the first one counts. The <b>×</b> beside a word takes it away.</p>
+    <p>A few things are still refused, with the reason: a connection that would close a circle, and a second connection in the same direction between two cards.</p>
     <h3 id="order">Timeline order</h3>
     <p>Lists, exports and novels need all entries in one row. Polychronicon then uses the timeline order: an entry comes after everything that leads to it. Dates place what is not connected. Entries with no date and no connection come last, in the order in which you made them.</p>
   </section>

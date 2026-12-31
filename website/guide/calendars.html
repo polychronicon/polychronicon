@@ -63,9 +63,28 @@
       <li>Click <b>+ New calendar</b>, then <b>Step by step</b>. Six short steps ask about the name, months, leap years, week, years and moons. You can also start from a template.</li>
       <li>If you want this to be the most important calendar, click <b>Make main</b>.</li>
       <li>Open <b>Matching</b> and click <b>+ Match by a date</b>. Fill in one day that is the same in both calendars. Without this, Polychronicon cannot translate dates.</li>
-      <li>Click <b>Done</b>.</li>
+      <li>Click <b>Done</b>. This also works when something is not right yet: the window counts the faults beside the button.</li>
     </ol>
+    <p>If a field can’t use what you type, such as “ten” for a number of days, it keeps your text and says which number counts. A calendar can’t save such a text, so Polychronicon asks before you leave the window.</p>
+    <p>What you change in this window counts only after <b>Done</b>, also a new calendar that is not finished step by step. If you close Polychronicon or the project before that, it asks first: <b>Save them and close</b>, <b>Close without them</b> or <b>Back to the editor</b>. If autosave is off, the question about saving the project comes after it.</p>
     <div class="tip"><p>Do this before you date many entries. If you delete a calendar that is not matched, the dates that were written in it are lost. Polychronicon warns you first, and <kbd>Ctrl+Z</kbd> on the timeline brings everything back.</p></div>
+    <h3 id="eras">Years and eras</h3>
+    <p>The years of a calendar count on. They do not start again when a new era begins. An era is a name for a part of the years, and has a count of its own.</p>
+    <ul>
+      <li>Type the year of the calendar in <b>Year</b>. The year of the era stands beside it, for example <b>= 312 AM</b>.</li>
+      <li>An entry gets the era of its date. If there are more, it gets the one that started last. Choose another one under <b>Era</b> if you like. The date stays the same.</li>
+    </ul>
+    <p>Everything else is in the calendar window, under <b>Years &amp; eras</b>:</p>
+    <ul>
+      <li><b>Year 1 is</b> chooses where the count begins, for example with the first year of an era.</li>
+      <li><b>Eras on the timeline</b> shows the eras as a strip along the time axis, as a tint behind the cards, or both. Eras that overlap get strips above each other. Where a strip is too short for the name, point at it.</li>
+      <li><b>Eras in dates</b> shows the era in every date: its year, its name, or neither.</li>
+      <li>The colour box beside the name of an era sets the colour of its strip and tint.</li>
+      <li><b>Ends</b> says when an era is over: when the next one begins, in a year, on a date, or not at all. Eras can overlap, such as a war within an age.</li>
+      <li><b>Year … of this era is year …</b> sets the count of an era. Fill in one year that you know.</li>
+      <li><b>There can be years without an era</b> is ticked at first. Untick it if every year must have one. The strip then shows the empty stretches with red lines.</li>
+    </ul>
+    <p>No entry moves when you add, change or remove an era, or choose another year 1.</p>
     <figure><a href="images/calendar-editor.png"><img src="images/calendar-editor.png" alt="The calendar editor: calendars on the left, months in the middle, a preview of the year on the right" width="2049" height="1178"></a><figcaption>The calendar editor. The right side shows a whole year and warns you if something does not add up. In a narrow window, the parts stand below each other.</figcaption></figure>
     <div class="pair">
       <div>
@@ -73,7 +92,7 @@
         <ul>
           <li>With two or more calendars, a menu appears at the top of the window. It chooses the calendar in which all dates are shown.</li>
           <li><b>⇄</b> or <kbd>Ctrl+Shift+C</kbd> switches back to the one before.</li>
-          <li>Under <b>When</b>, choose the calendar in which you want to write the date. The other calendars show the same day below it.</li>
+          <li>Under <b>When</b>, choose the calendar in which you want to write the date. The other calendars show the same day below it. A date that is written already is translated when the two calendars are matched. Otherwise its words stay as they are.</li>
           <li>A ≈ in front of a date means “about”. You see it when a date is less exact, for example a year without a day.</li>
           <li><b>+ date in another calendar</b> writes down a second date. Polychronicon tells you if the two do not agree.</li>
           <li><b>+ time of day</b> adds an hour.</li>

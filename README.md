@@ -3,7 +3,7 @@
 Polychronicon is a desktop app for writing stories and building worlds. Everything you make has a place on a
 timeline that can branch, and you write in the same app.
 
-**Version 1.0.1, for Windows:** [download the installer or the zip file](https://github.com/polychronicon/polychronicon/releases/tag/1.0.1). You can
+**Version 1.1.0, for Windows:** [download the installer or the zip file](https://github.com/polychronicon/polychronicon/releases/tag/1.1.0). You can
 also [run the app from its source](#running-it-windows).
 
 - The [user guide](https://polychronicon.github.io/polychronicon/guide/) explains how the app works. This project
@@ -46,7 +46,7 @@ from then still work: see [Projects from before v0.9](#projects-from-before-v09)
 3. To make an installer and a portable zip: `npm run dist:win` (output in `release/`).
 
 Other commands: `npm run build` (makes the app without opening it), `npm test` (unit tests), `npm run e2e` (builds, then
-drives the real app through all fourteen suites; needs a display, but its windows stay out of sight), `npm run typecheck`,
+drives the real app through all 20 suites; needs a display, but its windows stay out of sight), `npm run typecheck`,
 `npm run icons` (makes the icon files again from the drawings in `build/`). On a Mac the commands are the same (not tried yet);
 see [macOS](#macos).
 
@@ -91,7 +91,7 @@ To work on the app, begin with `CLAUDE.md` and `docs/INDEX.md`: the rules, and a
 - **Settings** (apply to every project): *Create from a dropped connection* (on as standard) — dropping a line on
   empty space asks for a new entry there; right-click while holding the line to cancel it.
   *Dragging empty space* — moves the view or box-selects (the other is on Shift+drag; the middle
-  mouse button always pans).
+  mouse button drags sideways).
 
 ## Writing
 
@@ -437,7 +437,7 @@ of the window and the words added to the dictionary are copied from the old sett
 - `src/core/cal/` — the calendar engine: rule counters, year structures and reforms, layers (weeks, eras, moons, …), checks, templates, several calendars and matching
 - `src/ui/` — React interface: timeline canvas, inspector, app shell; `src/ui/calendar/` is the calendar editor
 - `electron/` — the desktop shell: file access, dialogs, saving on close
-- `scripts/e2e*.mjs` — end-to-end tests that drive the real app (`npm run e2e` runs all fourteen)
+- `scripts/e2e*.mjs` — end-to-end tests that drive the real app (`npm run e2e` runs all 20)
 - `build/` — the logo, and the icon files and the picture of the installer made from it with `npm run icons`; and `installer.nsh`, what the installer for Windows does before it installs
 - `scripts/licenses.mjs` — collects the license texts of the packages in the app, each time that it is packed
 - `website/` — the web page and the guide on the web; the app does not use it

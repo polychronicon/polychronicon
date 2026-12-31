@@ -61,10 +61,23 @@
     <p>Press <kbd>Ctrl+Z</kbd> in the text. If that does not help, right-click the entry and click <b>Earlier versions…</b>. See <a href="history.html">Version history</a>.</p>
     <h3>A key does nothing</h3>
     <p>Click a card or an empty spot on the timeline first. The single letters only work there. Focus mode does not start from the timeline.</p>
-    <h3>I cannot connect two cards, or a date is refused</h3>
-    <p>It would make time run backwards. The message names the entry that is in the way.</p>
+    <h3>I cannot connect two cards</h3>
+    <p>The second card already comes before the first one, so the lines would run in a circle. The message names both. Remove one of the connections in between first.</p>
+    <h3>There is an orange triangle</h3>
+    <p>Something can’t be right, or can’t be read. Click the triangle in the toolbar for a list. See <a href="connections.html#mistakes">When something is not right</a>.</p>
     <h3>The list of a novel says “file missing”</h3>
-    <p>The file of that scene is not in the folder <code>entries</code>, or it is empty. That can happen if the folder is copied between computers and not everything has arrived yet. When the whole file is there, close the project and open it again. The scene is back in its place, with its connections. If the file is gone for good, right-click the grey row and choose <b>Take out of novel</b>.</p>
+    <p>The file of that scene is not in the folder <code>entries</code>, or it can’t be read. That can happen if the folder is copied between computers and not everything has arrived yet. When the whole file is there, close the project and open it again. The scene is back in its place, with its connections. If the file is gone for good, right-click the grey row and choose <b>Take out of novel</b>.</p>
+    <h3 id="damaged">“The project opened without …”</h3>
+    <p>The file of an entry or a novel can’t be read. It is empty or cut off, or something in it was changed by hand or by another program. That includes an entry whose list of tags holds something that is no tag, such as a word without a type, or a tag with something that the app would not keep. The message says which file it is and what is wrong. The triangle in the toolbar keeps the list, and a click on a row shows the file in its folder.</p>
+    <p>Polychronicon does not touch that file. Connections, places on the timeline and places in novels wait for it. Do one of these, then close the project and open it again:</p>
+    <ul>
+      <li>Wait until your sync program is ready, if the file was still on its way.</li>
+      <li>Put an older copy of the file in its place, for example from a backup.</li>
+      <li>Repair the file in a program for plain text, if you can see what is wrong.</li>
+    </ul>
+    <p>You can also get an earlier version of the entry from the <a href="history.html">version history</a>. It gets a file of its own, and the damaged one stays. Move the damaged file out of the folder when you do not need it any more.</p>
+    <h3>“project.json could not be read” or “timeline.json could not be read”</h3>
+    <p>Polychronicon can’t open a project without these two files. Nothing is changed. Put an older copy of the file in its place.</p>
     <h3>“There are 2 versions of …”</h3>
     <p>The same entry was changed in two places. See <a href="saving.html#versions">Two versions of one entry</a>.</p>
     <h3>“Changed outside Polychronicon” or “There is a second …”</h3>
@@ -81,6 +94,8 @@
     <p>Your project itself is saved. Polychronicon only could not keep an earlier version of it, and it tries again. The message says why, for example because the drive is full.</p>
     <h3>A version says “Not all of it is there”</h3>
     <p>Its files did not all arrive yet from your other computer. Let your sync program finish, and open the window again.</p>
+    <h3>A version says that a file “could not be read when this version was made”</h3>
+    <p>That entry or novel is not in the version. If the whole project went back to it, the entry would go away, so you can only tick what you want back.</p>
     <h3>I cannot join two scenes of a novel</h3>
     <p>That is on purpose. Each scene keeps its own text. See <a href="novel.html#across">Writing across scenes</a>.</p>
     <h3>I cannot change the text in an entry card</h3>
