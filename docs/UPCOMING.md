@@ -19,11 +19,11 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done |
 | 14 | A line dropped on an empty spot of the timeline makes a card, without a setting that has to be switched on first | Changed default | Done |
-| 15 | Room for the lines is a view of its own that stays on, and a level keeps the view that was chosen | Change | In work |
-| 16 | In Compact the timeline makes no room for cards: they stand side by side, with faint lines to their dates | Change | Design |
-| 17 | Every level can be had in Compact, also with the wheel, and the level is remembered | New | After 16 |
-| 18 | Where a level would push cards out at the top or bottom, the timeline shows it in Compact | New | After 17 |
-| 19 | Cards far from the first date are drawn wrong at a close zoom in the true scale | Repair | After 18 |
+| 15 | Room for the lines is a view of its own that stays on, and a level keeps the view that was chosen | Change | Done |
+| 16 | In Compact the timeline makes no room for cards: they stand side by side, with faint lines to their dates | Change | Done |
+| 17 | Every level can be had in Compact, also with the wheel, and the level is remembered | New | Done |
+| 18 | Where a level would push cards out at the top or bottom, the timeline shows it in Compact | New | Done |
+| 19 | Cards far from the first date are drawn wrong at a close zoom in the true scale | Repair | Done |
 
 ## For all points
 
