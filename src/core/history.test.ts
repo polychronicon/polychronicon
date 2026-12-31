@@ -251,7 +251,7 @@ describe('when a version is kept', () => {
     const files = world({ a: 'one' });
     const r = make(files);
     time += EVERY * 3;
-    r.saved({ ...files, 'project.json': files['project.json'].replace('"pxPerDay": 1', '"pxPerDay": 2').replace('"timeline"', '"write"') });
+    r.saved({ ...files, 'project.json': files['project.json'].replace('"pxPerDay": 1', '"pxPerDay": 2, "zoom": 0.4').replace('"timeline"', '"write"') });
     await settle();
     expect(got).toEqual([]);
     r.saved(world({ a: 'one two' }));

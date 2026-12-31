@@ -39,6 +39,7 @@ function sampleProject(): Project {
   p.manual = { [b.id]: { tDay: 12.5, lane: -2 }, [c.id]: { tDay: -40, lane: 3, pinned: true } };
   p.view = {
     pxPerDay: 0.0125,
+    zoom: 0.85,
     autoLayout: false,
     scaleMode: 'true',
     axisAlign: 'bottom',
@@ -50,6 +51,18 @@ function sampleProject(): Project {
 }
 
 describe('project format', () => {
+  it('the zoom of the view is saved once there is one, and is always one that the view can have', () => {
+    const p = newProject('T');
+    const view = (q: Project) => JSON.parse(serializeProject(q)['project.json']).view;
+    expect(view(p)).not.toHaveProperty('zoom');
+    expect(parseProject(serializeProject(p)).view).not.toHaveProperty('zoom');
+    const read = (zoom: unknown) => {
+      const files = serializeProject(p);
+      return parseProject({ ...files, 'project.json': JSON.stringify({ ...JSON.parse(files['project.json']), view: { ...view(p), zoom } }) }).view.zoom;
+    };
+    expect([0.7, 99, 0.001, 0, -1, 'x', null].map(read)).toEqual([0.7, 2.5, 0.2, undefined, undefined, undefined, undefined]);
+  });
+
   it('entries made by hand, without a time, keep the order of their files, also when one gets another title later', () => {
     const files = serializeProject(newProject('T'));
     const titles = Array.from({ length: 30 }, (_, i) => `Part ${String(i).padStart(2, '0')}`);

@@ -551,11 +551,20 @@ function Workspace({
   );
 
   const freeSpot = (x: number, y: number) => ({ x: Math.round(x), y: Math.round(y) });
-  /** the zoom of the line of years, and where it is in free placement */
+  /** the zoom of the line of years with that of the view, and where the line is in free placement */
   const withLine = (p: Project, pxPerDay: number, lineAt?: number): Project => {
     const { lineAt: _, ...view } = p.view;
-    return { ...p, view: { ...view, pxPerDay, ...(lineAt ? { lineAt } : {}) } };
+    return { ...p, view: { ...view, pxPerDay, zoom: newest.current.scale, ...(lineAt ? { lineAt } : {}) } };
   };
+
+  // The zoom of the view is kept a moment after it changed. It only says how the window looks, so it is no unsaved change, and opening writes nothing.
+  const opened = useRef<number | null>(null);
+  const kept = project.view.zoom;
+  useEffect(() => {
+    if (opened.current === null || viewport.scale === (kept ?? opened.current)) return;
+    const t = window.setTimeout(() => update((p) => ({ ...p, view: { ...p.view, zoom: newest.current.scale } }), { noUndo: true, quiet: true }), 400);
+    return () => window.clearTimeout(t);
+  }, [viewport.scale, kept, update]);
 
   // ---- fit view
   const fit = useCallback(
@@ -569,9 +578,11 @@ function Workspace({
       const days = timelineView(p).visible.map(dayOf).filter((d): d is number => d !== null);
       const free = !!p.view.free;
       const mode = p.view.scaleMode;
+      // the zoom that the project was left with; one that has none yet is fitted
+      const left = opening ? p.view.zoom : undefined;
       // In free placement the writer can have put the cards by the line, so opening leaves that as it was. There the cards stand
       // still, so with room for the lines the line is fitted as in the true scale.
-      if ((mode === 'true' && !(free && opening)) || (mode === 'room' && free && !opening)) px = zoomToFit(days, W) ?? px;
+      if ((mode === 'true' && left === undefined && !(free && opening)) || (mode === 'room' && free && !opening)) px = zoomToFit(days, W) ?? px;
       // In the compact scale only out, and only when the cards are wider than the view at its smallest; with room for the lines
       // in or out. Opening keeps the zoom in both: the level that was chosen comes back.
       // Cards without a date before the first one don't count: no zoom through time makes their row shorter.
@@ -591,18 +602,18 @@ function Workspace({
       // A row of such cards that is too long for the view does not push the story out of it: the view begins at the first date, or at
       // another card left of that, with room for the newest card of the row beside it.
       const row = looseBefore(p, l);
-      if (row.size && (Math.max(...across) + CARD_W - Math.min(...across)) * FIT_SCALE > W - 80) {
+      if (row.size && (Math.max(...across) + CARD_W - Math.min(...across)) * (left ?? FIT_SCALE) > W - 80) {
         const rest = [...l.pos].flatMap(([id, q]) => (row.has(id) ? [] : [q]));
-        const left = Math.min(l.scale.dayToX(l.originDay), ...rest.map((q) => q.x)) - STEP_PX;
-        across = [left, ...rest.map((q) => q.x)];
-        xs = rest.filter((q) => q.x < left + (W - 80) / FIT_SCALE); // only what is in the width shown counts for the height
+        const from = Math.min(l.scale.dayToX(l.originDay), ...rest.map((q) => q.x)) - STEP_PX;
+        across = [from, ...rest.map((q) => q.x)];
+        xs = rest.filter((q) => q.x < from + (W - 80) / (left ?? FIT_SCALE)); // only what is in the width shown counts for the height
       }
       const a = free ? 'middle' : p.view.axisAlign;
       let lineAt = p.view.lineAt;
       const yFor = (minY: number, maxY: number, scale: number) =>
         a === 'top' ? AXIS_EDGE : a === 'bottom' ? H - AXIS_EDGE : H / 2 - ((minY + maxY) / 2) * scale;
       if (!xs.length) {
-        setViewport({ x: 120, y: yFor(0, 0, 1), scale: 1 });
+        setViewport({ x: 120, y: yFor(0, 0, 1), scale: left ?? 1 });
       } else {
         const minX = Math.min(...across);
         const maxX = Math.max(...across) + CARD_W;
@@ -610,11 +621,13 @@ function Workspace({
         const maxY = Math.max(...xs.map((q) => q.y + CARD_H), free ? -Infinity : half);
         // the line begins where it does otherwise, or at the first card when that is out of sight
         if (free && !opening) lineAt = minX <= 0 && maxX >= 0 ? undefined : minX;
-        const scale = Math.min(1, Math.max(FIT_SCALE, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
+        const scale = left ?? Math.min(1, Math.max(FIT_SCALE, Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1))));
         const wide = (maxX - minX) * scale > W - 80;
         setViewport({ x: wide ? 40 - minX * scale : 40 + (W - 80 - (maxX - minX) * scale) / 2 - minX * scale, y: yFor(minY, maxY, scale), scale });
       }
-      if (px !== p.view.pxPerDay || lineAt !== p.view.lineAt) store.update((q) => withLine(q, px, lineAt), { noUndo: true, quiet: opening });
+      if (opening) opened.current = newest.current.scale;
+      if (px !== p.view.pxPerDay || lineAt !== p.view.lineAt)
+        store.update((q) => (opening ? { ...q, view: { ...q.view, pxPerDay: px } } : withLine(q, px, lineAt)), { noUndo: true, quiet: opening });
     },
     [layoutFor, axisHalfAt, store, setViewport],
   );

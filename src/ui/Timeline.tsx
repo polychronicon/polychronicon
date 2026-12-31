@@ -11,7 +11,7 @@ import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
 import { CATCH, dragTo, isSideBySide, lineToDate, type Move } from '../core/sideBySide';
 import { freePoints, lineBetween, lineTo, needsMoreBends } from '../core/lines';
-import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project } from '../core/model';
+import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project, VIEW_ZOOM } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
 import type { Settings } from './settings';
 import { useAsset } from './useAsset';
@@ -162,7 +162,7 @@ export function Timeline(props: Props) {
       // Ctrl (or ⌘, or a trackpad pinch, which arrives as Ctrl) zooms the view itself
       if (e.ctrlKey || e.metaKey || !hasDates) {
         setViewport((now) => {
-          const scale = Math.min(2.5, Math.max(0.2, now.scale * factor));
+          const scale = Math.min(VIEW_ZOOM.max, Math.max(VIEW_ZOOM.min, now.scale * factor));
           const k = scale / now.scale;
           return { x: cx - (cx - now.x) * k, y: cy - (cy - now.y) * k, scale };
         });

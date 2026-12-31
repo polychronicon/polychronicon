@@ -5,7 +5,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base, choose, inView } from './testFolder.mjs';
+import { base, choose, inView, toLevel } from './testFolder.mjs';
 
 const shots = path.join(base, 'shots');
 await fs.rm(base, { recursive: true, force: true });
@@ -276,6 +276,7 @@ for (const scale of ['compact', 'true', 'free placement'])
       await win.keyboard.press('Escape');
       await choose(win, `scale-${scale === 'true' ? 'true' : 'compact'}`);
       await fit();
+      if (scale === 'compact') await toLevel(win, 'Decades'); // with room beside the card, or it stands beside others when it is dropped
       await bring(MAN);
     };
     const tl = await at('timeline').boundingBox();

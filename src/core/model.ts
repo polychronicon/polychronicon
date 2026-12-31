@@ -145,8 +145,14 @@ export function defaultWorkspace(): WorkspaceState {
   };
 }
 
+/** how far the whole view can be zoomed out and in */
+export const VIEW_ZOOM = { min: 0.2, max: 2.5 };
+
 export interface ViewSettings {
+  /** the zoom through time */
   pxPerDay: number;
+  /** The zoom of the whole view. Together with `pxPerDay` it makes the level that is shown, so both come back. Not there until the writer has zoomed. */
+  zoom?: number;
   /** auto-arrange, which only the writer turns on. In `project.json` it is `arrange`; the `autoLayout` of older files says nothing. */
   autoLayout: boolean;
   /** the view: 'compact' squeezes long empty stretches of time; 'true' keeps time strictly to scale; 'room' keeps it too, but no two dates closer than a card needs */

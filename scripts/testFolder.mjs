@@ -16,6 +16,12 @@ export async function inView(win, what) {
   await win.keyboard.press('Escape');
   await win.getByTestId('view-menu').and(win.locator('[aria-expanded=false]')).waitFor();
 }
+/** Go to a level of the line of years, such as Decades, from the box at the bottom left. */
+export async function toLevel(win, name) {
+  await win.getByTestId('scale-badge').click();
+  await win.getByTestId(`jump-${name}`).click();
+  await win.waitForTimeout(250);
+}
 /** Choose rows of the View menu, one after another. */
 export const choose = (win, ...ids) => inView(win, async () => {
   for (const id of ids) await win.getByTestId(id).click();

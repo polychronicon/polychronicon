@@ -6,7 +6,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base, choose, inView } from './testFolder.mjs';
+import { base, choose, inView, toLevel } from './testFolder.mjs';
 
 const shots = process.env.E2E_SHOTS ?? path.join(base, 'shots');
 const projectDir = path.join(base, 'Sample World');
@@ -394,6 +394,12 @@ const pxBefore = await pxPerDay();
 await win.getByTestId('project-menu').click();
 await win.getByTestId('close-project').click();
 await win.getByTestId('open-project').waitFor();
+{
+  // as a project from before the zoom of the view was saved: only that one is fitted
+  const file = path.join(projectDir, 'project.json');
+  const { view: { zoom: _, ...view }, ...rest } = JSON.parse(await fs.readFile(file, 'utf8'));
+  await fs.writeFile(file, `${JSON.stringify({ ...rest, view }, null, 2)}\n`);
+}
 await win.evaluate(() => {
   const own = window.requestAnimationFrame;
   const held = [];
@@ -457,6 +463,10 @@ await win.waitForTimeout(400);
       await choose(win, `scale-${mode}`);
       await win.keyboard.press('f');
       await win.waitForTimeout(300);
+      if (mode === 'compact') {
+        await toLevel(win, 'Decades'); // the cards stand at their dates
+        await reveal('The Coming of Man');
+      }
       if (selected) {
         await reveal('Mira finds the letter');
         await card(win, 'Mira finds the letter').click();
@@ -1077,6 +1087,34 @@ await win.waitForSelector('.card');
 await win.waitForTimeout(600);
 assert.equal(await says(), 'Decades · room for lines', 'the view and the level come back');
 step('the wheel goes on through the levels, "Fit" keeps the view, and view and level come back after closing');
+
+// The level comes back in all three views, also when the view itself is zoomed
+{
+  const zoomNow = () => win.locator('.world').evaluate((w) => +w.style.transform.match(/scale\((.+?)\)/)[1]);
+  const spaces = async () => { const xs = (await cardBoxes()).map((c) => c.x).sort((a, b) => a - b); return xs.map((x) => Math.round(x - xs[0])); };
+  for (const mode of ['compact', 'true', 'room']) {
+    await choose(win, `scale-${mode}`);
+    await openScales();
+    await jump('Centuries');
+    const t = await timelineBox();
+    await win.mouse.move(t.x + t.width / 2, t.y + t.height / 2);
+    await win.keyboard.down('Control');
+    for (let i = 0; i < 3; i++) await win.mouse.wheel(0, mode === 'true' ? 20 : -20);
+    await win.keyboard.up('Control');
+    await win.waitForTimeout(1500); // it is kept, and saved, by itself
+    const [was, zoom, stood] = [await says(), await zoomNow(), await spaces()];
+    await win.getByTestId('project-menu').click();
+    await win.getByTestId('close-project').click();
+    await win.getByTestId('open-project').click();
+    await win.waitForSelector('.card');
+    await win.waitForTimeout(600);
+    assert.equal(await says(), was, `${mode}: the same level after opening`);
+    assert.ok(Math.abs((await zoomNow()) - zoom) < 1e-9, `${mode}: the same zoom of the view: ${await zoomNow()} instead of ${zoom}`);
+    const now = await spaces();
+    assert.ok(now.every((x, i) => Math.abs(x - stood[i]) <= 1), `${mode}: the cards stand as they did: ${now} and ${stood}`);
+  }
+}
+step('the level comes back in all three views, also with the view itself zoomed');
 await choose(win, 'scale-true');
 await win.keyboard.press('f');
 await win.waitForTimeout(300);

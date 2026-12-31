@@ -25,6 +25,7 @@ function contentOf(path: string, text: string): string | null {
     if (path === 'project.json' && all.view && typeof all.view === 'object') {
       delete all.view.workspace;
       delete all.view.pxPerDay;
+      delete all.view.zoom;
       delete all.view.lineAt;
     }
     return JSON.stringify(all, sorted);
