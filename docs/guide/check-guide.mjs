@@ -331,6 +331,13 @@ const parts = {
       const mira = card('Mira finds the letter'), its = win.locator(`[data-testid=faint-lines] [data-faint="${await mira.getAttribute('data-entry-id')}"]`); is('…one for a card beside its date', await its.count(), 1);
       const [mx, my] = await t.middle(mira); await win.mouse.move(mx, my); await settle(150); is('…stronger under the pointer', await its.evaluate((g) => g.classList.contains('strong')), true);
       { const line = await win.locator('.axis-line').first().boundingBox(); await win.screenshot({ path: path.join(images, 'compact.png'), clip: { x: tl.x + 20, y: line.y - 50, width: 1100, height: 260 } }); }
+      // a connection past a card in the same row
+      const there = await win.locator('.card').count(); await card('The Ember Pact').click(); await key('n'); await settle(300); await type('Set between'); await key('Enter'); await settle(300); await t.empty();
+      { const round = () => win.locator('g.edge .edge-line').evaluateAll((all) => all.filter((l) => l.getAttribute('d').split('C').length === 4).length), was = await round();
+        const [s, c, m] = [await card('Set between').boundingBox(), await card('The First Crown').boundingBox(), await mira.boundingBox()]; await t.drag([s.x + 40, s.y + 12], [(c.x + m.x) / 2 + 40, c.y + 12]); await win.mouse.up(); await settle(300);
+        const [c2, s2, m2] = [await card('The First Crown').boundingBox(), await card('Set between').boundingBox(), await mira.boundingBox()]; is('a card dropped between two others stands between them in their row', c2.y === s2.y && c2.x < s2.x && s2.x < m2.x);
+        is('a connection goes round a card between its two', await round(), was + 2); }
+      for (let i = 0; i < 8 && (await win.locator('.card').count()) > there; i++) { await key('Control+z'); await settle(200); }
       await jumpTo('Days'); is('Compact shows every scale', await badge(), 'Days · compact'); await inList(t, 'Mira finds the letter'); await settle(200); is('at its date a card has no faint line', await its.count(), 0);
       await key('f'); await settle(200);
       await choose(win, 'scale-true'); await key('f'); await settle(200); 
