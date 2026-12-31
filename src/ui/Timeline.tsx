@@ -10,7 +10,7 @@ import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
 import { CATCH, dragTo, isSideBySide, lineToDate, type Move } from '../core/sideBySide';
-import { type Curve, freePoints, lineBetween, lineTo, needsMoreBends, pathBetween, straight } from '../core/lines';
+import { aroundCards, type Curve, freePoints, type Line, lineBetween, lineTo, needsMoreBends, pathBetween, straight } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project, VIEW_ZOOM } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
 import type { Settings } from './settings';
@@ -427,14 +427,18 @@ export function Timeline(props: Props) {
   /** where `.world` begins. Near the first date that is 0, and all is drawn as the layout has it */
   const origin = Math.round(-viewport.x / viewport.scale / DRAWN_STEP) * DRAWN_STEP;
   /** the path of a line in `.world`: all that is drawn there takes `origin` off its place on the timeline */
-  const drawn = (curve: Curve) => pathBetween(curve.map(([x, y]) => [x - origin, y]) as Curve, -DRAWN_STEP, DRAWN_STEP);
+  const drawn = (curve: Curve, ends?: Line['ends']) => {
+    const here = (c: Curve) => c.map(([x, y]) => [x - origin, y]) as Curve;
+    return pathBetween(here(curve), -DRAWN_STEP, DRAWN_STEP, ends && [here(ends[0]), here(ends[1])]);
+  };
 
   // ---- lines, worked out once for each line and its point
   const routes = useMemo(() => {
     const cards = [...layout.pos.keys()].map((id) => [id, posOf(id)!] as const);
+    const spots = new Map(cards);
     const run = (source: string, target: string, slot = 0) => {
-      const s = posOf(source);
-      const t = posOf(target);
+      const s = spots.get(source);
+      const t = spots.get(target);
       if (!s || !t) return null;
       // only a line between close cards looks out for the others
       const others = needsMoreBends(s, t) ? cards.filter(([id]) => id !== source && id !== target).map(([, p]) => p) : [];
@@ -458,16 +462,21 @@ export function Timeline(props: Props) {
     const marked = bridges.map((x) => ({ ...x, behind: new Set(props.signs.open.some((m) => m.links.length) ? linksBehind(project, x.b) : []) }));
     // no point lies on a card: those of the connections, and the sign of a dashed line that has one
     const signed = (x: (typeof marked)[number]) => props.signs.open.some((m) => m.links.some((id) => x.behind.has(id)));
-    const all: ((typeof links)[number] | (typeof marked)[number])[] = [...links, ...marked.filter(signed)];
-    const points = freePoints(all, cards.map(([, p]) => p));
+    const at = [...spots.values()];
+    // no line of a row runs behind a card between its two
+    const ends = (x: { source: string; target: string }) => ({ s: spots.get(x.source)!, t: spots.get(x.target)! });
+    const round = aroundCards<(typeof links)[number] | (typeof marked)[number]>([...links.map((x) => ({ line: x, ...ends(x.l) })), ...marked.map((x) => ({ line: x, ...ends(x.b) }))], at);
+    const shown = { links: round.slice(0, links.length) as typeof links, bridges: round.slice(links.length) as typeof marked };
+    const all: typeof round = [...shown.links, ...shown.bridges.filter(signed)];
+    const points = freePoints(all, at);
     const moved = new Map(all.map((x, i) => [x, points[i]]));
     const placed = <T extends (typeof all)[number]>(x: T) => (moved.get(x) as T | undefined) ?? x;
-    return { links: links.map(placed), bridges: marked.map(placed) };
+    return { links: shown.links.map(placed), bridges: shown.bridges.map(placed) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs]);
   // apart from that, so that a new start of the drawing only cuts them again
   const lines = useMemo(() => {
-    const there = <T extends { curve: Curve; mx: number }>(x: T) => ({ ...x, mx: x.mx - origin, d: drawn(x.curve) });
+    const there = <T extends Line>(x: T) => ({ ...x, mx: x.mx - origin, d: drawn(x.curve, x.ends) });
     return { links: routes.links.map(there), bridges: routes.bridges.map(there) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routes, origin]);

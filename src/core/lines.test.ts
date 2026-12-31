@@ -1,20 +1,22 @@
 // How the line between two cards runs: docs/handover/2026-12-29-lines.md
 import { describe, expect, it } from 'vitest';
 import { CARD_H, CARD_W, laneToY } from './layout';
-import { type Curve, freePoints, type Line, lineBetween, lineTo, needsMoreBends, pathBetween, type Spot, straight } from './lines';
+import { aroundCards, type Curve, freePoints, type Line, lineBetween, lineTo, type Near, needsMoreBends, pathBetween, type Spot, straight } from './lines';
 import { numbers } from './testTimeline';
 
 const card = (x: number, row: number): Spot => ({ x, y: laneToY(row) });
 
 /** Points all along the line, and over its arrow head. */
 function parts(line: Line): [number, number][] {
-  const [a, b, c, d] = line.curve;
+  const curves = line.ends ? [line.ends[0], line.curve, line.ends[1]] : [line.curve];
   const out: [number, number][] = [];
-  for (let i = 0; i <= 400; i++) {
-    const t = i / 400;
-    const u = 1 - t;
-    out.push([0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]) as [number, number]);
-  }
+  for (const [a, b, c, d] of curves)
+    for (let i = 0; i <= 400; i++) {
+      const t = i / 400;
+      const u = 1 - t;
+      out.push([0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]) as [number, number]);
+    }
+  const d = curves[curves.length - 1][3];
   // the arrow head is 14 long and 14 wide, and its tip sticks 1.4 past the end of the line (the marker in Timeline.tsx)
   const [ux, uy] = heading(line);
   for (let i = 0; i <= 14; i++) {
@@ -26,7 +28,7 @@ function parts(line: Line): [number, number][] {
 
 /** The way the arrow points. */
 function heading(line: Line): [number, number] {
-  const [, , c, d] = line.curve;
+  const [, , c, d] = line.ends?.[1] ?? line.curve;
   const n = Math.hypot(d[0] - c[0], d[1] - c[1]);
   return [(d[0] - c[0]) / n, (d[1] - c[1]) / n];
 }
@@ -129,6 +131,111 @@ describe('the line between two cards', () => {
   it('knows when it needs more bends than normal', () => {
     for (const t of [card(0, 1), card(36, 1), card(-199, 2), card(199, -1), card(210, 0), card(-210, 0)]) expect(needsMoreBends(a, t)).toBe(true);
     for (const t of [card(200, 1), card(-200, 1), card(256, 0), card(-256, 0), card(232, 0), card(900, 3)]) expect(needsMoreBends(a, t)).toBe(false);
+  });
+});
+
+describe('a line that would run behind a card of its row', () => {
+  /** the lines between these cards, by their numbers, as the timeline draws them */
+  const drawn = (cards: Spot[], pairs: [number, number][]) => {
+    const lines = pairs.map(([i, j]) => ({ line: lineBetween(cards[i], cards[j], needsMoreBends(cards[i], cards[j]) ? cards.filter((_, k) => k !== i && k !== j) : []), s: cards[i], t: cards[j] }));
+    return { was: lines.map((l) => l.line), now: freePoints(aroundCards(lines, cards), cards) };
+  };
+  const row = (n: number, lane = 0) => Array.from({ length: n }, (_, i) => card(i * 256, lane));
+
+  it('goes round that card, and the lines between neighbours stay as they were', () => {
+    const cards = row(3);
+    const { was, now } = drawn(cards, [[0, 1], [0, 2], [1, 2]]);
+    expect(behind(was[1], cards[1])).toBeGreaterThan(0);
+    expectClear(now[1], cards[0], cards[2], [cards[1]]);
+    expect(now[0]).toBe(was[0]);
+    expect(now[2]).toBe(was[2]);
+  });
+
+  it('runs on the side away from the line of years, with its arrow at the second card, also to the left', () => {
+    for (const [lane, down] of [[0, 1], [2, 1], [-1, -1], [-2, -1]])
+      for (const [i, j] of [[0, 2], [2, 0]] as [number, number][]) {
+        const cards = row(3, lane);
+        const [line] = drawn(cards, [[i, j]]).now;
+        expectClear(line, cards[i], cards[j], [cards[1]]);
+        const edge = (c: Spot) => (down > 0 ? c.y + CARD_H : c.y);
+        expect(Math.sign(line.my - edge(cards[1]))).toBe(down);
+        expect(line.ends![1][3][1]).toBe(edge(cards[j]));
+        expect(line.ends![1][3][0]).toBeGreaterThan(cards[j].x);
+        expect(line.ends![1][3][0]).toBeLessThan(cards[j].x + CARD_W);
+        expect(heading(line)[1]).toBe(-down);
+      }
+  });
+
+  it('lines that lie over each other run apart, the short one nearest to the cards', () => {
+    const cards = row(4);
+    const [long, short, other] = drawn(cards, [[0, 3], [0, 2], [1, 3]]).now;
+    expect(new Set([long, short, other].map((l) => l.curve[0][1])).size).toBe(3);
+    expect(Math.abs(short.curve[0][1] - long.curve[0][1])).toBeGreaterThanOrEqual(7);
+    expect(short.curve[0][1]).toBeLessThan(cards[0].y + CARD_H + 20);
+  });
+
+  it('many lines between full rows: none behind a card, and every point can be grabbed', () => {
+    const cards = [...row(7, 0), ...row(7, 1), ...row(7, 2)];
+    const pairs: [number, number][] = [];
+    for (let i = 7; i < 14; i++) for (let j = i + 1; j < 14; j++) pairs.push([i, j]);
+    const { now } = drawn(cards, pairs);
+    now.forEach((line, n) => expectClear(line, cards[pairs[n][0]], cards[pairs[n][1]], cards.filter((_, k) => !pairs[n].includes(k))));
+    for (let i = 0; i < now.length; i++) for (let j = 0; j < i; j++) expect(Math.hypot(now[i].mx - now[j].mx, now[i].my - now[j].my)).toBeGreaterThanOrEqual(18);
+  });
+
+  it('goes past cards that were placed by hand a little lower or higher', () => {
+    for (const [between, next] of [[30, 0], [-30, 0], [40, 40], [0, -40]]) {
+      const cards = [card(0, 0), { x: 256, y: laneToY(0) + between }, { x: 512, y: laneToY(0) + next }];
+      expectClear(drawn(cards, [[0, 2]]).now[0], cards[0], cards[2], [cards[1]]);
+    }
+  });
+
+  it('takes the other side when that is the shorter way', () => {
+    // a card right below the row
+    const cards = [...row(3), { x: 256, y: laneToY(0) + CARD_H + 8 }];
+    const [line] = drawn(cards, [[0, 2]]).now;
+    expectClear(line, cards[0], cards[2], [cards[1], cards[3]]);
+    expect(line.my).toBeLessThan(cards[1].y);
+  });
+
+  it('stays as it was without a card between, however far, and between two rows', () => {
+    for (const cards of [[card(0, 0), card(9000, 0), card(300, 1), card(-300, 0)], [card(0, 0), card(512, 1), card(256, 0)]]) {
+      const { was, now } = drawn(cards, [[0, 1]]);
+      expect([now[0].d, now[0].ends]).toEqual([was[0].d, undefined]);
+    }
+  });
+
+  it('is the same as when every line is asked about every card, also with cards at any height and over each other', () => {
+    let round = 0;
+    for (let seed = 0; seed < 600; seed++) {
+      const rnd = numbers(seed);
+      const cards = Array.from({ length: 3 + rnd(40) }, () => ({ x: rnd(3) ? rnd(10) * 256 : rnd(2500), y: laneToY(rnd(5) - 2) + (rnd(3) ? 0 : rnd(100) - 50) }));
+      const lines = Array.from({ length: 1 + rnd(25) }, () => {
+        const i = rnd(cards.length);
+        const [s, t] = [cards[i], cards[(i + 1 + rnd(cards.length - 1)) % cards.length]];
+        return { line: lineBetween(s, t), s, t };
+      });
+      const plain: Near = (x0, x1, y0, y1, test) => cards.find(test ?? ((c) => c.x < x1 && c.x + CARD_W > x0 && c.y < y1 && c.y + CARD_H > y0));
+      const now = aroundCards(lines, cards);
+      expect(now, `seed ${seed}`).toEqual(aroundCards(lines, cards, plain));
+      round += now.filter((l) => l.ends).length;
+    }
+    expect(round).toBeGreaterThan(500);
+  });
+
+  it('is one path, and is cut like the others when it runs far out', () => {
+    const near = row(3);
+    const [line] = drawn(near, [[0, 2]]).now;
+    expect(pathBetween(line.curve, -1000, 1000, line.ends)).toBe(line.d);
+    const all = line.d.match(/-?[\d.]+/g)!.map(Number);
+    expect([all[1], all.at(-1)]).toEqual([near[0].y + CARD_H, near[2].y + CARD_H]);
+    expect(line.d.match(/M/g)).toHaveLength(1);
+    const [far] = drawn([card(0, 0), card(256, 0), card(1e9, 0)], [[0, 2]]).now;
+    const d = pathBetween(far.curve, -1000, 1000, far.ends);
+    expect(d.match(/M/g)).toHaveLength(1);
+    const xs = d.match(/-?[\d.e+]+ -?[\d.e+]+/g)!.map((p) => Number(p.split(' ')[0]));
+    expect(Math.max(...xs)).toBeGreaterThan(998);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(1000);
   });
 });
 

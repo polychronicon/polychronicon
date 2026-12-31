@@ -2,7 +2,8 @@
 //
 // Cards beside each other: from the side of the first to the side of the second that faces it. Cards above each other: from the
 // bottom or top of the first to the top or bottom of the second, and round beside them when a card is in the way. Cards in one row
-// with no room between them: below both of them.
+// with no room between them: below both of them. Cards in one row with another card between them: round that card, in the room between
+// two rows (`aroundCards`, docs/handover/2026-12-31-line-round-a-card.md).
 import { CARD_H, CARD_W } from './layout';
 
 /** The top left corner of a card. */
@@ -22,6 +23,8 @@ export interface Line {
   curve: Curve;
   /** how far along the curve the point is, from 0 to 1 */
   part: number;
+  /** a line round the cards of a row: the bends before and after `curve`, which is then only the level stretch with the point on it */
+  ends?: [Curve, Curve];
 }
 
 /** Cards in one row that are closer than this have no room for a line between them. */
@@ -36,6 +39,12 @@ const ARROW = 12;
 const ROUND = [20, 44, 72];
 /** How far a line goes round below two cards in one row. */
 const UNDER = 18;
+/** How far from a row a line runs that goes round its cards. Between two rows there is 28: these two stay off both, and apart. */
+const TRACKS = [14, 21];
+/** The bends at the ends of such a line are this wide. */
+const BEND = 10;
+/** A level stretch stays at least this far from cards. */
+const OFF = 3;
 
 const oneRow = (s: Spot, t: Spot) => Math.abs(t.y - s.y) < CARD_H + NEAR;
 
@@ -75,7 +84,7 @@ function halves([a, b, c, d]: Curve): [Curve, Curve] {
  * lies there. A curve that lies there as a whole gives the `d` of its line. The browser can draw no line that runs very far, and one
  * such line can take all others with it: `Timeline.tsx` draws each line as far as this from where it begins to count.
  */
-export function pathBetween(curve: Curve, from: number, to: number): string {
+export function pathBetween(curve: Curve, from: number, to: number, ends?: Line['ends']): string {
   let d = '';
   let end: Point | undefined;
   const add = (part: Curve) => {
@@ -92,7 +101,7 @@ export function pathBetween(curve: Curve, from: number, to: number): string {
     if (right - left < 1) return;
     for (const half of halves(part)) add(half);
   };
-  add(curve);
+  for (const part of ends ? [ends[0], curve, ends[1]] : [curve]) add(part);
   return d;
 }
 
@@ -149,8 +158,14 @@ export function freePoints<T extends Line>(lines: T[], cards: Spot[]): T[] {
   const alone = (x: number, y: number) => !taken.near(x, y).some((p) => Math.hypot(p.x - x, p.y - y) < POINTS);
 
   // the points that stay come first: those that move keep off them
-  const stays = lines.map((l) => free(l.mx, l.my, COVER));
+  const stays = lines.map((l) => !l.ends && free(l.mx, l.my, COVER));
   lines.forEach((l, i) => stays[i] && taken.add({ x: l.mx, y: l.my }));
+  // lines round the same cards run close together, so their points stay only where no other point is
+  lines.forEach((l, i) => {
+    if (!l.ends || !free(l.mx, l.my, COVER) || !alone(l.mx, l.my)) return;
+    stays[i] = true;
+    taken.add({ x: l.mx, y: l.my });
+  });
   return lines.map((line, i) => {
     if (stays[i]) return line;
     const end = line.curve[3];
@@ -273,4 +288,95 @@ export function lineBetween(s: Spot, t: Spot, others: Spot[] = [], slot = 0): Li
   const way = t.x >= s.x ? -1 : 1;
   const round = ROUND.flatMap((out) => [() => beside(s, t, way, out, slot), () => beside(s, t, way === 1 ? -1 : 1, out, slot)]);
   return first([() => between(s, t, slot), ...round]);
+}
+
+/** Does a level S pass behind this card? */
+function passesBehind(curve: Curve, c: Spot): boolean {
+  const [first, last] = curve[0][0] < curve[3][0] ? [0, 1] : [1, 0];
+  const [left, right] = [Math.max(c.x, at(curve, first)[0]), Math.min(c.x + CARD_W, at(curve, last)[0])];
+  if (left >= right) return false;
+  // as in a row of cards at one height: whatever the line does between its ends, it is behind the card
+  if (Math.min(curve[0][1], curve[3][1]) > c.y + 1 && Math.max(curve[0][1], curve[3][1]) < c.y + CARD_H - 1) return true;
+  const height = (x: number) => {
+    let [from, to] = [first, last];
+    for (let i = 0; i < 30; i++) {
+      const t = (from + to) / 2;
+      if (at(curve, t)[0] < x) from = t;
+      else to = t;
+    }
+    return at(curve, from)[1];
+  };
+  const [y1, y2] = [height(left), height(right)];
+  return Math.min(y1, y2) < c.y + CARD_H && Math.max(y1, y2) > c.y;
+}
+
+/** Of the cards that reach into a box, the first one given for which `test` holds. */
+export type Near = (x0: number, x1: number, y0: number, y1: number, test?: (c: Spot) => boolean) => Spot | undefined;
+
+/** With many cards it is far too slow to ask each line about each card: this looks only at those that begin near the box. */
+function nearby(cards: Spot[]): Near {
+  const sorted = cards.map((c, i) => ({ c, i })).sort((a, b) => a.c.x - b.c.x);
+  return (x0, x1, y0, y1, test) => {
+    let [from, to] = [0, sorted.length];
+    while (from < to) {
+      const half = (from + to) >> 1;
+      if (sorted[half].c.x + CARD_W <= x0) from = half + 1;
+      else to = half;
+    }
+    let found: (typeof sorted)[number] | undefined;
+    for (; from < sorted.length && sorted[from].c.x < x1; from++) {
+      const { c, i } = sorted[from];
+      if (c.y < y1 && c.y + CARD_H > y0 && (!found || i < found.i) && (!test || test(c))) found = sorted[from];
+    }
+    return found?.c;
+  };
+}
+
+/**
+ * A line between two cards of one row that passes behind a card between them can't be told from the lines between neighbours: it goes
+ * round that card instead, below the row or above it. The side away from the line of years comes first, unless the other is shorter.
+ * Lines that would lie on each other take different tracks while there are any, the short ones nearest to the cards. All other lines
+ * stay as they were. `cards` are all cards that show, with `s` and `t` among them. `near` is there for the tests.
+ */
+export function aroundCards<T extends Line>(lines: { line: T; s: Spot; t: Spot }[], cards: Spot[], near = nearby(cards)): T[] {
+  const out = lines.map((l) => l.line);
+  const round = lines
+    .map((l, i) => ({ ...l, i }))
+    .filter(({ line, s, t }) => {
+      if (!oneRow(s, t) || needsMoreBends(s, t)) return false;
+      const [[ax, ay], , , [bx, by]] = line.curve;
+      // a pixel to spare for what is lost in rounding
+      return near(Math.min(ax, bx), Math.max(ax, bx), Math.min(ay, by) - 1, Math.max(ay, by) + 1, (c) => c !== s && c !== t && passesBehind(line.curve, c)) !== undefined;
+    })
+    .sort((a, b) => Math.abs(a.t.x - a.s.x) - Math.abs(b.t.x - b.s.x));
+  const taken: { x0: number; x1: number; y: number }[] = [];
+  for (const { line, s, t, i } of round) {
+    const way = t.x > s.x ? 1 : -1;
+    // a line leaves a card on one side of its middle and comes in on the other, so that an arrow lies on no line that goes on
+    const from = s.x + CARD_W / 2 + way * INSET;
+    const to = t.x + CARD_W / 2 - way * INSET;
+    const [x0, x1] = [Math.min(from, to), Math.max(from, to)];
+    const ways = (s.y >= 0 ? [1, -1] : [-1, 1])
+      .flatMap((down) =>
+        TRACKS.map((track) => {
+          const edge = (c: Spot) => (down > 0 ? c.y + CARD_H : c.y);
+          const start = down > 0 ? Math.max(edge(s), edge(t)) : Math.min(edge(s), edge(t));
+          let y = start + down * track;
+          // cards placed by hand can stand there too: then past them
+          for (let hit; (hit = near(x0 - OFF, x1 + OFF, y - OFF, y + OFF)); ) y = edge(hit) + down * track;
+          return { y, sy: edge(s), ty: edge(t), further: Math.abs(y - start) - track };
+        }),
+      )
+      .sort((a, b) => a.further - b.further);
+    const { y, sy, ty } = ways.find((w) => !taken.some((o) => Math.abs(o.y - w.y) < TRACKS[1] - TRACKS[0] && o.x0 < x1 && o.x1 > x0)) ?? ways[0];
+    taken.push({ x0, x1, y });
+    const [a, b]: Point[] = [[from + way * BEND, y], [to - way * BEND, y]];
+    const ends: [Curve, Curve] = [
+      [[from, sy], [from, (sy + 2 * y) / 3], [from + (way * BEND) / 3, y], a],
+      [b, [to - (way * BEND) / 3, y], [to, (ty + 2 * y) / 3], [to, ty]],
+    ];
+    const curve = straight(a, b);
+    out[i] = { ...line, ...cubic(curve), ends, d: pathBetween(curve, -Infinity, Infinity, ends) };
+  }
+  return out;
 }

@@ -805,5 +805,59 @@ for (const autoLayout of [false, true]) {
 }
 step('“+ Entry” shows the new card');
 
+// 15. A line never runs behind a card between its two in one row: a new card dropped between two others, in each view
+await launch(path.join(base, 'Round'));
+await at('new-sample').click();
+await win.waitForSelector('.card');
+await settle(500);
+await choose(win, 'scale-compact');
+await toLevel(win, 'Centuries');
+const [PACT, CROWN, MIRA] = ['The Ember Pact', 'The First Crown', 'Mira finds the letter'];
+await bring(PACT);
+const out = await card(PACT).locator('.handle.out').boundingBox();
+await win.mouse.move(out.x + out.width / 2, out.y + out.height / 2);
+await win.mouse.down();
+await win.mouse.move(out.x + 60, out.y + 300, { steps: 8 });
+await win.mouse.up();
+await at('drop-prompt-title').fill('Set between');
+await win.keyboard.press('Enter');
+await settle(500);
+await bring(CROWN);
+const [set, crown, mira] = [await card('Set between').boundingBox(), await card(CROWN).boundingBox(), await card(MIRA).boundingBox()];
+await drag('Set between', (crown.x + mira.x) / 2 - set.x, crown.y - set.y);
+await save();
+const roundLinks = (await json(path.join(base, 'Round'), 'timeline.json')).links;
+const ids = Object.fromEntries(await Promise.all([PACT, CROWN, MIRA, 'Set between'].map(async (t) => [t, await idOf(t)])));
+const linkOf = (a, b) => roundLinks.find((l) => l.source === ids[a] && l.target === ids[b]).id;
+/** the cards that a line runs behind, on the way as it is drawn, and how far its point is from its line */
+const hides = (id) =>
+  win.evaluate((id) => {
+    const line = document.querySelector(`[data-link-id="${id}"].edge-hit`);
+    const [to, long] = [line.getScreenCTM(), line.getTotalLength()];
+    const cards = [...document.querySelectorAll('.card')].map((c) => [c.querySelector('.card-title').textContent, c.getBoundingClientRect()]);
+    const spots = Array.from({ length: 801 }, (_, i) => line.getPointAtLength((long * i) / 800).matrixTransform(to));
+    return cards.filter(([, r]) => spots.some((p) => p.x > r.left + 3 && p.x < r.right - 3 && p.y > r.top + 3 && p.y < r.bottom - 3)).map(([t]) => t);
+  }, id);
+for (const [mode, level] of [['compact', 'Centuries'], ['room', 'Centuries'], ['true', 'Decades']]) {
+  await choose(win, `scale-${mode}`);
+  await toLevel(win, level);
+  await bring(CROWN);
+  const tops = await Promise.all([PACT, CROWN, 'Set between', MIRA].map(async (t) => (await spot(t))[1]));
+  assert.equal(new Set(tops).size, 1, `${mode}: the four cards are in one row`);
+  await win.screenshot({ path: `${shots}/15-round-${mode}.png` });
+  for (const [a, b] of [[PACT, 'Set between'], [CROWN, MIRA], [PACT, CROWN]]) assert.deepEqual(await hides(linkOf(a, b)), [], `${mode}: ${a} to ${b} runs behind no card`);
+  if (mode === 'true') continue; // the cards stand too far apart there for the points to be in view
+  // both points can be clicked: nothing lies over them
+  for (const [a, b] of [[PACT, 'Set between'], [CROWN, MIRA]]) {
+    const id = linkOf(a, b);
+    assert.ok(await win.evaluate((id) => {
+      const r = document.querySelector(`[data-link-dot="${id}"] button`).getBoundingClientRect();
+      return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest(`[data-link-dot="${id}"]`);
+    }, id), `${mode}: the point from ${a} to ${b} is free`);
+  }
+}
+await app.close();
+step('a line goes round a card that stands between its two in the same row, in all three views');
+
 assert.deepEqual(errors, [], 'no renderer errors');
 console.log('E2E PLACES PASSED');

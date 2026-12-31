@@ -572,27 +572,42 @@ const from = async (p, id) => {
   const b = await card(id).boundingBox();
   return Math.hypot(Math.max(b.x - p.x, 0, p.x - b.x - b.width), Math.max(b.y - p.y, 0, p.y - b.y - b.height)) / (b.width / 200);
 };
-for (const [name, point, line] of [
-  ['the point', win.locator('[data-link-dot="k1"] button'), win.locator('[data-link-id="k1"].edge-hit')],
-  ['the sign of a dashed line', at('bridge-sign'), at('bridge')],
-]) {
-  await fit();
-  const [p, d] = [await middle(point), await line.getAttribute('d')];
-  const c = await card('loose').boundingBox();
-  await win.mouse.move(c.x + 20, c.y + 12);
-  await win.mouse.down();
-  await win.mouse.move(p.x - c.width / 2 + 20, p.y - c.height / 2 + 12, { steps: 12 });
-  await settle(150);
-  await shot(`behind-${name.split(' ')[1]}`);
-  assert.equal(await line.getAttribute('d'), d, `${name}: the line stays`);
-  assert.ok((await from(await middle(point), 'loose')) >= 6, `${name} is not on the card`);
-  await win.mouse.up();
-  await settle();
-  await win.keyboard.press('Control+z');
-  await settle();
-  assert.deepEqual(await middle(point), p, `${name} goes back`);
+for (const rows of [1, 2]) {
+  if (rows === 2) {
+    // the card at which both lines end goes two rows down
+    const c = await card('from').boundingBox();
+    await win.mouse.move(c.x + 20, c.y + 12);
+    await win.mouse.down();
+    await win.mouse.move(c.x + 20, c.y + 12 + (c.height / 72) * 200, { steps: 8 });
+    await win.mouse.up();
+    await settle();
+    assert.ok((await card('from').boundingBox()).y > c.y + c.height, 'it is in another row');
+  }
+  for (const [name, point, line] of [
+    ['the point', win.locator('[data-link-dot="k1"] button'), win.locator('[data-link-id="k1"].edge-hit')],
+    ['the sign of a dashed line', at('bridge-sign'), at('bridge')],
+  ]) {
+    await fit();
+    const [p, d] = [await middle(point), await line.getAttribute('d')];
+    const c = await card('loose').boundingBox();
+    await win.mouse.move(c.x + 20, c.y + 12);
+    await win.mouse.down();
+    await win.mouse.move(p.x - c.width / 2 + 20, p.y - c.height / 2 + 12, { steps: 12 });
+    await settle(150);
+    await shot(`behind-${name.split(' ')[1]}-${rows}`);
+    // in one row the line goes round the card; between two rows it stays, and only the point moves
+    if (rows === 1) assert.notEqual(await line.getAttribute('d'), d, `${name}: the line goes round the card`);
+    else assert.equal(await line.getAttribute('d'), d, `${name}: the line stays`);
+    assert.ok((await from(await middle(point), 'loose')) >= 6, `${name} is not on the card`);
+    await win.mouse.up();
+    await settle();
+    await win.keyboard.press('Control+z');
+    await settle();
+    assert.deepEqual(await middle(point), p, `${name} goes back`);
+    assert.equal(await line.getAttribute('d'), d, `${name}: so does the line`);
+  }
 }
-step('the point of a connection, and the sign of a dashed line, move beside a card that covers them');
+step('the point of a connection, and the sign of a dashed line, move beside a card that covers them; in one row the line goes round the card');
 
 await app.close();
 assert.deepEqual(errors, [], 'no renderer errors');
