@@ -93,10 +93,14 @@ async function thereAndBack() {
     await win.mouse.down();
     await win.mouse.move(spot.x, spot.y + by, { steps: 6 });
     await win.mouse.up();
-    await toLevel(win, 'Decades');
-    await toLevel(win, 'Decades');
+    // a jump can bring another card nearest to the middle, which the next one then holds on to: go on until that moves nothing
+    let was;
+    for (let i = 0, before = ''; i < 6 && JSON.stringify(was) !== before; i++) {
+      before = JSON.stringify(was);
+      await toLevel(win, 'Decades');
+      was = await cards();
+    }
     assert.equal(await badge(), 'Decades');
-    const was = await cards();
     await toLevel(win, 'Centuries');
     assert.equal(await badge(), 'Centuries · compact');
     await toLevel(win, 'Decades');
@@ -147,7 +151,9 @@ await launch();
 await openLast();
 await resize(1300, 760);
 for (const level of ['Decades', 'Millennia']) {
+  const before = await cards();
   await toLevel(win, level);
+  assert.deepEqual(await cards(), before, 'the cards stand still');
   assert.ok((await cut()).length, 'the pile is higher than the window');
   assert.equal(await badge(), level);
 }
@@ -181,6 +187,7 @@ assert.equal(await badge(), 'Millennia · compact');
 const text = await said();
 assert.match(text, /^Compact stands in for True scale, .* at the top or bottom here\. True scale fits at (.+) and closer\.$/);
 const fits = text.match(/fits at (.+) and closer/)[1];
+assert.equal(fits, 'Centuries', 'the widest level that fits');
 await win.screenshot({ path: `${shots}/stands-in.png` });
 assert.match(await chosen(), /^True scale.*Compact stands in$/, 'the chosen view is ticked, with a note');
 await at('scale-badge').click();
