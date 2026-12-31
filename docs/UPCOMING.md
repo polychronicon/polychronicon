@@ -18,6 +18,12 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
 | 11 | Dragging the point on a connection onto a card puts that card in the middle of the connection | New | Done |
 | 12 | What is wrong is shown, not refused: it stays where the writer put it, or as the writer wrote it | Changed rule | Done |
 | 13 | Free placement: cards can stand anywhere on the timeline, also with years | New | Done |
+| 14 | A line dropped on an empty spot of the timeline makes a card, without a setting that has to be switched on first | Changed default | Done |
+| 15 | Room for the lines is a view of its own that stays on, and a level keeps the view that was chosen | Change | In work |
+| 16 | In Compact the timeline makes no room for cards: they stand side by side, with faint lines to their dates | Change | Design |
+| 17 | Every level can be had in Compact, also with the wheel, and the level is remembered | New | After 16 |
+| 18 | Where a level would push cards out at the top or bottom, the timeline shows it in Compact | New | After 17 |
+| 19 | Cards far from the first date are drawn wrong at a close zoom in the true scale | Repair | After 18 |
 
 ## For all points
 
@@ -41,6 +47,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
     *   Decided on 30 December 2026: a jump always uses the scale that was picked, and puts the card that was closest to the middle of the screen in the middle. Where the compact
         view cannot show that scale, it switches to the true scale. No shortcut keys.
     *   Decided on 30 December 2026: the buttons for the compact and the true scale follow the same rule. The card closest to the middle of the screen goes to the middle.
+    *   Changed on 31 December 2026: a level never switches the compact view to the true scale any more (15 to 17).
 6.  **Compact view.** Find the faults first, with a project that shows each, and then repair them. 
     *   Known: zooming in and out quickly ends at the wrong place on the timeline, each time. A card was probably selected then. Try it with and without one, and in
         the true scale too.
@@ -50,7 +57,7 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
     look clean.
     *   Decided on 29 December 2026: when the second card stands further left, the line joins the sides that face each other, and the arrow points left.
 9.  **A view with room for the lines.** An option that zooms in by itself until no two cards are so close that the line between them needs extra bends. That can be very far in.
-    *   Decided: it zooms once, when it is chosen. It does not stay on, and nothing shifts when cards are added or moved.
+    *   Decided: it zooms once, when it is chosen. It does not stay on, and nothing shifts when cards are added or moved. Changed on 31 December 2026: see 15.
 10. **Dragging stays level.** Holding the middle mouse button and dragging moves the timeline sideways only, as long as all cards fit in its height. Now it also moves up and down, and then
     the cards are easily lost from sight. Up and down is possible only when there are more cards than fit.
     *   Proposed: then no further than the highest and the lowest card.
@@ -78,6 +85,22 @@ What is done stays here until it is released, and then moves to `docs/ROADMAP.md
     *   Decided on 29 December 2026: zooming with the wheel stretches only the line of years, and the cards stand still.
     *   Decided: the line of years stays in view, also in free placement. The writer can hide it.
     *   Proposed: the places of free placement are kept apart, so that switching back and forth loses nothing.
+
+Points 15 to 18 belong together, and were decided on 31 December 2026, after the first trial of what was built. "Level" is what a jump goes to: days, months, years, decades, centuries.
+The rule for all of them: **cards may run out of the window at the sides, never at the top or bottom.**
+
+15. **The chosen view stays.** Compact, True scale and Room for the lines are three views, and the one that was chosen last is the preferred one. Choosing a level keeps the view, and choosing a view keeps the level.
+    *   Room for the lines becomes a third way to space time. Stretches keep their true length, except that two dates are never closer than a card needs. It does not zoom any more.
+    *   The level belongs to the whole line of years, not to the place under the card in the middle. The line shows no finer marks than those of the level, also not between close dates.
+16. **Compact without room for the cards.** The line of years follows time only; long empty stretches stay shortened. A card stands at its date when there is room, and otherwise beside its neighbours in its row, as near to
+    its date as possible.
+    *   A faint line goes from the side of the card that faces the line of years to the date of the card. Cards that share a year, a decade or a century are seen to share that spot. It fades as the card gets near its date, and
+        is gone when the card stands there.
+    *   Many cards in one century stay in one row, also when that runs out of the window at the sides.
+    *   No place that a writer gave to a card may be lost.
+17. **Every level in Compact.** With the wheel the marks go on when the cards can't come closer; the cards stand still then. The level that was chosen comes back after closing and opening.
+18. **Never out at the top or bottom.** When a level would push cards out there in the true scale, that level is shown in Compact, with a short message. At the next level that fits, the preferred view comes back. The same holds
+    when the true scale is chosen at a level where the cards would not fit. The wheel in the true scale, "Fit" and opening a project do not switch the view.
 
 ## Decided when the points were built
 
@@ -137,6 +160,14 @@ the handover of that piece, under "Choices" or "Small choices".
 | 13 | The place of the line (top, middle, bottom) is one setting for both kinds of placement | One for each: more to set, and the line jumps when the placement changes |
 | 13 | Restoring the timeline of a version from before free placement takes the free places away | They stay, and free placement goes off: the timeline is then a mix of two versions |
 | 13 | The choices of placement and scale are in one "View" menu | They stay in the toolbar, which needs two rows even at 1920 pixels |
+| 14 | A saved "off" of the setting stays off | Switch it on once for everybody: a writer who chose "off" gets the box again |
+| 15 | Room for the lines widens stretches | It zooms in until the lines are free, as before: then the chosen level is lost |
+| 15 | With Room for the lines on, a new or changed date makes room at once; connecting moves nothing | Nothing shifts until the view is chosen again: new cards can crowd |
+| 16 | A faint line ends at the exact date of its card | At the mark that the cards share: calmer with many cards, but 3390 points to 3300 at centuries, and the ends jump with each level |
+| 16 | The faint line goes when the card stands at its date | When the dates have marks of their own: a card can then stand beside its date with nothing to show it |
+| 17 | The wheel goes on through the levels when the cards can't come closer | It stops there, as before: centuries can only be had from the menu, and one step in jumps back |
+| 18 | The preferred view comes back at the next level that fits | Compact stays until the writer chooses another view |
+| 18 | Choosing the true scale where the cards don't fit follows the same rule | It is switched on, with cards out of sight |
 | | A restored entry brings its calendar back when that is gone | Its date gets a sign and no place, or is read in the main calendar of now and moves |
 
 ## Order of work
@@ -148,9 +179,11 @@ the handover of that piece, under "Choices" or "Small choices".
 *   12 before 11, because 11 needs its warnings. 11 after 8 too, because both are about the lines.
 *   13 after 7 and 8, together with 1: they decide who chooses the place of a card, and 13 needs lines that can run to the left.
 *   4 and 10 are small and stand alone.
+*   15, 16, 17, 18, 19, one after the other: they change the same files. 15 first, so that making room has its new home before Compact gives it up. 16 is designed and reviewed while 15 is built.
 
 ## Earlier decisions that this changes
 
 *   Cards arrange themselves, with an opt-out per card: it becomes a choice that is off at first (1).
 *   Connections against the dates or the order are refused: they can be made, with a warning (11, 12). Only a circle is still refused.
+*   Compact makes room for cards on the line of years, zooming out stops where the cards can't come closer (6), a jump can switch to the true scale (5), and Room for the lines zooms once (9): see 15 to 18.
 *   Lists are grouped by era at first, and years by ruler are counted with an era per reign: look at both again with 2 and 3.
