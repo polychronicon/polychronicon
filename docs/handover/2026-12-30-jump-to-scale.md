@@ -36,6 +36,7 @@ Decided by the author on 30 December 2026: which card is held and where it ends 
 
 *   **In the true scale, at a close zoom, cards far from the first date are drawn wrong.** The browser can't place anything beyond about 33 million pixels; at Days a card 2,500 years after the first one is already near that.
     This could be done with the wheel before. The limit (33,554,428 px) was measured in a browser; not looked at in the app. It concerns a jump to Days or Months in a long story.
+    Repaired on 31 December 2026: `2026-12-31-far-drawing.md`.
 
 ## Checked
 
