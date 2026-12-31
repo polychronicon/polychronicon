@@ -334,8 +334,8 @@ const parts = {
       await jumpTo('Days'); is('Compact shows every scale', await badge(), 'Days · compact'); await inList(t, 'Mira finds the letter'); await settle(200); is('at its date a card has no faint line', await its.count(), 0);
       await key('f'); await settle(200);
       await choose(win, 'scale-true'); await key('f'); await settle(200); 
-      const gap = async () => (await box('The First Crown')).x - (await box('The Ember Pact')).x; await jumpTo('Centuries'); const close = await gap(), long = async () => (await box('The Coming of Man')).x - (await box('The Creation of the World')).x; const full = await long();
-      await choose(win, 'scale-room'); await settle(300); is('“Room for the lines” keeps the level', await badge(), 'Centuries · room for lines'); is('…gives close cards room', (await gap()) > close + 50); is('…and keeps a long stretch at its length', Math.abs((await long()) - full) < 1.5);
+      const gap = async () => (await box('The First Crown')).x - (await box('The Ember Pact')).x; await jumpTo('Centuries'); const crowded = await gap(), stretch = async () => (await box('The Coming of Man')).x - (await box('The Creation of the World')).x; const full = await stretch();
+      await choose(win, 'scale-room'); await settle(300); is('“Room for the lines” keeps the level', await badge(), 'Centuries · room for lines'); is('…gives close cards room', (await gap()) > crowded + 50); is('…and keeps a long stretch at its length', Math.abs((await stretch()) - full) < 1.5);
       await jumpTo('Years'); is('…and a level keeps the view', await badge(), 'Years · room for lines');
       await choose(win, 'scale-compact'); await key('f'); await settle(200);
     } catch (e) { await t.stopped(e); }

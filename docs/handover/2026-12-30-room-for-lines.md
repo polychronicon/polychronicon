@@ -1,5 +1,7 @@
 # Room for the lines (30 December 2026)
 
+**Replaced on 31 December 2026:** it is a view now, and `core/room.ts` is gone. `docs/handover/2026-12-31-room-view.md`
+
 Point 9 of `docs/UPCOMING.md`. The last item of the list of scales (the badge at the bottom left) zooms in until no line between connected cards needs extra bends. It zooms once; it is no state.
 
 ## Where it is

@@ -1142,7 +1142,7 @@ await openScales();
 await jump('Centuries');
 const centuries = await words();
 await openScales();
-assert.equal(await jump('Months'), 'Months');
+assert.equal(await jump('Months'), 'Months · room for lines');
 assert.notEqual(await words(), centuries, 'the line changed');
 assert.deepEqual(await cardBoxes(), before1, 'the cards stand still');
 step('free placement: a jump stretches the line, and the cards stand still');
