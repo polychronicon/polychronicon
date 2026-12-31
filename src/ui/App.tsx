@@ -24,7 +24,7 @@ import { type ExportRequest, ExportWindow } from './Export';
 import { HistoryWindow } from './History';
 import { Inspector } from './Inspector';
 import { type Settings, useSettings } from './settings';
-import { AXIS_EDGE, type ContextTarget, MAX_PX, MIN_PX, type Move, type Selection, selectedIds, selectEntries, Timeline, type Viewport } from './Timeline';
+import { AXIS_EDGE, type ContextTarget, MAX_PX, MIN_PX, type Selection, selectedIds, selectEntries, Timeline, type Viewport } from './Timeline';
 import { type CommitOptions, useProject } from './useProject';
 import { kbd, withCtrl } from './platform';
 import { between } from './range';
@@ -37,6 +37,7 @@ import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
 import { chooseTickScale, hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale, zoomOfLevel } from '../core/cal/ticks';
+import { isSideBySide, type Move, placeAfter, placeOfSpot, placesOfDrop } from '../core/sideBySide';
 import { type ZoomInput, zoomStep, zoomToShow, zoomToWidth } from '../core/zoomLimit';
 import { shownDate } from '../core/cal/dateLabel';
 import { type Mistake, mistakesOf, setMeant, signsOf } from '../core/mistakes';
@@ -511,14 +512,17 @@ function Workspace({
 
   // ---- positions <-> stored spots
   const toSpot = useCallback(
-    (x: number, y: number, pinned = false): ManualPos => {
-      const spot: ManualPos = { ...placeAt(layout.scale, x), lane: clampLane(yToLane(y, axisHalf), align) };
-      if (pinned) spot.pinned = true;
-      return spot;
+    (x: number, y: number): ManualPos => {
+      const lane = clampLane(yToLane(y, axisHalf), align);
+      return { ...placeAt(layout.scale, placeOfSpot(layout, x, lane)), lane };
     },
     [layout, axisHalf, align],
   );
-  const posMap = useCallback(() => new Map([...layout.pos].map(([id, p]) => [id, { x: p.x, lane: p.lane, ...(layout.free ? { y: p.y } : {}) }])), [layout]);
+  /** where the cards are, for a copy: in the compact scale their own places, as they are shown beside them */
+  const posMap = useCallback(
+    () => new Map([...layout.pos].map(([id, p]) => [id, { x: isSideBySide(layout) ? p.own : p.x, lane: p.ownLane ?? p.lane, ...(layout.free ? { y: p.y } : {}) }])),
+    [layout],
+  );
 
   const freeSpot = (x: number, y: number) => ({ x: Math.round(x), y: Math.round(y) });
   /** the zoom of the line of years, and where it is in free placement */
@@ -687,7 +691,7 @@ function Workspace({
       for (const id of list) {
         const pos = layout.pos.get(id);
         if (pinned) {
-          if (pos) manual[id] = { ...toSpot(pos.own, pos.y, true), ...(pos.wrong?.kind === 'date' ? { offDate: true } : {}) };
+          if (pos) manual[id] = { ...placeAt(layout.scale, pos.own), lane: pos.ownLane ?? pos.lane, pinned: true, ...(pos.wrong?.kind === 'date' ? { offDate: true } : {}) };
         } else if (manual[id]) {
           if (p.view.autoLayout) delete manual[id];
           else {
@@ -704,12 +708,7 @@ function Workspace({
       // at another place it is another mistake
       if (!freely) p = ops.withoutMeant(p, (x) => x.kind === 'place' && moves.some((m) => m.id === x.on[0]));
       if (freely) return { ...p, free: { ...p.free, ...Object.fromEntries(moves.map((m) => [m.id, freeSpot(m.x, m.y)])) } };
-      const manual = { ...p.manual };
-      for (const m of moves) {
-        manual[m.id] = toSpot(m.x, m.y, p.view.autoLayout || !!p.manual[m.id]?.pinned);
-        if (m.offDate) manual[m.id].offDate = true;
-      }
-      return { ...p, manual };
+      return { ...p, manual: placesOfDrop(layout, p.manual, moves, { auto: p.view.autoLayout, align, axisHalf }) };
     });
   const putBack = (list: string[]) => store.update((p) => backToPlace(p, list));
   const backItem = (list: string[]): MenuItem[] => {
@@ -760,7 +759,7 @@ function Workspace({
       toast(`Pasted, but ${r.skipped.length === 1 ? 'one connection was' : `${r.skipped.length} connections were`} left out: ${r.skipped[0]}`, 'error');
   };
   const freeRow = () => {
-    const lanes = [...layout.pos.values()].map((p) => p.lane);
+    const lanes = [...layout.pos.values()].map((p) => p.ownLane ?? p.lane);
     if (!lanes.length) return align === 'bottom' ? -1 : 0;
     return align === 'bottom' ? Math.min(...lanes) - 1 : Math.max(...lanes) + 1;
   };
@@ -768,7 +767,8 @@ function Workspace({
     const now = store.latest();
     const clip = now && copyEntries(now, list, posMap(), root);
     if (!clip) return;
-    const x = Math.min(...list.map((id) => layout.pos.get(id)?.x ?? 0));
+    const at = posMap();
+    const x = Math.min(...list.map((id) => at.get(id)?.x ?? 0));
     void paste({ at: { x, lane: freeRow(), ...(freely ? { y: below(list, clip) } : {}) } }, clip);
   };
   /** in free placement: the height of the leftmost card of a copy, so that all of it is below these cards */
@@ -778,12 +778,13 @@ function Workspace({
   };
   const pasteAtWorld = async (w: { x: number; y: number } | null) => {
     const clip = await readClip();
-    const at = w ? { x: w.x - CARD_W / 2, lane: clampLane(yToLane(w.y - CARD_H / 2, axisHalf), align) } : { x: 0, lane: freeRow() };
+    const row = w ? clampLane(yToLane(w.y - CARD_H / 2, axisHalf), align) : freeRow();
+    const at = { x: w ? placeOfSpot(layout, w.x - CARD_W / 2, row) : 0, lane: row };
     void paste({ at: freely && clip ? { ...at, y: w ? w.y - CARD_H / 2 : below([...layout.pos.keys()], clip) } : at }, clip);
   };
   const pasteAfter = (id: string) => {
     const p = layout.pos.get(id);
-    void paste({ after: id, at: p && freely ? { x: p.x + STEP_PX, lane: p.lane, y: p.y } : !project.view.autoLayout && p ? { x: p.x + STEP_PX, lane: p.lane } : undefined });
+    void paste({ after: id, at: p && freely ? { x: p.x + STEP_PX, lane: p.lane, y: p.y } : !project.view.autoLayout && p ? { x: placeAfter(layout, id), lane: p.ownLane ?? p.lane } : undefined });
   };
 
   // ---- view options
@@ -798,11 +799,11 @@ function Workspace({
     store.update((p) => {
       if (freely) return arrangeFree(p, axisHalf);
       const { room: _, ...rest } = p; // the room on the line is worked out anew
-      const auto = layoutFor(rest, p.view.pxPerDay, true, axisHalf);
+      const auto = layoutOf(rest, { autoLayout: true, axisHalf }); // not as it is shown: these are saved
       const manual = { ...p.manual }; // a hidden card keeps its place
       for (const [id, q] of auto.pos) {
         // by the line that there will be, which can be another one than on the screen
-        const spot: ManualPos = { ...placeAt(auto.scale, q.own), lane: clampLane(yToLane(q.y, axisHalf), align) };
+        const spot: ManualPos = { ...placeAt(auto.scale, q.own), lane: q.lane };
         manual[id] = { ...spot, ...(p.manual[id]?.pinned ? { pinned: true } : {}), ...(q.wrong?.kind === 'date' ? { offDate: true } : {}) };
       }
       return { ...rest, manual };

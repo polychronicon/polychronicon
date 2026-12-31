@@ -9,6 +9,7 @@ import { orderReason, type Signs, whyWrongPlace } from '../core/mistakes';
 import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
+import { dragTo, type Move } from '../core/sideBySide';
 import { freePoints, lineBetween, lineTo, needsMoreBends } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
@@ -28,14 +29,6 @@ export interface Viewport {
 }
 
 export type ContextTarget = { kind: 'canvas' } | { kind: 'entry'; id: string } | { kind: 'link'; id: string };
-
-export interface Move {
-  id: string;
-  x: number;
-  y: number;
-  /** dropped away from its date */
-  offDate: boolean;
-}
 
 /** Distance of a pinned (top/bottom) time axis from the edge of the canvas, in screen px. */
 export const AXIS_EDGE = 46;
@@ -409,23 +402,11 @@ export function Timeline(props: Props) {
     return { x0: Math.min(x0, x), x1: Math.max(x0, x), y0: Math.min(d.y0, y), y1: Math.max(d.y0, y) };
   };
 
-  /**
-   * Where a dragged card is. Near its date it catches on it, or every drag up or down would put it a little off. When several are
-   * dragged, the one that is held decides that for all, so that they keep their distances.
-   */
+  /** where a dragged card is */
   const draggedTo = (d: Drag & { kind: 'cards' }, id: string) => {
-    const o = layout.pos.get(id)!;
-    const held = layout.pos.get(d.anchor) ?? o;
+    const held = layout.pos.get(d.anchor) ?? layout.pos.get(id)!;
     const w = toWorld(d.cx, d.cy);
-    const dy = w.y - d.grab.y - held.y;
-    const near = (dx: number) => Math.abs(dx) * viewport.scale <= CATCH;
-    let dx = w.x - d.grab.x - held.x;
-    if (held.dateX !== undefined) {
-      if (near(held.x + dx - held.dateX)) dx = held.dateX - held.x;
-    } else if (near(dx) && d.ids.some((i) => layout.pos.get(i)?.dateX !== undefined)) dx = 0;
-    const x = o.x + dx;
-    const offDate = o.dateX !== undefined && Math.abs(x - o.dateX) > 0.5;
-    return { x: offDate || o.dateX === undefined ? x : o.dateX, y: o.y + dy, offDate };
+    return dragTo(layout, d, id, w.x - d.grab.x - held.x, w.y - d.grab.y - held.y, (dx) => Math.abs(dx) * viewport.scale <= CATCH);
   };
 
   // ---- derived geometry
@@ -498,8 +479,9 @@ export function Timeline(props: Props) {
     let rightUndated = Infinity;
     for (const p of layout.pos.values()) {
       if (p.dated) continue;
-      if (p.x < minD) leftUndated = Math.max(leftUndated, p.x);
-      else if (p.x > maxD) rightUndated = Math.min(rightUndated, p.x);
+      // by its own place: beside a crowd it can be shown before the first date
+      if (p.own < minD) leftUndated = Math.max(leftUndated, p.own);
+      else if (p.own > maxD) rightUndated = Math.min(rightUndated, p.own);
     }
     // The counted stretch ends just past the last dated card's date (and starts just before the
     // first); the "undated" labels sit where the undated cards begin.

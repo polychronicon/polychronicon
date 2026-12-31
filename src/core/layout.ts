@@ -147,6 +147,8 @@ export interface NodePos {
   x: number;
   y: number;
   lane: number;
+  /** its own row, when it is shown in another one because the rows do not fit in the window. This is what is saved */
+  ownLane?: number;
   dated: boolean;
   /** where a card with a date stands when it is at that date */
   dateX?: number;
@@ -224,7 +226,8 @@ export function keepInPlace(was: LayoutResult, now: LayoutResult, middle: number
   if (a.originDay === b.originDay && a.segments.length === b.segments.length && a.segments.every((s, i) => s.d1 === b.segments[i].d1 && s.x1 === b.segments[i].x1)) return 0;
   const both = [...now.pos].flatMap(([id, q]) => (was.pos.has(id) ? [{ p: was.pos.get(id)!, q }] : []));
   // best a card whose date stayed; when the only date is new or changed, that card itself; without any date, any card
-  const stayed = both.filter(({ p, q }) => p.dated && q.dated && p.x === p.dateX && q.x === q.dateX && Math.abs(a.xToDay(p.x) - b.xToDay(q.x)) < 1e-3);
+  const atDate = (q: NodePos) => q.dated && q.wrong?.kind !== 'date'; // also when it is shown beside it
+  const stayed = both.filter(({ p, q }) => atDate(p) && atDate(q) && Math.abs(a.xToDay(p.dateX!) - b.xToDay(q.dateX!)) < 1e-3);
   const dated = both.filter(({ q }) => q.dated);
   const off = (x: number) => Math.abs(x + CARD_W / 2 - middle);
   const [best] = (stayed.length ? stayed : dated.length ? dated : both).sort((m, n) => off(m.p.x) - off(n.p.x));
