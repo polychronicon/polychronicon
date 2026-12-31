@@ -29,6 +29,10 @@ describe('a file says the same', () => {
     w.panes = [{ tabs: ['a', 'b'], active: 'b' }, ...w.panes.slice(1)];
     expect(saysTheSame('project.json', PROJECT, view(() => ({ workspace: w, pxPerDay: 7, zoom: 0.4 })))).toBe(true);
   });
+  it('when a jump to another scale made Compact stand in for the view that was chosen', () => {
+    for (const chosen of ['true', 'room'] as const) expect(saysTheSame('project.json', view(() => ({ scaleMode: chosen })), view(() => ({ scaleMode: 'compact', chosen })))).toBe(true);
+    expect(saysTheSame('project.json', PROJECT, view(() => ({ scaleMode: 'compact', chosen: 'true' })))).toBe(false);
+  });
   it('when an older version of the app wrote it', () => {
     for (const [path, text] of [['project.json', PROJECT], ['timeline.json', TIMELINE]]) expect(saysTheSame(path, text, changed(text, (x) => (x.version = 2)))).toBe(true);
   });

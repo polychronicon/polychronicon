@@ -16,7 +16,10 @@ export interface ViewState {
   autoLayout: boolean;
   free: boolean;
   hideLine: boolean;
+  /** the view that the writer chose */
   scaleMode: Project['view']['scaleMode'];
+  /** Compact is shown instead of it, because its cards would be out of sight at this level */
+  standsIn: boolean;
   align: Project['view']['axisAlign'];
   hasDates: boolean;
   jumps: JumpItem[];
@@ -32,14 +35,14 @@ export interface ViewActions {
 
 const VIEWS: [Project['view']['scaleMode'], string][] = [['compact', 'Compact'], ['true', 'True scale'], ['room', 'Room for the lines']];
 
-/** The three views, of which one is on. The View menu and the menu of the badge of the scale both have them. */
-export function scaleItems(chosen: Project['view']['scaleMode'], choose: ViewActions['setScaleMode'], off?: string): MenuItem[] {
+/** The three views, of which one is chosen. The View menu and the menu of the badge of the scale both have them. */
+export function scaleItems(chosen: Project['view']['scaleMode'], choose: ViewActions['setScaleMode'], standsIn: boolean, off?: string): MenuItem[] {
   return VIEWS.map(([mode, label]) => ({
     label,
     role: 'menuitemradio',
     checked: chosen === mode,
     disabled: !!off,
-    note: off,
+    note: off ?? (standsIn && chosen === mode ? 'Compact stands in' : undefined),
     title: 'Compact squeezes long empty stretches of time, and cards that are close in time stand side by side. True scale keeps time strictly to scale. Room for the lines does too, but never puts two dates closer than a card needs.',
     onSelect: () => choose(mode),
     testId: `scale-${mode}`,
@@ -88,7 +91,7 @@ export function viewItems(v: ViewState, on: ViewActions): MenuItem[] {
       ? [{ label: v.hideLine ? 'Show line' : 'Hide line', checked: false, title: 'The line of years, with its eras. It says nothing about where the cards stand.', stays: true, onSelect: on.toggleLine, testId: 'line-toggle' }]
       : []),
     { separator: true },
-    ...scaleItems(v.scaleMode, on.setScaleMode, hidden).map((item): MenuItem => ({ ...item, stays: true })),
+    ...scaleItems(v.scaleMode, on.setScaleMode, v.standsIn, hidden).map((item): MenuItem => ({ ...item, stays: true })),
     { separator: true },
     axis('top', 'Axis top'),
     axis('middle', 'Middle'),

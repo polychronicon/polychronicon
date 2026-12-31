@@ -356,7 +356,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `docs/handover/2026-12-29-quick-zoom.md`
 *   **The drawing starts at the earliest date.** A layout effect in `App.tsx` moves the view along when dates change (`keepInPlace`), not on zoom or on switching the scale: those move it themselves.
     Which labels the axis writes is `labelsShown` (`cal/ticks.ts`). Open points for the author and faults left: `docs/handover/2026-12-29-compact-view.md`
-*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `scaleAim` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). The three views follow the levels. The card nearest to the middle, selected or not, in view or not, comes to the middle (`scaleAnchor`,
+*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `scaleAim` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). The three views follow the levels. The card nearest to the middle, selected or not, in view or not, comes to the middle (`nearestCard`,
     `zoomTo`; also "Compact" and "True scale"; decided on 30 December 2026, no shortcut keys). `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet
 *   **`.world` of the timeline begins near the view (`origin`), not at the first date,** because the browser can't draw millions of pixels away. What is new in it takes `origin`
     off its `x`, and a new line goes through `drawn` (`Timeline.tsx`); what is written to a file never does. `docs/handover/2026-12-31-far-drawing.md`, also for the
@@ -370,6 +370,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     level, and the badge names it. It has no limit for zooming out. `docs/handover/2026-12-31-room-view.md`
 *   **The compact scale zooms out to the widest level, or further when its cards still come closer there** (`core/zoomLimit.ts`), by the wheel; "Fit" zooms out only as far as the cards need. A new way of zooming time out goes through `zoomStep`. The fit at opening never zooms there.
     `docs/handover/2026-12-30-zoom-limit.md` has the limit as it was before
+*   **Never out at the top or bottom** (point 18): `core/onScreen.ts` tells where a jump lands, which cards are cut off, and when Compact stands in for the chosen view; `zoomTo` in `App.tsx` asks it.
+    **`view.scaleMode` is what is shown; what the writer chose is `chosenView(view)`** (`model.ts`). The wheel and "Fit" never switch. `docs/handover/2026-12-31-stay-on-screen.md`, also for the choices not seen by the author yet
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
@@ -413,6 +415,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     In Compact a card can stand beside its date, so a check that needs it at its date goes to a level that is close enough
 *   `e2e-far` is a suite of its own: cards, lines and written dates thousands of years after the first date, at a close zoom. `E2E_DISPLAY_SCALE=2` runs it as on a display at 200%.
 *   `e2e-view-menu` is a suite of its own: the View menu of the toolbar, and how many rows the toolbar has. A test opens the menu (`view-menu`) before it uses a choice.
+*   `e2e-stay` is a suite of its own: no level puts cards out of sight at the top or bottom, and Compact stands in. A test that wants the true scale at a wide level looks at the badge: Compact can be there.
 *   Commands, the parts of `e2e-novel`, and times: H "Commands"
 *   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault. `e2e-fields` tries every way out of a field in which something was typed, and `e2e-damaged` works in a project with damaged files. The sign on a card waits until the fields
     of its date are left: a test leaves them (or presses Enter) before it looks.

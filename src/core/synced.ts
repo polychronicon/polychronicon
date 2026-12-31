@@ -7,12 +7,16 @@ import { OLD_NAME } from './oldName';
 /** Only white space, zero bytes, or a byte order mark. (That of UTF-16 is read as \uFFFD.) */
 export const isBlank = (text: string) => /^[\s\0\uFFFD]*$/.test(text);
 
+/** In `project.json`: is Compact shown where the writer chose another view? */
+export const standsIn = (view: any): boolean => view?.scaleMode === 'compact' && (view.chosen === 'true' || view.chosen === 'room');
+
 /** The order in which the fields of an object stand means nothing; that of a list does. */
 const sorted = (_key: string, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
 
 /**
  * What a file says, in one form. Left out is what only says how the window looks, because it changes nearly every time that the app is used:
  * `view.workspace` (the open view, tabs, panes and panels, and the place in each novel) `view.pxPerDay` and `view.lineAt` (how far the timeline is zoomed, and where its line is in free placement).
+ * While Compact stands in for the view that was chosen (`view.chosen`), the chosen one counts: a jump to another level is no difference.
  * The version of project.json and timeline.json is left out too: it says which app wrote the file, and not what is in it.
  * Null: it can't be read.
  */
@@ -27,6 +31,8 @@ function contentOf(path: string, text: string): string | null {
       delete all.view.pxPerDay;
       delete all.view.zoom;
       delete all.view.lineAt;
+      if (standsIn(all.view)) all.view.scaleMode = all.view.chosen;
+      delete all.view.chosen;
     }
     return JSON.stringify(all, sorted);
   } catch {

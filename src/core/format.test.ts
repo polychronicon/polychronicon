@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { diffFiles, parseEntry, parseProject, rescueFiles, serializeEntry, serializeProject } from './format';
 import { systemOf } from './cal/system';
 import { era, GREGORIAN_MONTHS, moon, TEMPLATES } from './cal/templates';
-import { newEntry, newProject, type Project } from './model';
+import { chosenView, newEntry, newProject, type Project } from './model';
 import { timelineOrder } from './order';
 
 function sampleProject(): Project {
@@ -94,6 +94,25 @@ describe('project format', () => {
       header.view.scaleMode = saved;
       expect(parseProject({ ...files, 'project.json': JSON.stringify(header) }).view.scaleMode).toBe(read);
     }
+  });
+
+  it('keeps the view that Compact stands in for, and only then', () => {
+    const p = sampleProject();
+    const read = (scaleMode: unknown, chosen: unknown) => {
+      const files = serializeProject(p);
+      const header = JSON.parse(files['project.json']);
+      Object.assign(header.view, { scaleMode, chosen });
+      const { view } = parseProject({ ...files, 'project.json': JSON.stringify(header) });
+      return [view.scaleMode, view.chosen, chosenView(view)];
+    };
+    expect(serializeProject(p)['project.json']).not.toContain('"chosen"');
+    for (const chosen of ['true', 'room'] as const) {
+      const q: Project = { ...p, view: { ...p.view, scaleMode: 'compact', chosen } };
+      expect(parseProject(serializeProject(q))).toEqual(q);
+      expect(read('compact', chosen)).toEqual(['compact', chosen, chosen]);
+    }
+    expect(read('compact', 'wide')).toEqual(['compact', undefined, 'compact']);
+    expect(read('room', 'true')).toEqual(['room', undefined, 'room']);
   });
 
   it('keeps entry bodies byte-for-byte', () => {

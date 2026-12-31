@@ -337,6 +337,8 @@ const parts = {
       const gap = async () => (await box('The First Crown')).x - (await box('The Ember Pact')).x; await jumpTo('Centuries'); const crowded = await gap(), stretch = async () => (await box('The Coming of Man')).x - (await box('The Creation of the World')).x; const full = await stretch();
       await choose(win, 'scale-room'); await settle(300); is('“Room for the lines” keeps the level', await badge(), 'Centuries · room for lines'); is('…gives close cards room', (await gap()) > crowded + 50); is('…and keeps a long stretch at its length', Math.abs((await stretch()) - full) < 1.5);
       await jumpTo('Years'); is('…and a level keeps the view', await badge(), 'Years · room for lines');
+      await choose(win, 'scale-true'); await jumpTo('Millennia'); is('Compact stands in where cards would be out of sight', await badge(), 'Millennia · compact'); is('…with a message', await win.locator('.toast', { hasText: 'Compact stands in for True scale' }).count() > 0, true);
+      await inView(win, async () => is('…and a note in the menu', /Compact stands in/.test(await id('scale-true').innerText()) && (await id('scale-true').getAttribute('aria-checked')) === 'true', true)); await jumpTo('Decades'); is('…and the chosen view comes back', await badge(), 'Decades');
       await choose(win, 'scale-compact'); await key('f'); await settle(200);
     } catch (e) { await t.stopped(e); }
     return t.close();
