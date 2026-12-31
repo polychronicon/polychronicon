@@ -70,11 +70,11 @@ describe('cards without a date and without a connection', () => {
   });
 
   it('a card that was put in the row keeps its spot, and the others stand beside it', () => {
-    const p = made(years);
-    p.manual.u1 = { ...placeAt(layoutOf(p).scale, -STEP_PX - 30), lane: 0 };
-    expect(at(layoutOf(p), 'u1', 'u2', 'u3')).toEqual([[-STEP_PX - 30, 0], [-4 * STEP_PX, 0], [-3 * STEP_PX, 0]]);
-    p.manual.u1.lane = 2; // in another row it is in nobody's way
-    expect(at(layoutOf(p), 'u2', 'u3')).toEqual([[-2 * STEP_PX, 0], [-STEP_PX, 0]]);
+    const start = made(years);
+    const put = (lane: number): Project => ({ ...start, manual: { u1: { ...placeAt(layoutOf(start).scale, -STEP_PX - 30), lane } } });
+    expect(at(layoutOf(put(0)), 'u1', 'u2', 'u3')).toEqual([[-STEP_PX - 30, 0], [-4 * STEP_PX, 0], [-3 * STEP_PX, 0]]);
+    // in another row it is in nobody's way
+    expect(at(layoutOf(put(2)), 'u2', 'u3')).toEqual([[-2 * STEP_PX, 0], [-STEP_PX, 0]]);
   });
 
   it('a connected card without a date before the first one keeps its row, and the loose ones take another', () => {
@@ -161,7 +161,7 @@ describe('cards without a date and without a connection', () => {
       const dayOf = ops.dayOfFn(p);
       const free = timelineView(p).visible.filter((id) => dayOf(id) === null && !linked.has(id) && !(p.manual[id] && (!p.view.autoLayout || p.manual[id].pinned || !linked.has(id))));
       const all = layoutOf(p);
-      clear(all, free);
+      clear(shownLayout(p), free);
       const without = { ...p, entries: { ...p.entries } };
       for (const id of free) delete without.entries[id];
       for (const [id, q] of layoutOf(without).pos) {

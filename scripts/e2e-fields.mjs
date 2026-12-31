@@ -250,6 +250,8 @@ await settle();
 assert.deepEqual([await at('date-calendar-1').inputValue(), await at('date-year-1').inputValue()], [second.id, ''], 'empty fields for the other calendar');
 await at('date-year-1').fill('soon');
 await pick('two');
+await win.getByRole('button', { name: 'Fit', exact: true }).click(); // without a date the card stands before all others
+await settle(400);
 await pick('three');
 assert.deepEqual([await at('date-year').inputValue(), await at('date-year-1').inputValue()], ['3300', 'soon']);
 step('words go to another calendar and back, and a date that can’t be read gets empty fields for a second one');

@@ -197,7 +197,8 @@ describe('connections against the dates', () => {
     let pairs = 0;
     let inOneRow = 0;
     for (let seed = 1; seed <= 1500; seed++) {
-      const p = arrangeByHand(randomTimeline(numbers(seed)));
+      const random = randomTimeline(numbers(seed));
+      const p = arrangeByHand({ ...random, view: { ...random.view, scaleMode: 'room' } });
       const { pos } = layoutOf(p);
       const cards = [...pos.entries()];
       for (const [id, a] of cards) {
@@ -222,7 +223,7 @@ describe('connections against the dates', () => {
   it('one that runs back takes no room away between two dates that are in order', () => {
     const gap = (links: string[]) => {
       const p = timeline({ a: 1200, u: null, b: 1100, c: 1201 }, ['a>u', 'u>c', ...links]);
-      const { pos } = layoutOf(p);
+      const { pos } = layoutOf(p, { scaleMode: 'room' });
       return pos.get('c')!.x - pos.get('a')!.x;
     };
     expect(gap(['u>b'])).toBe(gap([]));

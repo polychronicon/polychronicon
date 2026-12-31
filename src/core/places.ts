@@ -4,9 +4,10 @@
 // place, and keeps the others where they are when dates come, go or change.
 
 import { buildGraph } from './graph';
-import { CARD_H, CARD_W, isRoom, type LayoutInput, type LayoutResult, layoutTimeline, mirrorLane, type NodePos, placeAt, placeX, roomNeeds, roomWidths, ROW_H, STEP_PX, yToLane, zoomToFit } from './layout';
+import { CARD_H, CARD_W, isRoom, type LayoutInput, type LayoutResult, layoutTimeline, mirrorLane, type NodePos, placeAt, placeX, roomNeeds, roomWidths, ROW_H, type Rows, rowsOf, STEP_PX, yToLane, zoomToFit } from './layout';
 import { type FreePos, isTimeTag, type ManualPos, type Project, type Room } from './model';
 import { dayOfFn } from './ops';
+import { sideBySide } from './sideBySide';
 import { topoOrder } from './graph';
 import { timelineView } from './visibility';
 
@@ -18,7 +19,7 @@ function graphOf(p: Project) {
 
 /** The layout of a project without free placement. Hidden entries are left out; the cards around them stay in order through bridges. */
 export function layoutOf(p: Project, opts: Partial<LayoutInput> = {}): LayoutResult {
-  return layoutTimeline({
+  const input: LayoutInput = {
     graph: graphOf(p),
     room: p.room,
     dayOf: dayOfFn(p),
@@ -28,12 +29,36 @@ export function layoutOf(p: Project, opts: Partial<LayoutInput> = {}): LayoutRes
     scaleMode: p.view.scaleMode,
     axisAlign: p.view.axisAlign,
     ...opts,
-  });
+  };
+  if (input.scaleMode === 'compact' && !input.wide && !input.asBefore && !input.rows) input.rows = knownRows(p, input);
+  return layoutTimeline(input);
+}
+
+/** the rows that were worked out last: they stay the same while the wheel turns or something is typed */
+const lastRows: { p: Project; input: LayoutInput; rows: Rows }[] = [];
+function knownRows(p: Project, input: LayoutInput): Rows {
+  const at = lastRows.findIndex(
+    (r) => r.input.manual === input.manual && r.input.autoLayout === input.autoLayout && r.input.axisAlign === input.axisAlign && r.input.stoodRight === input.stoodRight && sameCards(r.p, p),
+  );
+  const known = at < 0 ? { p, input, rows: rowsOf(input) } : lastRows.splice(at, 1)[0];
+  lastRows.unshift(known);
+  lastRows.length = Math.min(lastRows.length, 4);
+  return known.rows;
+}
+
+/** What the layout is for: the room beside the line of years, and in the compact scale the number of rows that there is height for. */
+export type Shown = Partial<LayoutInput> & { fits?: number };
+
+/** The layout as it is drawn outside free placement: in the compact scale the cards stand side by side where they have no room. */
+function drawnLayout(p: Project, { fits, ...opts }: Shown): LayoutResult {
+  const graph = opts.graph ?? graphOf(p);
+  const layout = layoutOf(p, { ...opts, graph });
+  return layout.order ? sideBySide(layout, graph, opts.axisHalf, fits) : layout;
 }
 
 /** The layout as the writer sees it: in free placement every card is at its free place. One without stands where it does otherwise. */
-export function shownLayout(p: Project, opts: Partial<LayoutInput> = {}): LayoutResult {
-  const layout = layoutOf(p, opts);
+export function shownLayout(p: Project, opts: Shown = {}): LayoutResult {
+  const layout = drawnLayout(p, opts);
   if (!p.view.free) return layout;
   const pos = new Map<string, NodePos>();
   for (const [id, q] of layout.pos) {
@@ -70,11 +95,11 @@ function whereTheyStand(p: Project, manual: Project['manual']): Project['manual'
 
 /**
  * The project after a change, `was` before it, with a place for every card, also in free placement once that was used. The same object
- * when there is nothing to do. `axisHalf`: the room beside the line on the screen, for the height at which cards stand there.
+ * when there is nothing to do. `axisHalf` and `fits`: how the cards stand on the screen (`Shown`).
  */
-export function keepPlaces(was: Project, now: Project, axisHalf?: number): Project {
+export function keepPlaces(was: Project, now: Project, axisHalf?: number, fits?: number): Project {
   if (waits(now)) return now;
-  return keepFree(was, keepManual(was, keepRoom(was, now)), axisHalf);
+  return keepFree(was, keepManual(was, keepRoom(was, now)), { axisHalf, fits });
 }
 
 /** Do the same cards show, with the same dates and connections? Typing does. */
@@ -168,7 +193,7 @@ function keepManual(was: Project, now: Project): Project {
 }
 
 /** The free places after a change: one for each card without one, and where the line is when dates change. */
-function keepFree(was: Project, now: Project, axisHalf?: number): Project {
+function keepFree(was: Project, now: Project, screen: Shown): Project {
   if (!now.free && !now.view.free) return now;
   if (was.entries === now.entries && was.free === now.free && was.view.free === now.view.free && was.calendars === now.calendars && was.matches === now.matches) return now;
   const { visible } = timelineView(now);
@@ -179,8 +204,8 @@ function keepFree(was: Project, now: Project, axisHalf?: number): Project {
   if (same && !todo.length && !dates) return now;
 
   if (todo.length) {
-    const stood = shownLayout(was, { axisHalf }).pos;
-    const { pos, scale } = layoutOf(now, { axisHalf });
+    const stood = shownLayout(was, screen).pos;
+    const { pos, scale } = drawnLayout(now, screen);
     const spot = ({ x, y }: FreePos) => ({ x: Math.round(x), y: Math.round(y) });
     // the first time each card starts where it stands
     for (const id of todo) if (stood.has(id)) free[id] = spot(stood.get(id)!);
@@ -232,10 +257,10 @@ export function placeFreely(p: Project, on: boolean): Project {
 }
 
 /** Free places as auto-arrange would have the cards. The places of the other way stay. The room on the line is worked out anew. */
-export function arrangeFree(p: Project, axisHalf?: number): Project {
+export function arrangeFree(p: Project, axisHalf?: number, fits?: number): Project {
   const { lineAt: _, ...view } = p.view;
   const { room: __, ...rest } = p;
-  const { pos } = layoutOf({ ...rest, manual: {} }, { autoLayout: true, axisHalf });
+  const { pos } = drawnLayout({ ...rest, manual: {} }, { autoLayout: true, axisHalf, fits });
   return { ...rest, view, free: { ...p.free, ...Object.fromEntries([...pos].map(([id, q]) => [id, { x: Math.round(q.x), y: Math.round(q.y) }])) } };
 }
 
@@ -355,7 +380,7 @@ export function takeOverPlaces(p: Project, auto: boolean): Project {
   }
   const next = { ...p, manual, view: { ...p.view, autoLayout: false } };
   // An out-of-date place was not where the card stood: then it is where it did.
-  for (const [id, q] of layoutOf(next, zoom ? { pxPerDay: zoom } : {}).pos) {
+  for (const [id, q] of layoutOf(next, { wide: true, ...(zoom ? { pxPerDay: zoom } : {}) }).pos) {
     const x = pos.get(id)!.x;
     if (!q.dated && Math.abs(q.x - x) > 0.5) manual[id] = tidy({ ...manual[id], dx: undefined, ...placeAt(scale, x) });
   }

@@ -5,7 +5,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base, choose, inView } from './testFolder.mjs';
+import { base, choose, inView, slideTo } from './testFolder.mjs';
 
 const projectDir = path.join(base, 'Layout');
 const shots = process.env.E2E_SHOTS;
@@ -341,6 +341,8 @@ await escape();
 await at('settings-btn').click();
 await look('settings', '.settings-panel');
 await at('settings-btn').click();
+await win.getByRole('button', { name: 'Fit', exact: true }).click(); // all cards are in view
+await win.waitForTimeout(400);
 await win.locator('.link-dot.filled').last().hover();
 await win.locator('.link-card').waitFor();
 await look('note of a connection');
@@ -404,6 +406,8 @@ await at('show-on-timeline').check();
   await reveal(long.word.slice(0, 20));
   await at('toggle-entry-list').click();
   await win.waitForTimeout(400);
+  const { x: edge } = await at('timeline').boundingBox();
+  await slideTo(win, card('winter'), edge - 60); // most of it is in view
   await line(card('Rathaus'));
   const b = await card('winter').boundingBox();
   await win.mouse.move(b.x + b.width - 12, b.y + b.height / 2, { steps: 8 }); // the rest of it lies outside

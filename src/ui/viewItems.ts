@@ -40,7 +40,7 @@ export function scaleItems(chosen: Project['view']['scaleMode'], choose: ViewAct
     checked: chosen === mode,
     disabled: !!off,
     note: off,
-    title: 'Compact squeezes long empty stretches of time. True scale keeps time strictly to scale. Room for the lines does too, but never puts two dates closer than a card needs.',
+    title: 'Compact squeezes long empty stretches of time, and cards that are close in time stand side by side. True scale keeps time strictly to scale. Room for the lines does too, but never puts two dates closer than a card needs.',
     onSelect: () => choose(mode),
     testId: `scale-${mode}`,
   }));

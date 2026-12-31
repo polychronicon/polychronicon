@@ -27,7 +27,7 @@ describe('a file says the same', () => {
   it('when only the window looks different: another view, other tabs, panels and places, or another zoom', () => {
     const w = { ...defaultWorkspace(), mode: 'write' as const, layout: 'grid' as const, focused: 2, sidebar: false, details: false, timelineList: true, novel: 'n1', places: { n1: { item: 'a', at: 3 } } };
     w.panes = [{ tabs: ['a', 'b'], active: 'b' }, ...w.panes.slice(1)];
-    expect(saysTheSame('project.json', PROJECT, view(() => ({ workspace: w, pxPerDay: 7 })))).toBe(true);
+    expect(saysTheSame('project.json', PROJECT, view(() => ({ workspace: w, pxPerDay: 7, zoom: 0.4 })))).toBe(true);
   });
   it('when an older version of the app wrote it', () => {
     for (const [path, text] of [['project.json', PROJECT], ['timeline.json', TIMELINE]]) expect(saysTheSame(path, text, changed(text, (x) => (x.version = 2)))).toBe(true);

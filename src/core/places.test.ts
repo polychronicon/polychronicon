@@ -20,6 +20,8 @@ const xs = (p: Project, opts = {}) => Object.fromEntries([...layoutOf(p, opts).p
 const wrong = (p: Project) => Object.fromEntries([...layoutOf(p).pos].flatMap(([id, q]) => (q.wrong ? [[id, q.wrong]] : [])));
 /** arranged once, with every place saved */
 const arranged = (p: Project) => arrangeByHand({ ...p, view: { ...p.view, autoLayout: true } });
+/** in the view with room for the lines */
+const roomy = (p: Project): Project => ({ ...p, view: { ...p.view, scaleMode: 'room' } });
 const change = (p: Project, fn: (p: Project) => ops.OpResult) => keepPlaces(p, ok(fn(p)).project);
 const setYear = (p: Project, id: string, y: number | null) => change(p, (q) => ops.setTags(q, id, year(y)));
 const zoomed = (p: Project, pxPerDay: number, scaleMode = p.view.scaleMode): Project => ({ ...p, view: { ...p.view, pxPerDay, scaleMode } });
@@ -56,7 +58,7 @@ describe('projects from 1.0.1', () => {
       const opened = parseProject(oldFiles(p, auto));
       for (const q of [opened, parseProject(serializeProject(opened))]) {
         expect(q.view.autoLayout).toBe(false);
-        const now = layoutOf(q, { pxPerDay });
+        const now = layoutOf(q, { pxPerDay, wide: true }); // on the line as 1.0.1 had it
         expect(now.pos.size).toBe(was.pos.size);
         // 1.0.1 pushed a card with a date off it, to the right of one without a date: that one goes to its date
         const pushed = [...was.pos].filter(([id, w]) => w.dated && Math.abs(w.x - now.pos.get(id)!.x) > 0.5);
@@ -447,7 +449,7 @@ describe('pinned cards with auto-arrange on', () => {
 
 describe('the room on the line', () => {
   /** b and c have no dates; b stands beyond the last date, so the line has room for one card between the dates */
-  const project = () => arranged(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>c', 'c>d']));
+  const project = () => arranged(roomy(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>c', 'c>d'])));
   const years = (p: Project) => layoutOf(p).scale.segments.map((s) => Math.round(s.x1 - s.x0));
   const places = (p: Project, but: string) => Object.entries(rows(layoutOf(p))).filter(([id]) => id !== but);
 
@@ -461,12 +463,12 @@ describe('the room on the line', () => {
   });
 
   it('stays when a card in it is deleted', () => {
-    const p = arranged(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>b', 'b>c', 'c>d']));
+    const p = arranged(roomy(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>b', 'b>c', 'c>d'])));
     expect(years(keepPlaces(p, ok(ops.deleteEntry(p, 'b')).project))).toEqual(years(p));
   });
 
   it('is made for a new card between two dates', () => {
-    const p = arranged(timeline({ a: 1000, c: 1002, d: 1003 }, ['a>c', 'c>d']));
+    const p = arranged(roomy(timeline({ a: 1000, c: 1002, d: 1003 }, ['a>c', 'c>d'])));
     const r = ok(ops.putBetween(p, p.links[0].id, 'a'));
     expect(keepPlaces(p, r.project)).not.toHaveProperty('room');
     const next = change(p, (q) => ops.addNext(q, 'a'));
@@ -489,7 +491,7 @@ describe('the room on the line, once written down', () => {
   const room = (p: Project) => (p as { room?: unknown[] }).room!;
   /** b stands between a and c, and then loses its connection to a, which writes the room down */
   const written = () => {
-    const p = arranged(timeline({ a: 1000, b: null, c: 1002, d: 1003, e: 1000 }, ['a>b', 'b>c', 'c>d']));
+    const p = arranged(roomy(timeline({ a: 1000, b: null, c: 1002, d: 1003, e: 1000 }, ['a>b', 'b>c', 'c>d'])));
     return keepPlaces(p, { ...p, links: p.links.filter((l) => l.source !== 'a') });
   };
 
@@ -556,7 +558,7 @@ describe('timeline.json is not there yet', () => {
 
 describe('the room on the line in the files', () => {
   const written = () => {
-    const p = arranged(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>b', 'b>c', 'c>d']));
+    const p = arranged(roomy(timeline({ a: 1000, b: null, c: 1002, d: 1003 }, ['a>b', 'b>c', 'c>d'])));
     return keepPlaces(p, { ...p, links: p.links.filter((l) => l.source !== 'a') });
   };
 
@@ -566,7 +568,7 @@ describe('the room on the line in the files', () => {
   });
 
   it('is not in the files of a project that never needed it', () => {
-    expect(serializeProject(arranged(timeline({ a: 1000 })))['timeline.json']).not.toContain('room');
+    expect(serializeProject(arranged(roomy(timeline({ a: 1000 }))))['timeline.json']).not.toContain('room');
   });
 
   it('is worked out anew by "Re-arrange" in free placement', () => {
@@ -575,7 +577,7 @@ describe('the room on the line in the files', () => {
 });
 
 describe('the first time the room is written down, an end that goes', () => {
-  const project = () => arranged(timeline({ c0: 1190, c1: null, c2: null, c3: 1200, c4: 1200, c5: 1200 }, ['c0>c2', 'c4>c5', 'c1>c4', 'c2>c1', 'c2>c4']));
+  const project = () => arranged(roomy(timeline({ c0: 1190, c1: null, c2: null, c3: 1200, c4: 1200, c5: 1200 }, ['c0>c2', 'c4>c5', 'c1>c4', 'c2>c1', 'c2>c4'])));
   const years = (p: Project) => layoutOf(p).scale.segments.map((s) => Math.round(s.x1 - s.x0));
   const ways: [string, (p: Project) => Project][] = [
     ['deleted', (p) => ok(ops.deleteEntry(p, 'c4')).project],
