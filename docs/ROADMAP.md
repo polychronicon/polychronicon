@@ -113,6 +113,23 @@
 - The logo on the pages of the installer, and on those that remove the app
 - Fix: the line “No dates yet” on an empty timeline is no longer cut off on the left, and wraps when the timeline is narrow
 
+## v1.1 — placing cards, years that count on, and mistakes that are shown (done)
+- Auto-arrange is off in every project until the writer turns it on; a card can stand off its date, with a sign and “Back to its date”
+- Free placement: cards stand anywhere, with places of their own, and the line of years can be hidden
+- Years count on; an era is a name for a part of them, can have an end, and shows as a strip along the line or a tint behind the cards
+- Mistakes are shown and not refused: a sign with the reason, a list, and “This is meant”; a project opens without a damaged entry or novel
+- Jump straight to a scale, such as months, years or centuries; the level is kept when the project is opened again
+- Compact, True scale and Room for the lines are three views, and the chosen one stays; placement, scale and axis are in one View menu
+- Compact: cards that don’t fit at their dates stand side by side, with faint lines to their dates; a jump puts no card out of sight at the top or bottom
+- Dragging the point of a connection onto a card puts that card in the middle of it
+- A line that is dropped on an empty spot makes a new card, on as standard; what is typed in the box of a new card is its title
+- Cards without a date and a connection stand side by side before the first date
+- Cleaner lines between connected cards, also round a card that stands between them; auto-arrange places cards by fixed rules
+- The middle mouse button drags sideways only, unless the cards don’t fit the height
+- Fix: zooming quickly no longer ends at the wrong place; cards far from the first date are drawn right at a close zoom
+- Closing asks first when the calendar editor has changes that are not confirmed; a restored entry brings back the calendar of its date
+- Project format v3: older projects open as they are, and after the first change 1.0.1 and older can’t open them
+
 ## M3 — search, stats, maps
 - Project-wide search & replace
 - Writing stats over time

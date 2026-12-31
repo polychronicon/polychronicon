@@ -7,7 +7,7 @@ timeline that can branch, and you write in the same app.
 also [run the app from its source](#running-it-windows).
 
 - The [user guide](https://polychronicon.github.io/polychronicon/guide/) explains how the app works. This project
-  has it too, for version 1.0, as one page that needs no internet: open `docs/guide/index.html` in a browser.
+  has it too, for version 1.1, as one page that needs no internet: open `docs/guide/index.html` in a browser.
 - The [web page](https://polychronicon.github.io/polychronicon/) introduces the app.
 
 > [!IMPORTANT]
