@@ -1,7 +1,7 @@
 // How the line between two cards runs: docs/handover/2026-12-29-lines.md
 import { describe, expect, it } from 'vitest';
 import { CARD_H, CARD_W, laneToY } from './layout';
-import { freePoints, type Line, lineBetween, lineTo, needsMoreBends, type Spot } from './lines';
+import { type Curve, freePoints, type Line, lineBetween, lineTo, needsMoreBends, pathBetween, type Spot, straight } from './lines';
 import { numbers } from './testTimeline';
 
 const card = (x: number, row: number): Spot => ({ x, y: laneToY(row) });
@@ -235,5 +235,71 @@ describe('the point of a line that passes behind a card', () => {
       });
     }
     expect(moved).toBeGreaterThan(100);
+  });
+});
+
+describe('the part of a line that is drawn', () => {
+  const REACH = 1000;
+  /** the curves that a path is made of; each begins where the one before it ends */
+  const curvesOf = (d: string): Curve[] => {
+    const out: Curve[] = [];
+    let from: [number, number] = [NaN, NaN];
+    for (const [, sign, numbersOfIt] of d.matchAll(/([MC]) ([^MC]+)/g)) {
+      const n = numbersOfIt.split(/[ ,]+/).filter(Boolean).map(Number);
+      if (sign === 'M') from = [n[0], n[1]];
+      else {
+        out.push([from, [n[0], n[1]], [n[2], n[3]], [n[4], n[5]]]);
+        from = [n[4], n[5]];
+      }
+    }
+    return out;
+  };
+  const along = ([a, b, c, d]: Curve, steps: number) =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const [t, u] = [i / steps, 1 - i / steps];
+      return [0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]) as [number, number];
+    });
+  /** every point of the whole line that lies within reach is on the drawn part, and nothing is drawn beyond reach */
+  const sameWithinReach = (curve: Curve) => {
+    const drawn = curvesOf(pathBetween(curve, -REACH, REACH));
+    const xs = drawn.flat().map((p) => p[0]);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(-REACH);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(REACH);
+    const points = drawn.flatMap((c) => along(c, 400));
+    const seen = along(curve, 20000).filter(([x]) => Math.abs(x) < REACH - 2);
+    expect(seen.length).toBeGreaterThan(5);
+    for (const [x, y] of seen.filter((_, i) => i % Math.ceil(seen.length / 50) === 0)) expect(Math.min(...points.map((p) => Math.hypot(p[0] - x, p[1] - y)))).toBeLessThan(3);
+  };
+
+  it('is the whole line, as it was, when that lies within reach', () => {
+    const line = lineBetween(card(-300, 0), card(200, 1));
+    expect(pathBetween(line.curve, -REACH, REACH)).toBe(line.d);
+  });
+  it('is nothing when the line lies wholly to one side', () => {
+    expect(pathBetween(lineBetween(card(5000, 0), card(9000, 1)).curve, -REACH, REACH)).toBe('');
+    expect(pathBetween(lineBetween(card(-9000, 0), card(-5000, 1)).curve, -REACH, REACH)).toBe('');
+  });
+  it('keeps the shape of a line that runs far out at either end, or both', () => {
+    for (const curve of [
+      lineBetween(card(0, 0), card(30_000, 1)).curve,
+      lineBetween(card(-30_000, 2), card(100, 0)).curve,
+      lineBetween(card(-8_000, 0), card(50_000, 3)).curve,
+      // to a pointer far to the left of its card: out to the right first, and back
+      lineTo(card(700, 1), -20_000, 300).curve,
+      straight([100, 50], [-60_000, 400]),
+    ])
+      sameWithinReach(curve);
+  });
+  it('reaches from its card to the end of the stretch, however far the line goes', () => {
+    for (const far of [1e9, 1e12, 1e15]) {
+      const line = lineBetween(card(0, 0), card(far, 1));
+      const drawn = curvesOf(pathBetween(line.curve, -REACH, REACH));
+      expect(drawn[0][0]).toEqual(line.curve[0]);
+      expect(drawn[drawn.length - 1][3][0]).toBeGreaterThan(REACH - 2);
+    }
+  });
+  it('is one path for one stretch, so that dashes and the arrow head are as of one line', () => {
+    const d = pathBetween(lineBetween(card(-30_000, 0), card(30_000, 1)).curve, -REACH, REACH);
+    expect(d.match(/M/g)).toHaveLength(1);
   });
 });

@@ -11,7 +11,7 @@ export interface Spot {
   y: number;
 }
 type Point = [number, number];
-type Curve = [Point, Point, Point, Point];
+export type Curve = [Point, Point, Point, Point];
 
 export interface Line {
   d: string;
@@ -55,9 +55,50 @@ function at([a, b, c, d]: Curve, t: number): Point {
 }
 
 function cubic(curve: Curve, point = 0.5): Line {
-  const [a, b, c, d] = curve;
   const [mx, my] = at(curve, point);
-  return { d: `M ${a[0]} ${a[1]} C ${b[0]} ${b[1]}, ${c[0]} ${c[1]}, ${d[0]} ${d[1]}`, mx, my, curve, part: point };
+  return { d: pathOf(curve), mx, my, curve, part: point };
+}
+
+const pathOf = ([a, b, c, d]: Curve) => `M ${a[0]} ${a[1]} C ${b[0]} ${b[1]}, ${c[0]} ${c[1]}, ${d[0]} ${d[1]}`;
+
+/** The two curves that a curve is made of, before and after half way. */
+function halves([a, b, c, d]: Curve): [Curve, Curve] {
+  const mid = (p: Point, q: Point): Point => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  const [ab, bc, cd] = [mid(a, b), mid(b, c), mid(c, d)];
+  const [abc, bcd] = [mid(ab, bc), mid(bc, cd)];
+  const half = mid(abc, bcd);
+  return [[a, ab, abc, half], [half, bcd, cd, d]];
+}
+
+/**
+ * The `d` of a path for the part of a curve that lies between `from` and `to` sideways, with its shape as it is; '' when nothing of it
+ * lies there. A curve that lies there as a whole gives the `d` of its line. The browser can draw no line that runs very far, and one
+ * such line can take all others with it: `Timeline.tsx` draws each line as far as this from where it begins to count.
+ */
+export function pathBetween(curve: Curve, from: number, to: number): string {
+  let d = '';
+  let end: Point | undefined;
+  const add = (part: Curve) => {
+    const xs = part.map((p) => p[0]);
+    const [left, right] = [Math.min(...xs), Math.max(...xs)];
+    if (right < from || left > to) return;
+    if (left >= from && right <= to) {
+      const whole = pathOf(part);
+      d += !d ? whole : end![0] === part[0][0] && end![1] === part[0][1] ? whole.slice(whole.indexOf(' C')) : ` ${whole}`;
+      end = part[3];
+      return;
+    }
+    // What is left over at an end of the stretch is narrower than a pixel, however long the line is: nothing of it can be seen.
+    if (right - left < 1) return;
+    for (const half of halves(part)) add(half);
+  };
+  add(curve);
+  return d;
+}
+
+/** A straight line, as a curve. */
+export function straight([ax, ay]: Point, [bx, by]: Point): Curve {
+  return [[ax, ay], [(2 * ax + bx) / 3, (2 * ay + by) / 3], [(ax + 2 * bx) / 3, (ay + 2 * by) / 3], [bx, by]];
 }
 
 /** A point nearer to a card than this lies on it: the point is 12 to 21 wide, and may touch a card. */
