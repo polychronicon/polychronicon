@@ -1065,6 +1065,30 @@ for (const name of ['Months', 'Decades', 'Centuries']) {
 }
 step('Compact, True scale and Room for the lines keep the level of each other');
 
+// Whatever the order of the views, no switch changes the zoom: there and back ends at the same one
+{
+  const zooms = async () => {
+    await win.waitForTimeout(150);
+    await win.keyboard.press('Control+s');
+    await win.waitForTimeout(500);
+    const { pxPerDay, zoom } = JSON.parse(await fs.readFile(path.join(env.POLYCHRONICON_TEST_DIR, 'project.json'), 'utf8')).view;
+    return { pxPerDay, zoom };
+  };
+  const t = await timelineBox();
+  await win.mouse.move(t.x + t.width / 2, t.y + t.height - 60);
+  await win.mouse.wheel(0, -137); // a zoom that no jump gives
+  await win.keyboard.down('Control');
+  await win.mouse.wheel(0, -13);
+  await win.keyboard.up('Control');
+  const [start, level] = [await zooms(), (await says()).split(' · ')[0]];
+  for (const mode of ['true', 'compact', 'room', 'compact', 'true', 'room', 'true', 'compact']) {
+    await choose(win, `scale-${mode}`);
+    assert.deepEqual(await zooms(), start, `to ${mode}: the same zoom`);
+    assert.equal((await says()).split(' · ')[0], level, `to ${mode}: the same level`);
+  }
+}
+step('switching between the three views, in any order, ends at the same zoom');
+
 // Further out than the cards can come closer, the marks go on. "Fit" fills the width, and the view and its level come back after closing
 await choose(win, 'scale-room');
 await openScales();

@@ -12,6 +12,7 @@ Points 16 and 17 of `docs/UPCOMING.md`. The reasons and the choices are in `docs
 *   **`Timeline.tsx`:** the faint lines are in a drawing under the cards. With the line of years at the top or bottom its cover would hide their last piece, so they are drawn a second time there, only on the cover.
 *   **`App.tsx`:** `fits` is the number of rows that there is height for. An effect moves the view up or down when rows come or go. `onZoomTime` holds the nearest card if it stands beside its date.
 *   **The level:** `view.zoom` in `project.json` is the zoom of the whole view. An effect keeps it, quietly, at each change, so that closing right after it loses nothing. Opening uses it; without it the project is fitted as before.
+*   **Switching between the three views changes no zoom,** so the level stays and there and back ends where it began (`setScaleMode`; held by `e2e.mjs`). Choice 3 of `2026-12-31-room-view.md`, where Compact had to take another zoom, is past.
 
 ## Choices, not seen by the author yet
 
