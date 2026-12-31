@@ -357,7 +357,10 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **The drawing starts at the earliest date.** A layout effect in `App.tsx` moves the view along when dates change (`keepInPlace`), not on zoom or on switching the scale: those move it themselves.
     Which labels the axis writes is `labelsShown` (`cal/ticks.ts`). Open points for the author and faults left: `docs/handover/2026-12-29-compact-view.md`
 *   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `scaleAim` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). The three views follow the levels. The card nearest to the middle, selected or not, in view or not, comes to the middle (`nearestCard`,
-    `zoomTo`; also "Compact" and "True scale"; decided on 30 December 2026, no shortcut keys). `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet, and for cards that are drawn wrong far out in the true scale
+    `zoomTo`; also "Compact" and "True scale"; decided on 30 December 2026, no shortcut keys). `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet
+*   **`.world` of the timeline begins near the view (`origin`), not at the first date,** because the browser can't draw millions of pixels away. What is new in it takes `origin`
+    off its `x`, and a new line goes through `drawn` (`Timeline.tsx`); what is written to a file never does. `docs/handover/2026-12-31-far-drawing.md`, also for the
+    measured limits and the choices not seen by the author yet
 *   **Compact: the line of years makes no room; cards without room stand side by side,** with a faint line to their dates (`core/sideBySide.ts`). Decided on 31 December 2026. **What writes a place asks `layoutOf` (own places, `own`), what draws asks `shownLayout` (`x`):**
     a drawn place that is saved moves a card for good, without a word. A spot of a drop goes through `placesOfDrop` or `placeOfSpot`. Rows do not depend on the zoom (`rowsOf`); rows that don't fit in the window are drawn with the next one (`fits`, `ownLane`).
     `docs/handover/2026-12-31-compact-side-by-side.md`, also for the choices not seen by the author yet; the reasons are in `docs/designs/compact-side-by-side.md`
@@ -410,6 +413,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 
 *   **`mouse.wheel` goes further than asked on a screen with display scaling** (1.25 times at 125%), which shows over long ways. `slideTo` in `scripts/testFolder.mjs` moves the timeline until a card is where a check wants it; `toLevel` jumps to a level.
     In Compact a card can stand beside its date, so a check that needs it at its date goes to a level that is close enough
+*   `e2e-far` is a suite of its own: cards, lines and written dates thousands of years after the first date, at a close zoom. `E2E_DISPLAY_SCALE=2` runs it as on a display at 200%.
 *   `e2e-view-menu` is a suite of its own: the View menu of the toolbar, and how many rows the toolbar has. A test opens the menu (`view-menu`) before it uses a choice.
 *   `e2e-stay` is a suite of its own: no level puts cards out of sight at the top or bottom, and Compact stands in. A test that wants the true scale at a wide level looks at the badge: Compact can be there.
 *   Commands, the parts of `e2e-novel`, and times: H "Commands"

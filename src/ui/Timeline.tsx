@@ -10,7 +10,7 @@ import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
 import { CATCH, dragTo, isSideBySide, lineToDate, type Move } from '../core/sideBySide';
-import { freePoints, lineBetween, lineTo, needsMoreBends } from '../core/lines';
+import { type Curve, freePoints, lineBetween, lineTo, needsMoreBends, pathBetween, straight } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project, VIEW_ZOOM } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
 import type { Settings } from './settings';
@@ -34,6 +34,12 @@ export type ContextTarget = { kind: 'canvas' } | { kind: 'entry'; id: string } |
 export const AXIS_EDGE = 46;
 /** Room left above the highest and below the lowest card when the middle button reaches the end, in screen px. */
 const PAN_EDGE = 16;
+/**
+ * The browser can't draw far from where `.world` begins: a line is gone from 2^23 pixels of the display, and a card stands wrong from
+ * 2^25. So `.world` begins near the view, in steps of this many pixels of the timeline, and a line is drawn no further than one step
+ * to either side of that.
+ */
+const DRAWN_STEP = 2 ** 19;
 
 interface Props {
   root: string;
@@ -418,9 +424,13 @@ export function Timeline(props: Props) {
     }
     return p;
   };
+  /** where `.world` begins. Near the first date that is 0, and all is drawn as the layout has it */
+  const origin = Math.round(-viewport.x / viewport.scale / DRAWN_STEP) * DRAWN_STEP;
+  /** the path of a line in `.world`: all that is drawn there takes `origin` off its place on the timeline */
+  const drawn = (curve: Curve) => pathBetween(curve.map(([x, y]) => [x - origin, y]) as Curve, -DRAWN_STEP, DRAWN_STEP);
 
   // ---- lines, worked out once for each line and its point
-  const lines = useMemo(() => {
+  const routes = useMemo(() => {
     const cards = [...layout.pos.keys()].map((id) => [id, posOf(id)!] as const);
     const run = (source: string, target: string, slot = 0) => {
       const s = posOf(source);
@@ -455,6 +465,12 @@ export function Timeline(props: Props) {
     return { links: links.map(placed), bridges: marked.map(placed) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs]);
+  // apart from that, so that a new start of the drawing only cuts them again
+  const lines = useMemo(() => {
+    const there = <T extends { curve: Curve; mx: number }>(x: T) => ({ ...x, mx: x.mx - origin, d: drawn(x.curve) });
+    return { links: routes.links.map(there), bridges: routes.bridges.map(there) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routes, origin]);
 
   // ---- axis ticks (screen space). With the compact scale a shortened stretch between two
   // dates has its own density, so ticks are chosen per stretch.
@@ -705,7 +721,7 @@ export function Timeline(props: Props) {
       </svg>}
       {faint.length > 0 && <svg className="axis" width={size.w} height={size.h} data-testid="faint-lines">{faintEls}</svg>}
 
-      <div className="world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}>
+      <div className="world" style={{ transform: `translate(${viewport.x + origin * viewport.scale}px, ${viewport.y}px) scale(${viewport.scale})` }}>
         <svg className="edges" width={1} height={1}>
           {lines.bridges.map(({ b, d }) => (
             <path key={b.id} d={d} className="edge bridge" data-testid="bridge">
@@ -733,7 +749,7 @@ export function Timeline(props: Props) {
           {drag?.kind === 'connect' && aim && (() => {
             const s = posOf(drag.source);
             if (!s) return null;
-            const { d } = lineTo(s, aim.x, aim.y);
+            const d = drawn(lineTo(s, aim.x, aim.y).curve);
             return <path d={d} className={`edge-line pending ${drag.hover ? (!drag.valid ? 'bad' : drag.reason ? 'late' : 'ok') : ''}`} />;
           })()}
           {between && aim && (() => {
@@ -742,15 +758,14 @@ export function Timeline(props: Props) {
             const m = between.hover ? posOf(between.hover) : undefined;
             if (!s || !t) return null;
             // over a card, the two lines that there will be; elsewhere, from both ends to the pointer
-            const ds = m ? [lineBetween(s, m, [], 0).d, lineBetween(m, t, [], 0).d] : [lineTo(s, aim.x, aim.y).d, `M ${aim.x} ${aim.y} L ${t.x} ${t.y + CARD_H / 2}`];
+            const curves = m ? [lineBetween(s, m, [], 0).curve, lineBetween(m, t, [], 0).curve] : [lineTo(s, aim.x, aim.y).curve, straight([aim.x, aim.y], [t.x, t.y + CARD_H / 2])];
             const state = m ? (!between.valid ? 'bad' : between.reason ? 'late' : 'ok') : '';
-            return ds.map((d, i) => <path key={i} d={d} className={`edge-line pending ${state}`} data-testid="between-line" />);
+            return curves.map((c, i) => <path key={i} d={drawn(c)} className={`edge-line pending ${state}`} data-testid="between-line" />);
           })()}
           {prompt && (() => {
             const s = posOf(prompt.source);
             if (!s) return null;
-            const { d } = lineTo(s, prompt.wx, prompt.wy);
-            return <path d={d} className="edge-line pending ok" />;
+            return <path d={drawn(lineTo(s, prompt.wx, prompt.wy).curve)} className="edge-line pending ok" />;
           })()}
           <defs>
             <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -824,7 +839,7 @@ export function Timeline(props: Props) {
               root={root}
               project={project}
               entry={e}
-              x={p.x}
+              x={p.x - origin}
               y={p.y}
               why={why}
               pinned={!!layout.pos.get(e.id)?.pinned && project.view.autoLayout}
@@ -843,7 +858,7 @@ export function Timeline(props: Props) {
         {box && (
           <div
             className="select-box"
-            style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }}
+            style={{ left: box.x0 - origin, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }}
           />
         )}
       </div>
