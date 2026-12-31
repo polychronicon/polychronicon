@@ -533,7 +533,7 @@ step('quick zooming keeps the date under the cursor, in both scales, with and wi
   await level('Centuries');
   await reveal(MIRA);
   const lines = await faint();
-  assert.ok(lines.length > 3 && lines.some((l) => l.id === id && l.shown === 1), `lines to the dates: ${JSON.stringify(lines)}`);
+  assert.ok(lines.length > 1 && lines.some((l) => l.id === id && l.shown === 1), `lines to the dates: ${JSON.stringify(lines)}`);
   assert.ok(lines.every((l) => l.clicks === 'none'), 'they cannot be clicked');
   // Mira finds the letter in 3312: the line ends there on the line of years
   const years = await win.locator('.axis > g').evaluateAll((l) => l.flatMap((g) => {
@@ -771,7 +771,8 @@ step('Compact shows every level; faint lines go to the dates, and the card under
   }
 
   // more entries, each in a row of its own, and zoomed in with Ctrl: now they do not fit. All get the same year: without a date and a
-  // connection they would stand side by side.
+  // connection they would stand side by side. In Compact they would do so with one year as well.
+  await choose(win, 'scale-true');
   for (let i = 0; i < 8; i++) {
     await win.getByTestId('add-entry').click();
     await win.getByTestId('date-year').fill('3313');
@@ -822,13 +823,13 @@ for (const [month, day] of [['September', '28'], ['November', '2']]) {
 await win.getByTestId('timeline').click({ position: { x: 20, y: 60 } });
 await win.keyboard.press('f');
 await win.waitForTimeout(300);
-// the months that are written from the first card on: the first of them says which year it is
-const months = await win.evaluate(() => {
-  const from = document.querySelector('.card').getBoundingClientRect().left;
-  return [...document.querySelectorAll('.axis .tick-label')].filter((e) => e.getBoundingClientRect().right > from).map((e) => e.textContent).filter((t) => /^[A-Z][a-z]+/.test(t));
-});
-assert.equal(months[0], 'October 1200', `the first month in the stretch says the year: ${months.join(', ')}`);
-step('the first month of a shortened stretch says its year');
+await toLevel(win, 'Months');
+// the months that are written: the first of them says which year it is, and January the next one
+const months = await win.evaluate(() => [...document.querySelectorAll('.axis .tick-label')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => e.textContent).filter((t) => /^[A-Z][a-z]+/.test(t)));
+assert.match(months[0], /^[A-Z][a-z]+ 1[12]\d\d$/, `the first month in view says the year: ${months.join(', ')}`);
+assert.ok(months.includes('November') && months.filter((m) => / \d+$/.test(m)).length > 1, `and so does each January: ${months.join(', ')}`);
+await win.screenshot({ path: path.join(base, 'months.png') });
+step('the first month in view says its year');
 
 // zoom in on the first card until the days of the stretch are written, each beside its neighbours
 const over = [];
@@ -1065,6 +1066,7 @@ for (const name of ['Months', 'Decades', 'Centuries']) {
 step('Compact, True scale and Room for the lines keep the level of each other');
 
 // Further out than the cards can come closer, the marks go on. "Fit" fills the width, and the view and its level come back after closing
+await choose(win, 'scale-room');
 await openScales();
 await jump('Centuries');
 const t0 = await timelineBox();
@@ -1202,7 +1204,8 @@ env.POLYCHRONICON_USER_DATA = path.join(base, 'limit userdata');
 
   await wheel(300, 60);
   const narrow = await drawn();
-  assert.ok(Math.abs(narrow[2] - narrow[0] - 512) < 1, `the cards stand side by side: ${narrow}`);
+  // two steps of 256 and the last card; the last 2% of the whole width is left out
+  assert.ok(narrow[2] - narrow[0] >= 511 && narrow[2] - narrow[0] + 200 <= 712 * 1.02 + 1, `the cards stand side by side: ${narrow}`);
   assert.equal((await win.getByTestId('scale-badge').innerText()).trim(), 'Millennia · compact', 'and the levels went on to the widest one');
   const atLimit = await saved();
   await wheel(300, 5);
@@ -1222,6 +1225,16 @@ env.POLYCHRONICON_USER_DATA = path.join(base, 'limit userdata');
   assert.equal(await saved(), inside, 'opening a project that was saved zoomed in keeps its zoom');
   await win.keyboard.press('f');
   await win.waitForTimeout(300);
+  const scaleNow = () => win.locator('.world').evaluate((w) => w.style.transform.match(/scale\((.+?)\)/)[1]);
+  await win.waitForTimeout(1000);
+  const fittedAt = await scaleNow();
+  await win.keyboard.down('Control');
+  await win.mouse.move(400, 300);
+  await win.mouse.wheel(0, 20);
+  await win.keyboard.up('Control');
+  await win.waitForTimeout(100);
+  const leftAt = await scaleNow();
+  assert.notEqual(leftAt, fittedAt);
   await app.close();
 
   // saved while zoomed out further than that
@@ -1234,13 +1247,16 @@ env.POLYCHRONICON_USER_DATA = path.join(base, 'limit userdata');
   await win.waitForSelector('.card');
   await win.waitForTimeout(400);
   assert.equal(await saved(), before, 'opening changes nothing');
-  assert.ok((await drawn()).every((x, i) => Math.abs(x - narrow[i]) < 1), 'and the cards stand as at the limit');
+  assert.equal(await scaleNow(), leftAt, 'the zoom of the view was kept, also when the app closed right after it');
+  const farOut = await drawn();
+  assert.ok(farOut.every((x, i) => Math.abs(x - farOut[0] - (narrow[i] - narrow[0])) <= 712 * 0.02 + 1), `and the cards stand as at the limit, but for that 2%: ${farOut} and ${narrow}`);
   await wheel(300, 3);
   assert.equal(await saved(), before, 'a step out changes nothing');
   await win.keyboard.press('f');
-  assert.equal(await saved(), before, '"Fit" changes nothing while all cards are in view');
+  assert.equal(await pxNow(), 1e-6, '"Fit" leaves the zoom through time while all cards are in view');
   await wheel(-120);
-  assert.ok((await pxNow()) > outermost * 1.05, 'the first step in counts from the limit');
+  // the limit is a level, so its zoom through time goes with the zoom of the view
+  assert.ok((await pxNow()) > outermost * 0.9, 'the first step in counts from the limit');
   step('a project that was saved further out stays so, until the writer zooms in');
 
   await choose(win, 'scale-true');

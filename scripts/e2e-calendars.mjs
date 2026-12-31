@@ -5,7 +5,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base, choose, toLevel } from './testFolder.mjs';
+import { base, choose, slideTo, toLevel } from './testFolder.mjs';
 
 const shots = path.join(base, 'shots');
 const projectDir = path.join(base, 'Calendars');
@@ -395,12 +395,9 @@ const groupsShown = async () => {
 const toWar = async () => {
   await win.keyboard.press('f');
   await settle(300);
-  if ((await win.getByTestId('scale-badge').innerText()).includes('compact')) await toLevel(win, 'Decades'); // the cards stand at their dates
-  const at = await card('The gates close').boundingBox();
+  if ((await win.getByTestId('scale-badge').innerText()).includes('compact')) await toLevel(win, 'Days'); // the cards stand at their dates
+  await slideTo(win, card('The gates close'), 700);
   await win.mouse.move(700, 300);
-  await win.keyboard.down('Shift');
-  await win.mouse.wheel(0, at.x - 700);
-  await win.keyboard.up('Shift');
   await settle(300);
 };
 await eraSettings();

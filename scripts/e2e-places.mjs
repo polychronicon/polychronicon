@@ -544,11 +544,26 @@ await app.close();
   assert.deepEqual(await standing(), all, 'the same after opening again');
   assert.doesNotMatch(await at('save-state').innerText(), /unsaved/i, 'opening changes nothing');
   await win.screenshot({ path: `${shots}/02-free.png` });
-  await bring(MAN);
-  const middle = await boxAt(MAN);
+  // the card whose middle is nearest to the middle of the timeline
+  const nearest = () => win.evaluate(() => {
+    const t = document.querySelector('[data-testid=timeline]').getBoundingClientRect();
+    const off = (c) => { const r = c.getBoundingClientRect(); return Math.hypot(r.x + r.width / 2 - t.x - t.width / 2, r.y + r.height / 2 - t.y - t.height / 2); };
+    return [...document.querySelectorAll('.card')].sort((a, b) => off(a) - off(b))[0].dataset.entryId;
+  });
+  const midCard = win.locator(`.card[data-entry-id="${await nearest()}"]`);
+  const middle = await midCard.boundingBox();
   await inView(win, () => at('free-toggle').uncheck());
   await settle();
-  near({ m: Object.values(await boxAt(MAN)).slice(0, 2) }, { m: Object.values(middle).slice(0, 2) }, 'the card in the middle of the view stays there');
+  const stays = await midCard.boundingBox();
+  assert.ok(Math.abs(stays.x - middle.x) <= 1, `the card in the middle of the view stays there: ${stays.x} instead of ${middle.x}`);
+  // up and down it moves only as far as it takes to bring every row into view
+  const { edge, out } = await win.evaluate(() => {
+    const t = document.querySelector('[data-testid=timeline]').getBoundingClientRect();
+    const all = [...document.querySelectorAll('.card')].map((c) => c.getBoundingClientRect());
+    const [above, below] = [Math.min(...all.map((r) => r.top)) - t.top, t.bottom - Math.max(...all.map((r) => r.bottom))];
+    return { edge: Math.min(above, below), out: above < 0 || below < 0 };
+  });
+  assert.ok(!out && (Math.abs(stays.y - middle.y) <= 1 || edge < 18), `every row is in view, and the view moved no further: ${stays.y} instead of ${middle.y}, ${edge} from the edge`);
   // not in pixels: the wheel and the views changed the zoom, and a card between two dates stands at a moment
   const asPlaced = async (what) => {
     await fit(); // the zoom that "hand" was taken at: closer in, a card that had to step down has room in its own row
@@ -578,7 +593,8 @@ const over = path.join(base, 'Over');
 await fs.mkdir(path.join(over, 'entries'), { recursive: true });
 for (const [k, y] of Object.entries({ a: 1000, b: null, c: 1000 })) await fs.writeFile(path.join(over, 'entries', `card-${k}--${k}.md`), entry(k, y));
 const sampleSettings = await json(bare, 'project.json');
-await fs.writeFile(path.join(over, 'project.json'), JSON.stringify(sampleSettings, null, 2) + '\n');
+// in Room for the lines: side by side, in Compact, no card lies on another and the line makes no room
+await fs.writeFile(path.join(over, 'project.json'), JSON.stringify({ ...sampleSettings, view: { ...sampleSettings.view, scaleMode: 'room' } }, null, 2) + '\n');
 const connections = (links, manual, more = {}) =>
   fs.writeFile(path.join(over, 'timeline.json'), JSON.stringify({ format: 'polychronicon-project', version: 3, links: links.map((l) => ({ id: l, source: l[0], target: l[1], note: '' })), manual, ...more }, null, 2) + '\n');
 const open = async () => {

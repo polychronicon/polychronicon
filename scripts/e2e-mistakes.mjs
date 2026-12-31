@@ -384,7 +384,12 @@ step('the point of a connection shows over which card it is; Escape, the right b
 await drag('two');
 await drop();
 assert.deepEqual(await linksNow(), [{ ...first[0], target: 'two' }, first[1], { id: (await linksNow())[2].id, source: 'two', target: 'three', note: '' }]);
-assert.deepEqual([await places(), await count()], [stood, 0], 'no card moves');
+assert.equal(await count(), 0);
+// Side by side, a card can stand a little further right than the one it follows in another row. All keep their rows and their order.
+const byPlace = (list) => list.map((x) => x.split(' ')).sort((a, b) => parseFloat(a[1]) - parseFloat(b[1]));
+const [nowAt, stoodAt] = [byPlace(await places()), byPlace(stood)];
+assert.deepEqual(nowAt.map(([id, , top]) => [id, top]), stoodAt.map(([id, , top]) => [id, top]), 'no card changes its row or its order');
+for (const [i, x] of nowAt.entries()) assert.ok(Math.abs(parseFloat(x[1]) - parseFloat(stoodAt[i][1])) <= 36, `no card moves far: ${nowAt} and ${stoodAt}`);
 await win.keyboard.press('Control+z');
 await settle();
 assert.deepEqual(await linksNow(), first, 'one undo puts it all back');
@@ -550,7 +555,7 @@ const behind = path.join(base, 'Behind');
 await fs.mkdir(path.join(behind, 'entries'), { recursive: true });
 for (const [id, title, year, extra] of [['from', 'From', 3600, ''], ['hid', 'Hidden', 3300, 'timeline: hidden\n'], ['to', 'To', 3900, ''], ['over', 'Over', 3200, ''], ['a', 'A', 3300, ''], ['b', 'B', 3400, ''], ['c', 'C', 3700, ''], ['d', 'D', 3800, ''], ['loose', 'Loose', null, '']])
   await fs.writeFile(path.join(behind, 'entries', `${id}--${id}.md`), entry(id, title, year).replace('type: scene\n', `type: scene\n${extra}`));
-await fs.writeFile(path.join(behind, 'project.json'), JSON.stringify({ ...sample, name: 'Behind', calendars: [calendar], matches: [], view: { ...sample.view, calendar: calendar.id, prevCalendar: undefined } }, null, 2) + '\n');
+await fs.writeFile(path.join(behind, 'project.json'), JSON.stringify({ ...sample, name: 'Behind', calendars: [calendar], matches: [], view: { ...sample.view, scaleMode: 'room', calendar: calendar.id, prevCalendar: undefined } }, null, 2) + '\n');
 const link = (id, source, target) => ({ id, source, target, note: '' });
 await fs.writeFile(path.join(behind, 'timeline.json'), JSON.stringify({ format: 'polychronicon-project', version: 3, links: [link('k1', 'over', 'from'), link('k2', 'from', 'hid'), link('k3', 'hid', 'to')], manual: {} }, null, 2) + '\n');
 // the cards a to d only hold the others apart, so that the lines are longer than a card

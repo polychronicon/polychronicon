@@ -557,13 +557,13 @@ function Workspace({
     return { ...p, view: { ...view, pxPerDay, zoom: newest.current.scale, ...(lineAt ? { lineAt } : {}) } };
   };
 
-  // The zoom of the view is kept a moment after it changed. It only says how the window looks, so it is no unsaved change, and opening writes nothing.
+  // The zoom of the view is kept at each change, so that closing right after it loses nothing. It only says how the window looks, so it is no
+  // unsaved change, and opening writes nothing.
   const opened = useRef<number | null>(null);
   const kept = project.view.zoom;
   useEffect(() => {
     if (opened.current === null || viewport.scale === (kept ?? opened.current)) return;
-    const t = window.setTimeout(() => update((p) => ({ ...p, view: { ...p.view, zoom: newest.current.scale } }), { noUndo: true, quiet: true }), 400);
-    return () => window.clearTimeout(t);
+    update((p) => ({ ...p, view: { ...p.view, zoom: newest.current.scale } }), { noUndo: true, quiet: true });
   }, [viewport.scale, kept, update]);
 
   // ---- fit view

@@ -22,6 +22,19 @@ export async function toLevel(win, name) {
   await win.getByTestId(`jump-${name}`).click();
   await win.waitForTimeout(250);
 }
+/** Move the timeline sideways until the card starts at `x`. On a screen with display scaling the wheel goes further than asked, so this takes a few turns. */
+export async function slideTo(win, card, x) {
+  const { x: left, y: top, width } = await win.getByTestId('timeline').boundingBox();
+  await win.mouse.move(left + width / 2, top + 40);
+  await win.keyboard.down('Shift');
+  for (let i = 0; i < 12; i++) {
+    const by = (await card.boundingBox()).x - x;
+    if (Math.abs(by) < 3) break;
+    await win.mouse.wheel(0, by);
+    await win.waitForTimeout(80);
+  }
+  await win.keyboard.up('Shift');
+}
 /** Choose rows of the View menu, one after another. */
 export const choose = (win, ...ids) => inView(win, async () => {
   for (const id of ids) await win.getByTestId(id).click();

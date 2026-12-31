@@ -4,7 +4,7 @@ import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { base } from './testFolder.mjs';
+import { base, slideTo, toLevel } from './testFolder.mjs';
 
 const projectDir = path.join(base, 'Links');
 await fs.rm(base, { recursive: true, force: true });
@@ -470,14 +470,9 @@ await win.keyboard.press('Escape');
 await settle(700);
 const tl = await win.getByTestId('timeline').boundingBox();
 // pan so the new undated card is in view
-const nb = await card('Next').boundingBox();
-if (nb.x + nb.width > tl.x + tl.width - 40) {
-  await win.mouse.move(tl.x + tl.width - 60, tl.y + 40);
-  await win.mouse.down();
-  await win.mouse.move(tl.x + tl.width - 60 - (nb.x + nb.width - (tl.x + tl.width) + 200), tl.y + 40, { steps: 6 });
-  await win.mouse.up();
-  await settle();
-}
+await toLevel(win, 'Days'); // every card has room at its place
+await slideTo(win, card('Next'), tl.x + tl.width - 400);
+await settle();
 assert.equal(await win.locator('.timeline').evaluate((el) => el.scrollLeft), 0, 'the canvas box itself never scrolls');
 assert.equal(await win.getByTestId('axis-undated-right').count(), 1);
 const undatedX = (await win.getByTestId('axis-undated-right').boundingBox()).x;
