@@ -358,6 +358,7 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 *   **Room for the lines** zooms once, and only in, until no line needs more bends than normal (`core/room.ts`, `needsMoreBends`). Rows change with the zoom, so it searches the real layout. `docs/handover/2026-12-30-room-for-lines.md`, also for
     the choices not seen by the author yet
 *   **The compact scale zooms out only to where every stretch between dates is as narrow as the cards allow** (`core/zoomLimit.ts`), by the wheel and by "Fit". A new way of zooming time out goes through `zoomStep`. The fit at opening never zooms there. `docs/handover/2026-12-30-zoom-limit.md`, also for the choices not seen by the author yet
+*   **Never out at the top or bottom** (point 18): `core/onScreen.ts` tells where a jump lands, which cards are cut off, and when Compact stands in for the chosen view. Nothing in the window uses it yet. `docs/handover/2026-12-31-stay-on-screen.md`, also for the plan
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
