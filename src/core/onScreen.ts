@@ -26,6 +26,12 @@ export interface Landing {
   cut: string[];
 }
 
+/** What a jump holds on to: the card whose middle is nearest to the middle of the window, in view or not. `v`: where the view is. */
+export function nearestCard(cards: Cards, v: { x: number; y: number; scale: number }, { w, h }: { w: number; h: number }): string | undefined {
+  const off = (q: { x: number; y: number }) => Math.hypot((q.x + CARD_W / 2) * v.scale + v.x - w / 2, (q.y + CARD_H / 2) * v.scale + v.y - h / 2);
+  return [...cards].sort(([, a], [, b]) => off(a) - off(b))[0]?.[0];
+}
+
 /** half a pixel is no cut */
 const SLACK = 0.5;
 

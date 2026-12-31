@@ -3,7 +3,7 @@ import { systemOf } from './cal/system';
 import { scaleAim, type ScaleStop, scalesOf } from './cal/ticks';
 import { AXIS_HALF, CARD_H, CARD_W, type LayoutResult, laneToY, ROW_H, type ScaleMode } from './layout';
 import type { Project } from './model';
-import { fitsFrom, type Landing, landing, type Screen, viewAt } from './onScreen';
+import { fitsFrom, type Landing, landing, nearestCard, type Screen, viewAt } from './onScreen';
 import { shownLayout } from './places';
 import { numbers, randomTimeline, timeline } from './testTimeline';
 
@@ -14,6 +14,17 @@ const cards = (at: Record<string, [number, number]>) =>
 /** the top of a card on the screen */
 const top = (pos: LayoutResult['pos'], id: string, l: Landing, s: Screen) => pos.get(id)!.y * s.scale + l.y;
 const rows = (from: number, to: number) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`r${from + i}`, [0, from + i] as [number, number]]));
+
+describe('what a jump holds on to', () => {
+  it('is the card whose middle is nearest to the middle of the window, at any zoom of the view, also out of sight', () => {
+    const pos = cards({ a: [0, 0], b: [600, 0], c: [600, 3] });
+    expect(nearestCard(pos, { x: 0, y: 380, scale: 1 }, screen())).toBe('b');
+    expect(nearestCard(pos, { x: 0, y: 0, scale: 1 }, screen())).toBe('c');
+    expect(nearestCard(pos, { x: 600, y: 380, scale: 0.5 }, screen())).toBe('a');
+    expect(nearestCard(pos, { x: 9000, y: 380, scale: 1 }, screen())).toBe('a');
+    expect(nearestCard(cards({}), { x: 0, y: 0, scale: 1 }, screen())).toBeUndefined();
+  });
+});
 
 describe('where a jump lands', () => {
   it('brings the card to the middle sideways and keeps its height on the screen', () => {

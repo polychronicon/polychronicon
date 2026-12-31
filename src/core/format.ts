@@ -23,7 +23,7 @@ import { inCircles } from './graph';
 import { defaultWorkspace, ENTRY_TYPES, readType, type WorkspaceState } from './model';
 import { isFormat, isOldFormat } from './oldName';
 import { takeOverPlaces } from './places';
-import { isBlank } from './synced';
+import { isBlank, standsIn } from './synced';
 import { type Aside, type Damaged, type Meant, type Entry, FORMAT_ID, FORMAT_VERSION, isTimeTag, type Link, makeId, type FreePos, type Room, type ManualPos, type Novel, type NovelItem, type Place, type Project, type Tag, VIEW_ZOOM } from './model';
 
 export const PROJECT_FILE = 'project.json';
@@ -394,6 +394,7 @@ export function serializeProject(p: Project): Record<string, string> {
           ...(p.view.zoom === undefined ? {} : { zoom: p.view.zoom }),
           ...(p.view.autoLayout ? { arrange: true } : {}),
           scaleMode: p.view.scaleMode,
+          ...(p.view.chosen ? { chosen: p.view.chosen } : {}),
           axisAlign: p.view.axisAlign,
           ...(p.view.free ? { free: true } : {}),
           ...(p.view.hideLine ? { hideLine: true } : {}),
@@ -571,6 +572,7 @@ export function parseProject(files: Record<string, string>, unreadable: Record<s
       ...(proj.view?.hideLine === true ? { hideLine: true as const } : {}),
       ...(Number.isFinite(proj.view?.lineAt) && proj.view.lineAt ? { lineAt: proj.view.lineAt } : {}),
       scaleMode: proj.view?.scaleMode === 'true' || proj.view?.scaleMode === 'room' ? proj.view.scaleMode : 'compact',
+      ...(standsIn(proj.view) ? { chosen: proj.view.chosen } : {}),
       axisAlign: proj.view?.axisAlign === 'top' || proj.view?.axisAlign === 'bottom' ? proj.view.axisAlign : 'middle',
       workspace,
       calendar: viewCal,

@@ -1,34 +1,39 @@
 # Never out at the top or bottom (31 December 2026)
 
-Point 18 of `docs/UPCOMING.md`. **Only the core is built** (`src/core/onScreen.ts`): nothing in the app uses it yet. The part in the window follows when points 16 and 17 are in.
+Point 18 of `docs/UPCOMING.md`: a jump to a level, or another view, puts no card out of sight at the top or bottom. Where True scale or Room for the lines would, Compact stands in, with a message, and the chosen view comes back at the next level that fits.
 
-## What the core has
+## What the core has (`src/core/onScreen.ts`)
 
-*   `landing`: where the view is after a jump, and which cards are cut off at the top or bottom, also in part. It has the rule of `zoomTo` in `App.tsx` (the nearest card comes to the middle sideways and keeps its height), and one more: when all cards
+*   `nearestCard`: the card that a jump holds on to.
+*   `landing`: where the view is after a jump, and which cards are cut off at the top or bottom, also in part. The nearest card comes to the middle sideways and keeps its height, and when all cards
     across the width shown fit, the view moves up or down as little as it takes.
 *   `viewAt`: the view that a level is shown in. The chosen one, unless cards are cut off there and fewer in Compact.
 *   `fitsFrom`: from which level on a view fits, for the message.
 
 Free placement does not ask any of this: cards stand still there.
 
-## The plan for the window
+## In the window
 
-1.  **What is chosen and what is shown.** `scaleMode` stays the view that is shown, so all that draws reads it as now. A new field of the view, `chosen` (`'true'` or `'room'`), is there only while Compact stands in. It is saved in `project.json`, so a
-    project opens with what was shown; like `pxPerDay` it is no difference between two files (`contentOf` in `synced.ts`).
-2.  **A jump** asks `viewAt` with `chosen ?? scaleMode`. When Compact stands in, `chosen` is set; when the chosen view fits, it goes.
-3.  **Choosing a view** asks the same at the level that is shown. Compact chosen by the writer takes `chosen` away.
-4.  **The wheel and "Fit"** never switch the view.
-5.  **The message** says that Compact stands in, and from which level on the chosen view fits, or that it fits at none.
-6.  **The menus** tick `chosen ?? scaleMode`, with a note that Compact stands in.
+*   **What is chosen and what is shown.** `view.scaleMode` is what is shown, so all that draws reads it as before. `view.chosen` (`'true'` or `'room'`) is there only while Compact stands in, and is saved. `chosenView(view)` in `model.ts` gives what the writer chose.
+*   **`zoomTo` in `App.tsx`** is the one way for a jump and for another view. It asks `viewAt`, sets or clears `chosen`, and gives the message.
+*   **There and back ends at the same place:** the card that the jump held on to is in the middle in Compact too, so the next jump holds on to it again. The zoom is that of the level in every view.
+*   **Files:** a jump that makes Compact stand in is no difference between two files (`contentOf` in `synced.ts` compares the chosen view).
+*   **The menus** tick the chosen view, with the note "Compact stands in" (`scaleItems`).
 
 ## Choices
 
-Decided by the author: which cards count, moving the view first, the chosen view that comes back, choosing the true scale at a level where it does not fit, and that Compact stands in only when it cuts off fewer cards. Decided while building:
+Decided by the author: which cards count, moving the view first, the chosen view that comes back, choosing the true scale at a level where it does not fit, and that Compact stands in only when it cuts off fewer cards. Decided while building, not seen by the author yet:
 
 1.  **`scaleMode` is what is shown, and the new field is what was chosen.** Other way: the reverse. Every place that draws would have to ask which of the two holds, and one that was missed would draw another view than the rest.
 2.  **"From Years on" means that Years and all closer levels fit.** Other way: the next closer level that fits. The message could then name a level with one beyond it that does not fit.
 3.  **When not all cards fit even after moving, the view stays where the jump put it.** Other way: move to where the fewest are cut off. The card that the jump holds on to would then leave its height for nothing the writer can see.
 4.  **While Compact stands in, the wheel stays in Compact,** also at a zoom where the chosen view would fit; the next chosen level brings it back. Other way: switch back during the wheel, which makes the cards jump under the pointer.
+5.  **The message comes at every jump that ends in a stand-in,** and stays for 7 seconds instead of 3.5. Other way: only at the first. The writer could then pick a level and get another view without a word.
+6.  **Free placement:** the rule does not hold there. A jump or a choice there shows the chosen view again. Switching free placement on or off changes no view by itself.
+7.  **Choosing Compact while it stands in** moves nothing: it only becomes the choice.
+8.  **A lower window, other cards or another place of the line** do not make Compact stand in by themselves; the next jump does. Other way: switch at once, which would change the view while the writer works on something else.
+9.  **While Compact stands in, a jump holds on to the card nearest to the middle in Compact,** which is what the writer sees. Other way: the card that would be nearest in the true scale, which is not on the screen. That was tried: in a crowded
+    project the way back then ended at another card.
 
 ## Good to know
 
@@ -37,4 +42,6 @@ Decided by the author: which cards count, moving the view first, the chosen view
 
 ## Checked
 
-`onScreen.test.ts`: by hand, 300 random projects against the drawn places, and thirty scenes in a hundred years with the line at the top, in the middle and at the bottom. Each protection was broken once, and a test failed. Not looked at in the window, as nothing uses it yet.
+*   `onScreen.test.ts`, `format.test.ts`, `synced.test.ts`, `viewItems.test.ts`.
+*   `scripts/e2e-stay.mjs`: thirty scenes in a hundred years, and nine scenes of one date, at every level, in both views, with the line at each place; the sample world in a low window; the message, the menus, there and back, the wheel, "Fit", free placement, closing and opening.
+*   In the sample world, True scale at Millennia fits in a window of 1300 by 760 or more, because the view moves up or down first. In a lower one Compact stands in.
