@@ -53,8 +53,8 @@ await open();
 assert.equal(await button().getAttribute('aria-expanded'), 'true');
 assert.equal(await at('auto-toggle').getAttribute('role'), 'menuitemcheckbox');
 assert.equal(await at('scale-compact').getAttribute('role'), 'menuitemradio');
-const states = async () => Object.fromEntries(await Promise.all(['auto-toggle', 'free-toggle', 'scale-compact', 'scale-true', 'align-top', 'align-middle', 'align-bottom'].map(async (id) => [id, await ticked(id)])));
-assert.deepEqual(await states(), { 'auto-toggle': 'false', 'free-toggle': 'false', 'scale-compact': 'true', 'scale-true': 'false', 'align-top': 'false', 'align-middle': 'true', 'align-bottom': 'false' });
+const states = async () => Object.fromEntries(await Promise.all(['auto-toggle', 'free-toggle', 'scale-compact', 'scale-true', 'scale-room', 'align-top', 'align-middle', 'align-bottom'].map(async (id) => [id, await ticked(id)])));
+assert.deepEqual(await states(), { 'auto-toggle': 'false', 'free-toggle': 'false', 'scale-compact': 'true', 'scale-true': 'false', 'scale-room': 'false', 'align-top': 'false', 'align-middle': 'true', 'align-bottom': 'false' });
 const badge = () => at('scale-badge').innerText();
 const scaleName = (await badge()).replace(' · compact', '');
 assert.equal(await at(`jump-${scaleName}`).getAttribute('aria-checked'), 'true', `the scale that is shown, ${scaleName}, is ticked`);
@@ -68,10 +68,11 @@ for (const id of ['auto-toggle', 'scale-true', 'align-top']) {
   assert.equal(await ticked(id), 'true', `${id} is on`);
 }
 assert.equal(await at('auto-toggle').isChecked(), true);
-await at('room-for-lines').click();
+await at('scale-room').click();
 await stillOpen('“Room for the lines”');
+assert.deepEqual([await ticked('scale-room'), await ticked('scale-true')], ['true', 'false'], 'one of the three views is on');
 for (const id of ['auto-toggle', 'scale-compact', 'align-middle']) await at(id).click();
-assert.deepEqual(await states(), { 'auto-toggle': 'false', 'free-toggle': 'false', 'scale-compact': 'true', 'scale-true': 'false', 'align-top': 'false', 'align-middle': 'true', 'align-bottom': 'false' });
+assert.deepEqual(await states(), { 'auto-toggle': 'false', 'free-toggle': 'false', 'scale-compact': 'true', 'scale-true': 'false', 'scale-room': 'false', 'align-top': 'false', 'align-middle': 'true', 'align-bottom': 'false' });
 step('choosing keeps the menu open');
 
 // 3. What has no effect is grey, with the reason
@@ -79,12 +80,11 @@ await at('free-toggle').click();
 await stillOpen('free placement');
 assert.equal(await at('auto-toggle').isDisabled(), true);
 assert.match(await at('auto-toggle').innerText(), /not in free placement/);
-assert.match(await at('room-for-lines').innerText(), /cards stand still/);
-assert.equal(await at('room-for-lines').isDisabled(), true);
+assert.equal(await at('scale-room').isDisabled(), false, 'the line of years has the three views also here');
 await at('line-toggle').click();
 await stillOpen('hiding the line');
 assert.equal(await at('scale-badge').count(), 0);
-for (const id of ['scale-compact', 'scale-true', 'align-top', 'align-middle', 'align-bottom', 'jump-off']) {
+for (const id of ['scale-compact', 'scale-true', 'scale-room', 'align-top', 'align-middle', 'align-bottom', 'jump-off']) {
   assert.equal(await at(id).isDisabled(), true, `${id} is grey without the line`);
   assert.match(await at(id).innerText(), /line is hidden/, `${id} says why`);
 }

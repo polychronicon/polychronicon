@@ -149,8 +149,8 @@ export interface ViewSettings {
   pxPerDay: number;
   /** auto-arrange, which only the writer turns on. In `project.json` it is `arrange`; the `autoLayout` of older files says nothing. */
   autoLayout: boolean;
-  /** 'compact' squeezes long empty stretches of time; 'true' keeps time strictly to scale */
-  scaleMode: 'compact' | 'true';
+  /** the view: 'compact' squeezes long empty stretches of time; 'true' keeps time strictly to scale; 'room' keeps it too, but no two dates closer than a card needs */
+  scaleMode: 'compact' | 'true' | 'room';
   /** where the time axis sits: entries only below it (top), around it (middle) or above it (bottom) */
   axisAlign: 'top' | 'middle' | 'bottom';
   /** free placement: cards stand at their places in `Project.free`, and auto-arrange has no effect */

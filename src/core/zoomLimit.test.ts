@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CARD_W, MIN_DATED_GAP_PX } from './layout';
 import { shownLayout } from './places';
 import { numbers, randomTimeline, timeline } from './testTimeline';
-import { type ZoomInput, zoomStep, zoomToShow } from './zoomLimit';
+import { type ZoomInput, zoomStep, zoomToShow, zoomToWidth } from './zoomLimit';
 import type { Project } from './model';
 
 const input = (p: Project): ZoomInput => ({
@@ -121,5 +121,27 @@ describe('the limit of zooming out in the compact scale', () => {
       else expect(fit).toBe(furthest);
     }
     expect(limited).toBeGreaterThan(50);
+  });
+});
+
+describe('"Fit" in the view with room for the lines', () => {
+  const p = timeline({ a: 1, b: 2, c: 3002 }, ['a>b', 'b>c']);
+  p.view = { ...p.view, scaleMode: 'room' };
+  const i = input(p);
+
+  it('fills the width, from further out and from further in', () => {
+    const px = zoomToWidth(i, 2000)!;
+    expect(width(i, px)).toBeLessThanOrEqual(2000);
+    expect(width(i, px)).toBeGreaterThan(1990);
+  });
+
+  it('goes no further out than to where the cards stand as close as they can, when that is wider', () => {
+    const px = zoomToWidth(i, 300)!;
+    expect(width(i, px)).toBeCloseTo(width(i, i.min), 0);
+    expect(moved(i, px, into(px))).toBe(true);
+  });
+
+  it('gives nothing without two dates', () => {
+    expect(zoomToWidth(input(timeline({ a: 5, b: null })), 500)).toBeNull();
   });
 });

@@ -112,6 +112,9 @@ Do not ask these again, and do not undo them.
     author yet: `docs/handover/2026-12-30-card-in-the-middle.md`
 *   **30 December 2026, the View menu** (built): the choices of placement and of scale are in one menu "View" of the toolbar, which stays open while things are chosen and closes with
     a jump. What is something the writer does stays in the toolbar. The choices made on the way, which are decided: `docs/handover/2026-12-30-view-menu.md`
+*   **31 December 2026, the chosen view stays** (point 15; built): Compact, True scale and Room for the lines are three views. Room for the lines no longer zooms once, which takes back that part of
+    point 9: every stretch keeps its length, except that two dates are never closer than a card needs. Choosing a view keeps the level, and a level keeps True scale and Room for the lines. The level
+    belongs to the whole line. Choices not seen by the author yet: `docs/handover/2026-12-31-room-view.md`
 
 **Not decided yet:** none of the choices in H "Decisions for the author to review". That list was not changed, so the file above
 counts.
@@ -275,7 +278,7 @@ counts.
 ### Links, menus and details panel
 
 *   The View menu of the toolbar is a `ContextMenu` (`ViewMenu.tsx`, its rows in `viewItems.ts`) with `focus`, `anchor` and rows that `stay`. A new choice of placement or scale goes there,
-    not into the toolbar. The toolbar is often just one row, and a new sign can give it a second: `onResize` in `App.tsx` then keeps the cards where they are on the screen. The badge of the scale has a menu of its own with the jumps: both take them from `jumpItems` in `App.tsx`. `docs/handover/2026-12-30-view-menu.md`
+    not into the toolbar. The toolbar is often just one row, and a new sign can give it a second: `onResize` in `App.tsx` then keeps the cards where they are on the screen. The badge of the scale has a menu of its own with the jumps: both take them from `jumpItems` in `App.tsx`, and the three views from `scaleItems` in `viewItems.ts`. `docs/handover/2026-12-30-view-menu.md`
 *   Do not cancel the right-click event in Electron, or spelling suggestions disappear. A waiting card must not open
     over the menu.
 *   The editor reads Shift+arrow selections late, and takes Ctrl+click for "select this block". The code works around
@@ -353,10 +356,11 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `docs/handover/2026-12-29-quick-zoom.md`
 *   **The drawing starts at the earliest date.** A layout effect in `App.tsx` moves the view along when dates change (`keepInPlace`), not on zoom or on switching the scale: those move it themselves.
     Which labels the axis writes is `labelsShown` (`cal/ticks.ts`). Open points for the author and faults left: `docs/handover/2026-12-29-compact-view.md`
-*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `zoomForScale` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). Its last item is "Room for the lines". The card nearest to the middle, selected or not, in view or not, comes to the middle (`scaleAnchor`,
+*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `zoomForScale` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). The three views follow the levels. The card nearest to the middle, selected or not, in view or not, comes to the middle (`scaleAnchor`,
     `zoomTo`; also "Compact" and "True scale"; decided on 30 December 2026, no shortcut keys); where the compact scale can't show a scale, the view goes to the true scale. `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet, and for cards that are drawn wrong far out in the true scale
-*   **Room for the lines** zooms once, and only in, until no line needs more bends than normal (`core/room.ts`, `needsMoreBends`). Rows change with the zoom, so it searches the real layout. `docs/handover/2026-12-30-room-for-lines.md`, also for
-    the choices not seen by the author yet
+*   **Room for the lines** is a third scale mode (`scaleMode: 'room'`, `layout.ts`): true lengths, but two dates never closer than a card, and rooms for cards without a date as in Compact. So a question about
+    `scaleMode` has three answers: what is not `'true'` makes room, and what is not `'compact'` has one level for the whole line (`TimeScale.level`; null in Compact). The axis shows no finer marks than that
+    level, and the badge names it. It has no limit for zooming out. `docs/handover/2026-12-31-room-view.md`
 *   **The compact scale zooms out only to where every stretch between dates is as narrow as the cards allow** (`core/zoomLimit.ts`), by the wheel and by "Fit". A new way of zooming time out goes through `zoomStep`. The fit at opening never zooms there. `docs/handover/2026-12-30-zoom-limit.md`, also for the choices not seen by the author yet
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for

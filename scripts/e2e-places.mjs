@@ -455,7 +455,7 @@ await app.close();
   await settle();
   near(await screen(), cards0, 'and back', 2);
   // the scale, and where the line is, move no card either
-  for (const id of ['scale-true', 'scale-compact', 'align-top', 'align-bottom']) {
+  for (const id of ['scale-true', 'scale-room', 'scale-compact', 'align-top', 'align-bottom']) {
     const then = await screen();
     await choose(win, id);
     await settle();
@@ -548,8 +548,9 @@ await app.close();
   await inView(win, () => at('free-toggle').uncheck());
   await settle();
   near({ m: Object.values(await boxAt(MAN)).slice(0, 2) }, { m: Object.values(middle).slice(0, 2) }, 'the card in the middle of the view stays there');
-  // not in pixels: the wheel changed the zoom, and a card between two dates stands at a moment
+  // not in pixels: the wheel and the views changed the zoom, and a card between two dates stands at a moment
   const asPlaced = async (what) => {
+    await fit(); // the zoom that "hand" was taken at: closer in, a card that had to step down has room in its own row
     await save();
     const { manual } = await json(freeDir, 'timeline.json');
     for (const k in placed) assert.deepEqual(manual[k], placed[k], what);
