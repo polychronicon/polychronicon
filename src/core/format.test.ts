@@ -72,6 +72,17 @@ describe('project format', () => {
     expect(serializeProject(back)).toEqual(files);
   });
 
+  it('keeps each of the three views, and reads any other value as before', () => {
+    const p = sampleProject();
+    for (const scaleMode of ['compact', 'true', 'room'] as const) expect(parseProject(serializeProject({ ...p, view: { ...p.view, scaleMode } })).view.scaleMode).toBe(scaleMode);
+    const files = serializeProject(p);
+    const header = JSON.parse(files['project.json']);
+    for (const [saved, read] of [['wide', 'compact'], [undefined, 'compact']]) {
+      header.view.scaleMode = saved;
+      expect(parseProject({ ...files, 'project.json': JSON.stringify(header) }).view.scaleMode).toBe(read);
+    }
+  });
+
   it('keeps entry bodies byte-for-byte', () => {
     const e = newEntry('x');
     for (const body of ['', 'a', '\n', '---', '---\nnot: yaml\n---\n', 'tab\there', 'emoji 🐉 and ünïcödé']) {

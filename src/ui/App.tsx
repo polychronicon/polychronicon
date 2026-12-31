@@ -36,13 +36,12 @@ import { axisRoom } from '../core/cal/eraSpans';
 import type { CalendarDef, CalendarMatch } from '../core/cal/types';
 import { linkMatchingTags, renameWithTags } from '../core/links';
 import { systemOf } from '../core/cal/system';
-import { chooseTickScale, hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale } from '../core/cal/ticks';
-import { fewestBends, findRoom, leftText, type RoomInput } from '../core/room';
-import { type ZoomInput, zoomStep, zoomToShow } from '../core/zoomLimit';
+import { chooseTickScale, hasZoom, scaleAim, type ScaleStop, scalesOf, zoomForScale, zoomOfLevel } from '../core/cal/ticks';
+import { type ZoomInput, zoomStep, zoomToShow, zoomToWidth } from '../core/zoomLimit';
 import { shownDate } from '../core/cal/dateLabel';
 import { type Mistake, mistakesOf, setMeant, signsOf } from '../core/mistakes';
 import { MistakesButton, MistakesList } from './Mistakes';
-import { type JumpItem, viewItems } from './viewItems';
+import { type JumpItem, scaleItems, viewItems } from './viewItems';
 import { ViewMenu } from './ViewMenu';
 import { type LinkApi, LinkContext } from './editor/links';
 import { TagTypeManager } from './TagTypes';
@@ -155,7 +154,7 @@ function Welcome({ store, toast }: { store: Store; toast: (t: string, k?: 'info'
 }
 // ---------------------------------------------------------------- workspace
 
-/** what the limit of zooming out in the compact scale looks at. Only there: the true scale and free placement have none */
+/** what the limit of zooming out in the compact scale and "Fit" look at. Only the compact scale has that limit: the other views and free placement have none */
 const zoomInput = (p: Project): ZoomInput => ({ layoutAt: (px) => shownLayout(p, { pxPerDay: px, xOnly: true }), min: MIN_PX, max: MAX_PX });
 const limited = (p: Project) => p.view.scaleMode === 'compact' && !p.view.free;
 
@@ -539,18 +538,21 @@ function Workspace({
       const dayOf = ops.dayOfFn(p);
       const days = timelineView(p).visible.map(dayOf).filter((d): d is number => d !== null);
       const free = !!p.view.free;
-      // In free placement the writer can have put the cards by the line, so opening leaves that as it was.
-      if (p.view.scaleMode === 'true' && !(free && opening)) px = zoomToFit(days, W) ?? px;
-      // In the compact scale only out, and only when the cards are wider than the view at its smallest. Opening keeps the zoom.
+      const mode = p.view.scaleMode;
+      // In free placement the writer can have put the cards by the line, so opening leaves that as it was. There the cards stand
+      // still, so with room for the lines the line is fitted as in the true scale.
+      if ((mode === 'true' && !(free && opening)) || (mode === 'room' && free && !opening)) px = zoomToFit(days, W) ?? px;
+      // In the compact scale only out, and only when the cards are wider than the view at its smallest; with room for the lines
+      // in or out. Opening keeps the zoom in both: the level that was chosen comes back.
       // Cards without a date before the first one don't count: no zoom through time makes their row shorter.
-      else if (limited(p) && !opening) {
+      else if (mode !== 'true' && !free && !opening) {
         const input = zoomInput(p);
         const loose = looseBefore(p, layoutFor(p, px));
         const layoutAt = (at: number) => {
           const l = input.layoutAt(at);
           return { ...l, pos: new Map([...l.pos].filter(([id]) => !loose.has(id))) };
         };
-        px = zoomToShow({ ...input, layoutAt }, px, (W - 80) / FIT_SCALE);
+        px = mode === 'compact' ? zoomToShow({ ...input, layoutAt }, px, (W - 80) / FIT_SCALE) : zoomToWidth({ ...input, layoutAt }, W - 80) ?? px;
       }
       const half = axisHalfAt(p, 1);
       const l = layoutFor(p, px, p.view.autoLayout, half);
@@ -848,10 +850,24 @@ function Workspace({
     },
     [setViewport],
   );
-  /** The other scale, at the same zoom. The view goes where a jump would: to the nearest card. */
+  /**
+   * Another view. The view goes where a jump would: to the nearest card. The true scale and room for the lines keep the level: from
+   * the compact scale, where each stretch has its own, that is the one that the badge names now. Compact keeps the zoom.
+   */
   const setScaleMode = (mode: Project['view']['scaleMode']) => {
     const p = store.latest();
-    if (p && p.view.scaleMode !== mode) zoomTo(p, mode, p.view.pxPerDay);
+    if (!p || p.view.scaleMode === mode) return;
+    let px = p.view.pxPerDay;
+    if (mode !== 'compact') {
+      const v = newest.current;
+      const { scale } = layoutFor(p, px, p.view.autoLayout, axisHalf);
+      if (scale.level === null) {
+        const sys = systemOf(p);
+        const day = scale.xToDay((canvas.current.w / 2 - v.x) / v.scale - (p.view.free ? (p.view.lineAt ?? 0) : 0));
+        px = zoomOfLevel(sys.engine(sys.pick(p.view.calendar))!, px, scale.localPx(day) * v.scale, v.scale, MIN_PX, MAX_PX);
+      }
+    }
+    zoomTo(p, mode, px);
   };
   /** show every date in another calendar; the previous one is remembered for swapping back */
   const setViewCalendar = (id: string) =>
@@ -928,7 +944,7 @@ function Workspace({
     };
     return { v, l, card, at };
   };
-  /** Straight to a scale. Where the compact scale can't show it, the line goes to the true scale. */
+  /** Straight to a scale, in the view that is on. Where the compact scale can't show it, the line goes to the true scale. */
   const jumpToScale = (stop: ScaleStop) => {
     const p = store.latest();
     if (!p) return;
@@ -936,7 +952,7 @@ function Workspace({
     let mode = p.view.scaleMode;
     let px = mode === 'compact' ? zoomForScale(at(mode), stop, MIN_PX, MAX_PX) : null;
     if (px === null) {
-      mode = 'true';
+      if (mode === 'compact') mode = 'true';
       px = Math.min(MAX_PX, Math.max(MIN_PX, scaleAim(stop) / v.scale));
     }
     zoomTo(p, mode, px);
@@ -962,30 +978,6 @@ function Workspace({
       });
     store.update((q) => ({ ...q, view: { ...withLine(q, px, lineAt).view, scaleMode: mode } }), { noUndo: true });
   };
-  /** What "Room for the lines" looks at, in one of the two scales. */
-  const roomIn = (p: Project, scaleMode: Project['view']['scaleMode']): RoomInput => ({
-    lines: [...p.links, ...timelineView(p).bridges].map((l) => [l.source, l.target]),
-    dayOf: ops.dayOfFn(p),
-    layoutAt: (px) => layoutFor({ ...p, view: { ...p.view, scaleMode } }, px, p.view.autoLayout, axisHalf),
-    scale: newest.current.scale,
-    max: MAX_PX,
-  });
-  /** The scale in which the lines get room: the one that is shown, unless only the true scale frees more of them. */
-  const roomMode = (p: Project): Project['view']['scaleMode'] =>
-    p.view.scaleMode === 'compact' && fewestBends(roomIn(p, 'true'), MIN_PX) < fewestBends(roomIn(p, 'compact'), p.view.pxPerDay) ? 'true' : p.view.scaleMode;
-  /** Zoom in until the lines need no extra bends, once. In a scale that is switched to, any zoom will do. */
-  const roomForLines = () => {
-    const p = store.latest();
-    if (!p) return;
-    const mode = roomMode(p);
-    const from = mode === p.view.scaleMode ? p.view.pxPerDay : MIN_PX;
-    const { px, left } = findRoom(roomIn(p, mode), from);
-    const rest = leftText(left);
-    // also when the zoom stays: like a jump, it brings the nearest card to the middle
-    zoomTo(p, mode, px);
-    if (!rest && mode === p.view.scaleMode && px === p.view.pxPerDay) toast('The lines have room already.');
-    if (rest) toast(rest);
-  };
   /** the scales that can be jumped to; the one with the name `present` is shown now */
   const jumpItems = (p: Project, present: string): JumpItem[] => {
     const sys = systemOf(p);
@@ -1008,14 +1000,7 @@ function Workspace({
         { header: 'Jump to a scale' },
         ...jumpItems(p, present),
         { separator: true },
-        {
-          label: 'Room for the lines',
-          // in free placement the zoom moves no card
-          disabled: !!p.view.free,
-          note: p.view.free ? 'cards stand still' : roomMode(p) !== p.view.scaleMode ? 'in true scale' : undefined,
-          testId: 'room-for-lines',
-          onSelect: roomForLines,
-        },
+        ...scaleItems(p.view.scaleMode, setScaleMode),
       ],
     });
   };
@@ -1026,7 +1011,7 @@ function Workspace({
     const sys = systemOf(p);
     // the name of the scale at the middle of the view, as the badge of the timeline has it
     const day = layout.scale.xToDay((canvas.current.w / 2 - v.x) / v.scale - (freely ? (p.view.lineAt ?? 0) : 0));
-    const present = chooseTickScale(sys.engine(sys.pick(p.view.calendar))!, layout.scale.localPx(day) * v.scale).description;
+    const present = chooseTickScale(sys.engine(sys.pick(p.view.calendar))!, (layout.scale.level ?? layout.scale.localPx(day)) * v.scale).description;
     return viewItems(
       {
         autoLayout: p.view.autoLayout,
@@ -1035,10 +1020,9 @@ function Workspace({
         scaleMode: p.view.scaleMode,
         align,
         hasDates: layout.hasDates,
-        roomNote: layout.hasDates && !freely && roomMode(p) !== p.view.scaleMode ? 'in true scale' : undefined,
         jumps: layout.hasDates && !noLine ? jumpItems(p, present) : [],
       },
-      { setAuto, setFreely, toggleLine, setScaleMode, roomForLines, setAlign },
+      { setAuto, setFreely, toggleLine, setScaleMode, setAlign },
     );
   };
 

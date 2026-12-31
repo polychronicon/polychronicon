@@ -90,6 +90,17 @@ export function scalesOf(eng: CalendarEngine, min: number, max: number): ScaleSt
 /** The pixels per day on the screen that a jump to a scale aims at: well inside it. */
 export const scaleAim = ({ from, to }: ScaleStop) => Math.min(Math.sqrt(from * to), from * 1.5);
 
+/**
+ * A zoom at which a line that is read by its zoom (the true scale, and Room for the lines) shows the level that `shown` pixels per day
+ * on the screen name: `now` when that does already, else where a jump to it goes. `view`: the zoom of the view itself.
+ */
+export function zoomOfLevel(eng: CalendarEngine, now: number, shown: number, view: number, min: number, max: number): number {
+  const name = chooseTickScale(eng, shown).description;
+  if (chooseTickScale(eng, now * view).description === name) return now;
+  const stop = scalesOf(eng, min * view, max * view).find((s) => s.name === name);
+  return stop ? Math.min(max, Math.max(min, scaleAim(stop) / view)) : now;
+}
+
 /** How many zooms, evenly apart between the closest and the widest, `zoomForScale` looks at before it narrows down. */
 const LOOKS = 60;
 

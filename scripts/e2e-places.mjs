@@ -455,7 +455,7 @@ await app.close();
   await settle();
   near(await screen(), cards0, 'and back', 2);
   // the scale, and where the line is, move no card either
-  for (const id of ['scale-true', 'scale-compact', 'align-top', 'align-bottom']) {
+  for (const id of ['scale-true', 'scale-room', 'scale-compact', 'align-top', 'align-bottom']) {
     const then = await screen();
     await choose(win, id);
     await settle();

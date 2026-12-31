@@ -6,7 +6,7 @@ import { timeline } from '../testTimeline';
 import { newProject } from '../model';
 import { systemOf } from './system';
 import { TEMPLATES, standardCalendar } from './templates';
-import { chooseTickScale, hasZoom, scaleAim, scalesOf, zoomForScale } from './ticks';
+import { chooseTickScale, hasZoom, scaleAim, scalesOf, zoomForScale, zoomOfLevel } from './ticks';
 import type { CalendarDef } from './types';
 
 const engineOf = (cal: CalendarDef) => systemOf({ ...newProject('t'), calendars: [cal] }).engine(cal.id)!;
@@ -88,6 +88,25 @@ describe('zoomForScale', () => {
       const zoom = zoomForScale(at, s, MIN, MAX);
       expect(hasZoom(at, s, MIN, MAX), s.name).toBe(zoom !== null);
       if (zoom !== null) expect(chooseTickScale(axis, at(zoom)).description, s.name).toBe(s.name);
+    }
+  });
+});
+
+describe('zoomOfLevel', () => {
+  const eng = engineOf(standardCalendar());
+  const year = 365.2425;
+  const name = (px: number) => chooseTickScale(eng, px).description;
+
+  it('keeps the zoom when the whole line reads that level already', () => {
+    expect(name(1 / year)).toBe('Centuries');
+    expect(zoomOfLevel(eng, 1 / year, 1.3 / year, 1, MIN, MAX)).toBe(1 / year);
+  });
+
+  it('goes to the level that was read, as a jump there does, also with the view itself zoomed', () => {
+    for (const view of [1, 0.7]) {
+      const zoom = zoomOfLevel(eng, 1 / year, 3, view, MIN, MAX); // 3 px a day under the card: months
+      expect(name(zoom * view), `${view}`).toBe('Months');
+      expect(name(zoomOfLevel(eng, 3, 1 / year, view, MIN, MAX) * view), `${view}`).toBe('Centuries');
     }
   });
 });
