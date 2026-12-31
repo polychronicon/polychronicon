@@ -1,6 +1,7 @@
 // End-to-end check: the timeline far from the first date. At the scale Days a thousand years are 12 million pixels, and the browser
 // draws no line beyond 4 to 8 million pixels of its start and no card right beyond 17 to 34 million, by the scale of the display.
 // Run with: xvfb-run -a node scripts/e2e-far.mjs
+// The limits of the browser are in pixels of the display: E2E_DISPLAY_SCALE=2 runs it as on a display at 200%.
 import { _electron as electron } from 'playwright-core';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -13,8 +14,10 @@ await fs.rm(base, { recursive: true, force: true });
 await fs.mkdir(shots, { recursive: true });
 let app, win;
 const errors = [];
-async function launch() {
-  app = await electron.launch({ args: ['.', '--no-sandbox'], env: { ...process.env, POLYCHRONICON_TEST_DIR: dir, POLYCHRONICON_USER_DATA: path.join(base, 'userdata') } });
+const displayScale = process.env.E2E_DISPLAY_SCALE;
+async function launch(folder = dir) {
+  const args = ['.', '--no-sandbox', ...(displayScale ? [`--force-device-scale-factor=${displayScale}`] : [])];
+  app = await electron.launch({ args, env: { ...process.env, POLYCHRONICON_TEST_DIR: folder, POLYCHRONICON_USER_DATA: path.join(base, 'userdata') } });
   win = await app.firstWindow();
   await win.setViewportSize({ width: 1440, height: 880 }).catch(() => {});
   win.on('pageerror', (e) => errors.push(String(e)));
@@ -177,6 +180,75 @@ for (const [year, one, two, name] of [['1001', 'b1', 'b2', 'a thousand'], ['1000
   step('a double click makes a card where it was clicked');
 }
 
+// ---------------------------------------------------------------- what is written to the file out there is the date under the spot
+{
+  await days('c1');
+  /** the number that the files give a day; the Standard calendar counts its days as the calendar of the computer does, from the year before the first */
+  const dayNumber = (year, date) => (Date.UTC(year, 0, date) - new Date(0).setUTCFullYear(0, 0, 1)) / 86400000;
+  const saved = async () => {
+    await win.keyboard.press('Control+s');
+    await settle(900);
+    const read = async (file) => JSON.parse(await fs.readFile(path.join(dir, file), 'utf8'));
+    return { ...(await read('timeline.json')), pxPerDay: (await read('project.json')).view.pxPerDay };
+  };
+  const undo = async () => {
+    await win.getByRole('button', { name: 'Undo' }).click();
+    await settle();
+  };
+  const { pxPerDay } = await saved();
+  const [first, second] = [await card('c1'), await card('c2')];
+  const firstDay = dayNumber(10001, 1);
+  /** the day under a spot of the window */
+  const dayAt = (x) => firstDay + (x - first.x) / pxPerDay;
+  const isAt = (place, day, what) => assert.ok(place && Math.abs(place.tDay - day) < 0.1 && !place.dx, `${what}: day ${place?.tDay}${place?.dx ? ` and ${place.dx} px` : ''}, not ${day}`);
+  const hold = { x: first.x + 60, y: first.y + 20 };
+
+  await drag(hold, { x: hold.x + 150, y: hold.y });
+  let place = (await saved()).manual[ids.c1];
+  assert.ok(place.offDate, 'a card dragged sideways is off its date');
+  isAt(place, dayAt(first.x + 150), 'the place of a card dragged far out');
+  await undo();
+
+  const t = await area();
+  await win.keyboard.down('Shift');
+  await drag({ x: first.x - 30, y: first.y - 60 }, { x: second.x + second.width + 30, y: second.y + second.height + 60 });
+  await win.keyboard.up('Shift');
+  await drag(hold, { x: hold.x - 200, y: hold.y });
+  place = (await saved()).manual;
+  isAt(place[ids.c1], dayAt(first.x - 200), 'the first of two cards taken with a box and dragged');
+  isAt(place[ids.c2], dayNumber(10001, 11) - 200 / pxPerDay, 'the second of them');
+  await undo();
+
+  const before = Object.keys((await saved()).manual);
+  const madeAt = async () => Object.entries((await saved()).manual).find(([id]) => !before.includes(id))?.[1];
+  const spot = { x: t.x + 250, y: t.y + t.height - 160 };
+  await win.mouse.dblclick(spot.x, spot.y);
+  await settle();
+  isAt(await madeAt(), dayAt(spot.x - first.width / 2), 'a card made with a double click, which has its middle under the pointer');
+  await undo();
+
+  const handle = middle(await box(`.card[data-entry-id="${ids.c1}"] .handle.out`));
+  const end = { x: handle.x - 300, y: handle.y + 200 };
+  await drag(handle, end);
+  await at('drop-prompt-title').press('Enter');
+  await settle();
+  isAt(await madeAt(), dayAt(end.x), 'a card made by dropping a line, which begins where the line was dropped');
+  await undo();
+
+  await inView(win, () => win.getByTestId('free-toggle').check());
+  await settle();
+  const was = (await saved()).free[ids.c1];
+  const held = await card('c1');
+  await drag({ x: held.x + 60, y: held.y + 20 }, { x: held.x + 180, y: held.y + 60 });
+  const now = (await saved()).free[ids.c1];
+  near(now.x - was.x, 120, 'in free placement the written place moves by what the card was dragged');
+  near((await card('c1')).x, held.x + 120, 'and the card stands there');
+  await undo();
+  await inView(win, () => win.getByTestId('free-toggle').uncheck());
+  await settle();
+  step('dragging, the selection box, a double click and a dropped line write the date under the spot, also in free placement');
+}
+
 // ---------------------------------------------------------------- nothing jumps where the drawing gets a new start (every 524,288 pixels)
 {
   await days('b1');
@@ -237,6 +309,49 @@ for (const [year, one, two, name] of [['1001', 'b1', 'b2', 'a thousand'], ['1000
   await pair('10001', 'c1', 'c2');
   await win.screenshot({ path: `${shots}/room-for-lines-10001.png` });
   step('room for the lines keeps long stretches, and draws cards and lines at their dates too');
+}
+
+await app.close();
+
+// ---------------------------------------------------------------- the sample world, where "The Ember Pact" showed an empty timeline
+await launch(path.join(base, 'Sample World'));
+await at('new-sample').click();
+await win.waitForSelector('.card');
+await settle(500);
+const pact = () => win.locator('.card', { hasText: 'The Ember Pact' }).boundingBox();
+for (const [view, size, what] of [['scale-room', 1, 'with room for the lines'], ['scale-true', 0.7, 'in the true scale at a view size of 70%']]) {
+  await choose(win, view);
+  await settle();
+  await win.keyboard.press('f');
+  await settle();
+  if (size !== 1) {
+    await win.evaluate((size) => {
+      const el = document.querySelector('[data-testid=timeline]');
+      const r = el.getBoundingClientRect();
+      const now = new DOMMatrix(document.querySelector('.world').style.transform).a;
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -Math.log(size / now) / 0.01, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+    }, size);
+    await settle();
+  }
+  const [t, c] = [await area(), middle(await pact())];
+  const by = { x: t.x + t.width / 2 - c.x, y: t.y + t.height / 2 - c.y };
+  const from = { x: t.x + (by.x < 0 ? t.width - 30 : 30), y: t.y + (by.y < 0 ? t.height - 60 : 60) };
+  await drag(from, { x: from.x + by.x, y: from.y + by.y });
+  await at('scale-badge').click();
+  await at('jump-Days').click();
+  await settle(500);
+  const here = await pact();
+  near(middle(here).x, t.x + t.width / 2, `the card is in the middle ${what}`, 3);
+  // the numbers of the days on either side of where the card begins: it is the 20th
+  const days = (await win.locator('.axis .tick-label').evaluateAll((els) => els.map((e) => [Number(e.textContent), e.getBoundingClientRect()]).map(([n, r]) => [n, r.x + r.width / 2])))
+    .filter(([n]) => n > 0).sort((a, b) => a[1] - b[1]);
+  const after = days.findIndex(([, x]) => x > here.x);
+  const [[d0, x0], [d1, x1]] = [days[after - 1], days[after]];
+  near(d0 + ((d1 - d0) * (here.x - x0)) / (x1 - x0), 20, `it begins at its date ${what}`, 0.3);
+  assert.ok(await painted(here.x - 40, middle(here).y), `the lines from the cards before it arrive ${what}`);
+  assert.ok(await painted(here.x + here.width + 40, middle(here).y), `the line to the card after it leaves ${what}`);
+  await win.screenshot({ path: `${shots}/ember-pact-${view}.png` });
+  step(`the sample world at Days ${what}: "The Ember Pact" stands at its date, with its lines`);
 }
 
 assert.deepEqual(errors, [], 'no renderer errors');

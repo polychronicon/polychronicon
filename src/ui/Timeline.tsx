@@ -40,7 +40,6 @@ const PAN_EDGE = 16;
  * to either side of that.
  */
 const DRAWN_STEP = 2 ** 19;
-const drawn = (curve: Curve) => pathBetween(curve, -DRAWN_STEP, DRAWN_STEP);
 
 interface Props {
   root: string;
@@ -427,18 +426,15 @@ export function Timeline(props: Props) {
   };
   /** where `.world` begins. Near the first date that is 0, and all is drawn as the layout has it */
   const origin = Math.round(-viewport.x / viewport.scale / DRAWN_STEP) * DRAWN_STEP;
-  /** `posOf` in `.world`: all that is drawn there takes its place from this, or takes `origin` off itself */
-  const drawnAt = (id: string) => {
-    const p = posOf(id);
-    return p && { ...p, x: p.x - origin };
-  };
+  /** the path of a line in `.world`: all that is drawn there takes `origin` off its place on the timeline */
+  const drawn = (curve: Curve) => pathBetween(curve.map(([x, y]) => [x - origin, y]) as Curve, -DRAWN_STEP, DRAWN_STEP);
 
   // ---- lines, worked out once for each line and its point
-  const lines = useMemo(() => {
-    const cards = [...layout.pos.keys()].map((id) => [id, drawnAt(id)!] as const);
+  const routes = useMemo(() => {
+    const cards = [...layout.pos.keys()].map((id) => [id, posOf(id)!] as const);
     const run = (source: string, target: string, slot = 0) => {
-      const s = drawnAt(source);
-      const t = drawnAt(target);
+      const s = posOf(source);
+      const t = posOf(target);
       if (!s || !t) return null;
       // only a line between close cards looks out for the others
       const others = needsMoreBends(s, t) ? cards.filter(([id]) => id !== source && id !== target).map(([, p]) => p) : [];
@@ -468,7 +464,13 @@ export function Timeline(props: Props) {
     const placed = <T extends (typeof all)[number]>(x: T) => (moved.get(x) as T | undefined) ?? x;
     return { links: links.map(placed), bridges: marked.map(placed) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs, origin]);
+  }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs]);
+  // apart from that, so that a new start of the drawing only cuts them again
+  const lines = useMemo(() => {
+    const there = <T extends { curve: Curve; mx: number }>(x: T) => ({ ...x, mx: x.mx - origin, d: drawn(x.curve) });
+    return { links: routes.links.map(there), bridges: routes.bridges.map(there) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routes, origin]);
 
   // ---- axis ticks (screen space). With the compact scale a shortened stretch between two
   // dates has its own density, so ticks are chosen per stretch.
@@ -721,13 +723,12 @@ export function Timeline(props: Props) {
 
       <div className="world" style={{ transform: `translate(${viewport.x + origin * viewport.scale}px, ${viewport.y}px) scale(${viewport.scale})` }}>
         <svg className="edges" width={1} height={1}>
-          {lines.bridges.map(({ b, curve }) => (
-            <path key={b.id} d={drawn(curve)} className="edge bridge" data-testid="bridge">
+          {lines.bridges.map(({ b, d }) => (
+            <path key={b.id} d={d} className="edge bridge" data-testid="bridge">
               <title>{b.hidden === 1 ? '1 hidden entry in between' : `${b.hidden} hidden entries in between`}</title>
             </path>
           ))}
-          {lines.links.map(({ l, curve }) => {
-            const d = drawn(curve);
+          {lines.links.map(({ l, d }) => {
             const selected = selection?.kind === 'link' && selection.id === l.id;
             return (
               <g key={l.id} className={`edge ${selected ? 'selected' : ''} ${hoverLink === l.id ? 'hover' : ''} ${between?.link.id === l.id && between.hover && between.valid ? 'going' : ''}`}>
@@ -746,25 +747,25 @@ export function Timeline(props: Props) {
             );
           })}
           {drag?.kind === 'connect' && aim && (() => {
-            const s = drawnAt(drag.source);
+            const s = posOf(drag.source);
             if (!s) return null;
-            const d = drawn(lineTo(s, aim.x - origin, aim.y).curve);
+            const d = drawn(lineTo(s, aim.x, aim.y).curve);
             return <path d={d} className={`edge-line pending ${drag.hover ? (!drag.valid ? 'bad' : drag.reason ? 'late' : 'ok') : ''}`} />;
           })()}
           {between && aim && (() => {
-            const s = drawnAt(between.link.source);
-            const t = drawnAt(between.link.target);
-            const m = between.hover ? drawnAt(between.hover) : undefined;
+            const s = posOf(between.link.source);
+            const t = posOf(between.link.target);
+            const m = between.hover ? posOf(between.hover) : undefined;
             if (!s || !t) return null;
             // over a card, the two lines that there will be; elsewhere, from both ends to the pointer
-            const curves = m ? [lineBetween(s, m, [], 0).curve, lineBetween(m, t, [], 0).curve] : [lineTo(s, aim.x - origin, aim.y).curve, straight([aim.x - origin, aim.y], [t.x, t.y + CARD_H / 2])];
+            const curves = m ? [lineBetween(s, m, [], 0).curve, lineBetween(m, t, [], 0).curve] : [lineTo(s, aim.x, aim.y).curve, straight([aim.x, aim.y], [t.x, t.y + CARD_H / 2])];
             const state = m ? (!between.valid ? 'bad' : between.reason ? 'late' : 'ok') : '';
             return curves.map((c, i) => <path key={i} d={drawn(c)} className={`edge-line pending ${state}`} data-testid="between-line" />);
           })()}
           {prompt && (() => {
-            const s = drawnAt(prompt.source);
+            const s = posOf(prompt.source);
             if (!s) return null;
-            return <path d={drawn(lineTo(s, prompt.wx - origin, prompt.wy).curve)} className="edge-line pending ok" />;
+            return <path d={drawn(lineTo(s, prompt.wx, prompt.wy).curve)} className="edge-line pending ok" />;
           })()}
           <defs>
             <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -822,7 +823,7 @@ export function Timeline(props: Props) {
         })}
 
         {Object.values(project.entries).map((e) => {
-          const p = drawnAt(e.id);
+          const p = posOf(e.id);
           if (!p) return null;
           // while a card is dragged, its place is judged there where it is now
           const dragged = drag?.kind === 'cards' && drag.moved && drag.ids.includes(e.id);
@@ -838,7 +839,7 @@ export function Timeline(props: Props) {
               root={root}
               project={project}
               entry={e}
-              x={p.x}
+              x={p.x - origin}
               y={p.y}
               why={why}
               pinned={!!layout.pos.get(e.id)?.pinned && project.view.autoLayout}
