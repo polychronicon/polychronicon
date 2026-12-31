@@ -1,7 +1,7 @@
 // How the line between two cards runs: docs/handover/2026-12-29-lines.md
 import { describe, expect, it } from 'vitest';
 import { CARD_H, CARD_W, laneToY } from './layout';
-import { aroundCards, type Curve, freePoints, type Line, lineBetween, lineTo, needsMoreBends, pathBetween, type Spot, straight } from './lines';
+import { aroundCards, type Curve, freePoints, type Line, lineBetween, lineTo, type Near, needsMoreBends, pathBetween, type Spot, straight } from './lines';
 import { numbers } from './testTimeline';
 
 const card = (x: number, row: number): Spot => ({ x, y: laneToY(row) });
@@ -203,6 +203,24 @@ describe('a line that would run behind a card of its row', () => {
       const { was, now } = drawn(cards, [[0, 1]]);
       expect([now[0].d, now[0].ends]).toEqual([was[0].d, undefined]);
     }
+  });
+
+  it('is the same as when every line is asked about every card, also with cards at any height and over each other', () => {
+    let round = 0;
+    for (let seed = 0; seed < 600; seed++) {
+      const rnd = numbers(seed);
+      const cards = Array.from({ length: 3 + rnd(40) }, () => ({ x: rnd(3) ? rnd(10) * 256 : rnd(2500), y: laneToY(rnd(5) - 2) + (rnd(3) ? 0 : rnd(100) - 50) }));
+      const lines = Array.from({ length: 1 + rnd(25) }, () => {
+        const i = rnd(cards.length);
+        const [s, t] = [cards[i], cards[(i + 1 + rnd(cards.length - 1)) % cards.length]];
+        return { line: lineBetween(s, t), s, t };
+      });
+      const plain: Near = (x0, x1, y0, y1, test) => cards.find(test ?? ((c) => c.x < x1 && c.x + CARD_W > x0 && c.y < y1 && c.y + CARD_H > y0));
+      const now = aroundCards(lines, cards);
+      expect(now, `seed ${seed}`).toEqual(aroundCards(lines, cards, plain));
+      round += now.filter((l) => l.ends).length;
+    }
+    expect(round).toBeGreaterThan(500);
   });
 
   it('is one path, and is cut like the others when it runs far out', () => {

@@ -295,6 +295,8 @@ function passesBehind(curve: Curve, c: Spot): boolean {
   const [first, last] = curve[0][0] < curve[3][0] ? [0, 1] : [1, 0];
   const [left, right] = [Math.max(c.x, at(curve, first)[0]), Math.min(c.x + CARD_W, at(curve, last)[0])];
   if (left >= right) return false;
+  // as in a row of cards at one height: whatever the line does between its ends, it is behind the card
+  if (Math.min(curve[0][1], curve[3][1]) > c.y + 1 && Math.max(curve[0][1], curve[3][1]) < c.y + CARD_H - 1) return true;
   const height = (x: number) => {
     let [from, to] = [first, last];
     for (let i = 0; i < 30; i++) {
@@ -308,17 +310,44 @@ function passesBehind(curve: Curve, c: Spot): boolean {
   return Math.min(y1, y2) < c.y + CARD_H && Math.max(y1, y2) > c.y;
 }
 
+/** Of the cards that reach into a box, the first one given for which `test` holds. */
+export type Near = (x0: number, x1: number, y0: number, y1: number, test?: (c: Spot) => boolean) => Spot | undefined;
+
+/** With many cards it is far too slow to ask each line about each card: this looks only at those that begin near the box. */
+function nearby(cards: Spot[]): Near {
+  const sorted = cards.map((c, i) => ({ c, i })).sort((a, b) => a.c.x - b.c.x);
+  return (x0, x1, y0, y1, test) => {
+    let [from, to] = [0, sorted.length];
+    while (from < to) {
+      const half = (from + to) >> 1;
+      if (sorted[half].c.x + CARD_W <= x0) from = half + 1;
+      else to = half;
+    }
+    let found: (typeof sorted)[number] | undefined;
+    for (; from < sorted.length && sorted[from].c.x < x1; from++) {
+      const { c, i } = sorted[from];
+      if (c.y < y1 && c.y + CARD_H > y0 && (!found || i < found.i) && (!test || test(c))) found = sorted[from];
+    }
+    return found?.c;
+  };
+}
+
 /**
  * A line between two cards of one row that passes behind a card between them can't be told from the lines between neighbours: it goes
  * round that card instead, below the row or above it. The side away from the line of years comes first, unless the other is shorter.
  * Lines that would lie on each other take different tracks while there are any, the short ones nearest to the cards. All other lines
- * stay as they were. `cards` are all cards that show, with `s` and `t` among them.
+ * stay as they were. `cards` are all cards that show, with `s` and `t` among them. `near` is there for the tests.
  */
-export function aroundCards<T extends Line>(lines: { line: T; s: Spot; t: Spot }[], cards: Spot[]): T[] {
+export function aroundCards<T extends Line>(lines: { line: T; s: Spot; t: Spot }[], cards: Spot[], near = nearby(cards)): T[] {
   const out = lines.map((l) => l.line);
   const round = lines
     .map((l, i) => ({ ...l, i }))
-    .filter(({ line, s, t }) => oneRow(s, t) && !needsMoreBends(s, t) && cards.some((c) => c !== s && c !== t && passesBehind(line.curve, c)))
+    .filter(({ line, s, t }) => {
+      if (!oneRow(s, t) || needsMoreBends(s, t)) return false;
+      const [[ax, ay], , , [bx, by]] = line.curve;
+      // a pixel to spare for what is lost in rounding
+      return near(Math.min(ax, bx), Math.max(ax, bx), Math.min(ay, by) - 1, Math.max(ay, by) + 1, (c) => c !== s && c !== t && passesBehind(line.curve, c)) !== undefined;
+    })
     .sort((a, b) => Math.abs(a.t.x - a.s.x) - Math.abs(b.t.x - b.s.x));
   const taken: { x0: number; x1: number; y: number }[] = [];
   for (const { line, s, t, i } of round) {
@@ -327,7 +356,6 @@ export function aroundCards<T extends Line>(lines: { line: T; s: Spot; t: Spot }
     const from = s.x + CARD_W / 2 + way * INSET;
     const to = t.x + CARD_W / 2 - way * INSET;
     const [x0, x1] = [Math.min(from, to), Math.max(from, to)];
-    const across = cards.filter((c) => c.x - OFF < x1 && c.x + CARD_W + OFF > x0);
     const ways = (s.y >= 0 ? [1, -1] : [-1, 1])
       .flatMap((down) =>
         TRACKS.map((track) => {
@@ -335,7 +363,7 @@ export function aroundCards<T extends Line>(lines: { line: T; s: Spot; t: Spot }
           const start = down > 0 ? Math.max(edge(s), edge(t)) : Math.min(edge(s), edge(t));
           let y = start + down * track;
           // cards placed by hand can stand there too: then past them
-          for (let hit; (hit = across.find((c) => y > c.y - OFF && y < c.y + CARD_H + OFF)); ) y = edge(hit) + down * track;
+          for (let hit; (hit = near(x0 - OFF, x1 + OFF, y - OFF, y + OFF)); ) y = edge(hit) + down * track;
           return { y, sy: edge(s), ty: edge(t), further: Math.abs(y - start) - track };
         }),
       )

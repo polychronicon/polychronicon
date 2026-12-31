@@ -21,6 +21,10 @@ at half the height of the cards, so all of it is hidden behind a card between th
 *   Dashed lines over hidden entries follow the same rule.
 *   The line has two bends more than one curve can have: `Line.ends`. `curve` is its level stretch, with the point on it. `pathBetween` takes the ends as well.
 
+*   **It runs at each step of the wheel and each move of a dragged card,** so it must not ask every line about every card. `nearby` sorts the cards by `x` once and looks only at those beside the line.
+    1,000 cards in 5 rows with 1,499 lines, 368 of them round a card: 2.7 ms instead of 44. 3,000 cards with 4,499 lines: 7 ms instead of 329. When a third of the lines of 1,000 cards
+    reach over up to all others, it takes 6 to 8 ms.
+
 No card moves, and nothing in the files of a project changes.
 
 ## Choices, not seen by the author yet
@@ -44,6 +48,7 @@ No card moves, and nothing in the files of a project changes.
 ## Checked
 
 *   Unit tests in `lines.test.ts`. Ten parts of the rule were broken one at a time, and a test failed each time.
+*   The lines are the same as before `nearby` came: 5,000 random arrangements, with cards at any height and over each other. A test compares 600 with the plain way.
 *   Part 15 of `e2e-places`: the sample world with a card dropped between two others, in the three views, along the lines as they are drawn. It fails on the code without the repair.
 *   The last part of `e2e-mistakes` expected a line in one row to stay when a card is held over it. That is no longer so. It now checks both: in one row the line goes round,
     and between two rows the line stays and its point moves.
