@@ -406,6 +406,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 
 ### Tests
 
+*   **`mouse.wheel` goes further than asked on a screen with display scaling** (1.25 times at 125%), which shows over long ways. `slideTo` in `scripts/testFolder.mjs` moves the timeline until a card is where a check wants it; `toLevel` jumps to a level.
+    In Compact a card can stand beside its date, so a check that needs it at its date goes to a level that is close enough
 *   `e2e-view-menu` is a suite of its own: the View menu of the toolbar, and how many rows the toolbar has. A test opens the menu (`view-menu`) before it uses a choice.
 *   Commands, the parts of `e2e-novel`, and times: H "Commands"
 *   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault. `e2e-fields` tries every way out of a field in which something was typed, and `e2e-damaged` works in a project with damaged files. The sign on a card waits until the fields
