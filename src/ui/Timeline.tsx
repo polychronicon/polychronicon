@@ -9,7 +9,7 @@ import { orderReason, type Signs, whyWrongPlace } from '../core/mistakes';
 import { reasonsOf, Sign } from './Mistakes';
 import { EraStrip, EraTint } from './EraStrip';
 import { CARD_H, CARD_W, type LayoutResult, placeAt, placeX } from '../core/layout';
-import { freePoints, lineBetween, lineTo, needsMoreBends } from '../core/lines';
+import { type Curve, freePoints, lineBetween, lineTo, needsMoreBends, pathBetween, straight } from '../core/lines';
 import { ENTRY_TYPES, type Entry, type EntryType, isTimeTag, type Link, type ManualPos, type Project } from '../core/model';
 import { checkConnect, putBetween } from '../core/ops';
 import type { Settings } from './settings';
@@ -43,6 +43,13 @@ export const AXIS_EDGE = 46;
 const CATCH = 24;
 /** Room left above the highest and below the lowest card when the middle button reaches the end, in screen px. */
 const PAN_EDGE = 16;
+/**
+ * The browser can't draw far from where `.world` begins: a line is gone from 2^23 pixels of the display, and a card stands wrong from
+ * 2^25. So `.world` begins near the view, in steps of this many pixels of the timeline, and a line is drawn no further than one step
+ * to either side of that.
+ */
+const DRAWN_STEP = 2 ** 19;
+const drawn = (curve: Curve) => pathBetween(curve, -DRAWN_STEP, DRAWN_STEP);
 
 interface Props {
   root: string;
@@ -438,13 +445,20 @@ export function Timeline(props: Props) {
     }
     return p;
   };
+  /** where `.world` begins. Near the first date that is 0, and all is drawn as the layout has it */
+  const origin = Math.round(-viewport.x / viewport.scale / DRAWN_STEP) * DRAWN_STEP;
+  /** `posOf` in `.world`: all that is drawn there takes its place from this, or takes `origin` off itself */
+  const drawnAt = (id: string) => {
+    const p = posOf(id);
+    return p && { ...p, x: p.x - origin };
+  };
 
   // ---- lines, worked out once for each line and its point
   const lines = useMemo(() => {
-    const cards = [...layout.pos.keys()].map((id) => [id, posOf(id)!] as const);
+    const cards = [...layout.pos.keys()].map((id) => [id, drawnAt(id)!] as const);
     const run = (source: string, target: string, slot = 0) => {
-      const s = posOf(source);
-      const t = posOf(target);
+      const s = drawnAt(source);
+      const t = drawnAt(target);
       if (!s || !t) return null;
       // only a line between close cards looks out for the others
       const others = needsMoreBends(s, t) ? cards.filter(([id]) => id !== source && id !== target).map(([, p]) => p) : [];
@@ -474,7 +488,7 @@ export function Timeline(props: Props) {
     const placed = <T extends (typeof all)[number]>(x: T) => (moved.get(x) as T | undefined) ?? x;
     return { links: links.map(placed), bridges: marked.map(placed) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs]);
+  }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs, origin]);
 
   // ---- axis ticks (screen space). With the compact scale every stretch between two
   // dates has its own density, so ticks are chosen per stretch.
@@ -705,14 +719,15 @@ export function Timeline(props: Props) {
         )}
       </svg>}
 
-      <div className="world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}>
+      <div className="world" style={{ transform: `translate(${viewport.x + origin * viewport.scale}px, ${viewport.y}px) scale(${viewport.scale})` }}>
         <svg className="edges" width={1} height={1}>
-          {lines.bridges.map(({ b, d }) => (
-            <path key={b.id} d={d} className="edge bridge" data-testid="bridge">
+          {lines.bridges.map(({ b, curve }) => (
+            <path key={b.id} d={drawn(curve)} className="edge bridge" data-testid="bridge">
               <title>{b.hidden === 1 ? '1 hidden entry in between' : `${b.hidden} hidden entries in between`}</title>
             </path>
           ))}
-          {lines.links.map(({ l, d }) => {
+          {lines.links.map(({ l, curve }) => {
+            const d = drawn(curve);
             const selected = selection?.kind === 'link' && selection.id === l.id;
             return (
               <g key={l.id} className={`edge ${selected ? 'selected' : ''} ${hoverLink === l.id ? 'hover' : ''} ${between?.link.id === l.id && between.hover && between.valid ? 'going' : ''}`}>
@@ -731,26 +746,25 @@ export function Timeline(props: Props) {
             );
           })}
           {drag?.kind === 'connect' && aim && (() => {
-            const s = posOf(drag.source);
+            const s = drawnAt(drag.source);
             if (!s) return null;
-            const { d } = lineTo(s, aim.x, aim.y);
+            const d = drawn(lineTo(s, aim.x - origin, aim.y).curve);
             return <path d={d} className={`edge-line pending ${drag.hover ? (!drag.valid ? 'bad' : drag.reason ? 'late' : 'ok') : ''}`} />;
           })()}
           {between && aim && (() => {
-            const s = posOf(between.link.source);
-            const t = posOf(between.link.target);
-            const m = between.hover ? posOf(between.hover) : undefined;
+            const s = drawnAt(between.link.source);
+            const t = drawnAt(between.link.target);
+            const m = between.hover ? drawnAt(between.hover) : undefined;
             if (!s || !t) return null;
             // over a card, the two lines that there will be; elsewhere, from both ends to the pointer
-            const ds = m ? [lineBetween(s, m, [], 0).d, lineBetween(m, t, [], 0).d] : [lineTo(s, aim.x, aim.y).d, `M ${aim.x} ${aim.y} L ${t.x} ${t.y + CARD_H / 2}`];
+            const curves = m ? [lineBetween(s, m, [], 0).curve, lineBetween(m, t, [], 0).curve] : [lineTo(s, aim.x - origin, aim.y).curve, straight([aim.x - origin, aim.y], [t.x, t.y + CARD_H / 2])];
             const state = m ? (!between.valid ? 'bad' : between.reason ? 'late' : 'ok') : '';
-            return ds.map((d, i) => <path key={i} d={d} className={`edge-line pending ${state}`} data-testid="between-line" />);
+            return curves.map((c, i) => <path key={i} d={drawn(c)} className={`edge-line pending ${state}`} data-testid="between-line" />);
           })()}
           {prompt && (() => {
-            const s = posOf(prompt.source);
+            const s = drawnAt(prompt.source);
             if (!s) return null;
-            const { d } = lineTo(s, prompt.wx, prompt.wy);
-            return <path d={d} className="edge-line pending ok" />;
+            return <path d={drawn(lineTo(s, prompt.wx - origin, prompt.wy).curve)} className="edge-line pending ok" />;
           })()}
           <defs>
             <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -808,7 +822,7 @@ export function Timeline(props: Props) {
         })}
 
         {Object.values(project.entries).map((e) => {
-          const p = posOf(e.id);
+          const p = drawnAt(e.id);
           if (!p) return null;
           // while a card is dragged, its place is judged there where it is now
           const dragged = drag?.kind === 'cards' && drag.moved && drag.ids.includes(e.id);
@@ -842,7 +856,7 @@ export function Timeline(props: Props) {
         {box && (
           <div
             className="select-box"
-            style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }}
+            style={{ left: box.x0 - origin, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }}
           />
         )}
       </div>
