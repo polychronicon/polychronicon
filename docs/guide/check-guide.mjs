@@ -13,7 +13,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
-import { base as temp, choose, inView } from '../../scripts/testFolder.mjs';
+import { base as temp, choose, inView, toLevel } from '../../scripts/testFolder.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const repo = path.resolve(path.dirname(self), '../..');
@@ -317,7 +317,7 @@ const parts = {
       a = await box(elves); await t.drag([a.x + 50, a.y + 20], [a.x + 250, a.y + 60]); await win.mouse.up(); await settle(300); is('…a card stays where it is put', Math.abs((await box(elves)).x - a.x - 200) < 1); is('…without a sign', await signs(), 0);
       a = await box(elves); const years = () => win.locator('.axis').first().innerHTML(); const line = await years(); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, -100); await settle(300); is('…scrolling stretches the time axis', (await years()) !== line); is('…and leaves the cards', (await box(elves)).x, a.x);
       await choose(win, 'line-toggle'); is('Hide line', await win.locator('.axis').count(), 0); await inView(win, async () => is('…becomes Show line', await id('line-toggle').innerText(), 'Show line')); await win.mouse.move(tl.x + 600, tl.y + 60); await win.mouse.wheel(0, 40); await settle(200); is('…and scrolling makes everything smaller', (await box(elves)).width < a.width); await choose(win, 'line-toggle');
-      await win.getByRole('button', { name: 'Re-arrange' }).click(); await settle(200); await key('Control+z'); await settle(200); await inView(win, () => id('free-toggle').uncheck()); await settle(200); await choose(win, 'scale-compact'); await key('f'); await settle(300); is('without free placement the cards are back at their dates', Math.round((await box(elves)).x), Math.round((await box('The Coming of Man')).x));
+      await win.getByRole('button', { name: 'Re-arrange' }).click(); await settle(200); await key('Control+z'); await settle(200); await inView(win, () => id('free-toggle').uncheck()); await settle(200); await choose(win, 'scale-compact'); await toLevel(win, 'Decades'); is('without free placement the cards are back at their dates', Math.round((await box(elves)).x), Math.round((await box('The Coming of Man')).x));
       // copies, with the stand-in clipboard
       await card('The Decline of the Elves').click(); const n = await win.locator('.card').count(); await key('Control+c'); await settle(150); await key('Control+v'); await settle(200); await key('Control+d'); await settle(300); is('copy, paste and duplicate cards', await win.locator('.card').count(), n + 2);
       // delete and undo

@@ -1,7 +1,7 @@
 # Compact: cards side by side
 
 *   **Author:** The author of Polychronicon
-*   **Status:** Draft. The interpretation is approved; this text is not reviewed yet, and nothing is built
+*   **Status:** Built on 31 December 2026, without a review. Where building differed, the text is corrected. `docs/handover/2026-12-31-compact-side-by-side.md`
 *   **Date:** 2026-12-31
 
 --------------------------------------------------------------------------------
@@ -155,13 +155,13 @@ It opens in Compact. Cards that 1.0.1 spread along the line stand closer togethe
 
 This is the rule that keeps everything safe. `layoutOf` (`places.ts`) gives own places, and every function that writes uses it: it never spreads cards and never folds rows. `shownLayout`, which the app draws from, runs one more step
 after it in Compact: `sideBySide`, a new file. It changes `x`, `y` and `lane`, and leaves `own` and `dateX` alone. A new field, `ownLane`, has the row before folding. Nothing that `sideBySide` works out goes into the project,
-except the spot of a drop, which is turned back first (`momentAt`).
+except the spot of a drop, which is turned back first (`placeOfSpot`).
 
 These places read `x`, `y` or `lane` for writing today, and need the own ones, or must turn the spot back:
 
 | Where | Today | Needed |
 |---|---|---|
-| `moveMany`, `toSpot`, `addAt`, `createFromDrop`, `paste` (`App.tsx`) | `placeAt` of the drawn spot | `momentAt`. A move says whether it went sideways, and whether it changed the row |
+| `moveMany`, `toSpot`, `addAt`, `createFromDrop`, `paste` (`App.tsx`) | `placeAt` of the drawn spot | `placeOfSpot`. A move says whether it went sideways, and whether it changed the row |
 | `setPinned` | The row from the drawn height | `ownLane` |
 | `rearrange` | `layoutFor`, with the drawn height | `layoutOf` |
 | `posMap`, for copying | The drawn row | `ownLane`; the drawn `x` is right, because the paste turns it back |
@@ -196,13 +196,13 @@ Of 3,258 drops halfway between two cards of a row, all got a moment between the 
 
 ### The moment of a drop
 
-`momentAt(x, row, without)` takes the cards of the shown row, without those that are dragged. Between a card at `xL` and one at `xR` the spot on the line is `ownL + (x - xL) / (xR - xL) * (ownR - ownL)`; beyond the last card it is
+`placeOfSpot(l, x, row, without)` takes the cards of the shown row, without those that are dragged. Between a card at `xL` and one at `xR` the spot on the line is `ownL + (x - xL) / (xR - xL) * (ownR - ownL)`; beyond the last card it is
 `own + (x - xLast)`. `placeAt` turns that into a moment, or a distance to the first or last date, as now. A drop below the last row that fits is in that row, unless the saved row of the card is further out already.
 
 ### What is saved
 
 *   `timeline.json`: nothing new. `room` stays, is kept up by `keepRoom` as now, and only Room for the lines reads it. `roomApart` (`restore.ts`) asks for that view.
-*   `project.json`: `zoom` in `view`, the zoom of the whole view. It is a new field, left out until it is first set, and it is no difference between two files, like `pxPerDay`: `contentOf` in `synced.ts` has to leave it out. It is written with each zoom through time or jump, and a moment after the view itself was
+*   `project.json`: `zoom` in `view`, the zoom of the whole view. It is a new field, left out until it is first set, and it is no difference between two files, like `pxPerDay`: `contentOf` in `synced.ts` has to leave it out. It is written with each zoom through time or jump, and when the view itself was
     zoomed, without an undo step and without an unsaved change. Format 3 stays.
 
 ### Projects of 1.0.1 and of the present version
@@ -212,14 +212,14 @@ it. Cards that were sent to other rows by a crowd have those rows saved; "Re-arr
 
 ### Zooming out and "Fit"
 
-Compact gets another limit in `zoomStep`. Zooming out ends at the smaller of two zooms: the closest marks of the widest level in the list, and the zoom from which the cards come no closer. `zoomToShow` looks for the largest zoom at which the cards fit, or are at most 2% wider
+Compact gets another limit in `zoomStep`. Zooming out ends at the smaller of two zooms: the one to which the list jumps for the widest level, and the zoom from which the cards come no closer. `zoomToShow` looks for the largest zoom at which the cards fit, or are at most 2% wider
 than at the zoom furthest out. `xOnly` puts all cards in one row, which is no longer right here: in Compact these functions keep steps 1 to 3 and run 4 and 5 for each zoom.
 
-`zoomForScale`, `hasZoom` and "in true scale" in the list are gone after point 15, or go here.
+`zoomForScale`, `hasZoom`, `zoomOfLevel` and "in true scale" in the list are gone.
 
 ### Drawing
 
-The faint lines are drawn under the connections, in the drawing that lies over the whole timeline, because they end on the line of years, which can stay at the edge while the cards move beneath it. Only those that touch the window are drawn. While a card is dragged, its
+The faint lines are drawn under the connections and cards, in a drawing over the whole timeline, because they end on the line of years, which can stay at the edge while the cards move beneath it. Only those that touch the window are drawn. While a card is dragged, its
 faint line follows.
 
 ## Risks and limits
@@ -243,7 +243,7 @@ faint line follows.
 
 Each step is a commit of its own, with its tests, and the app works after each. All wait for point 15.
 
-1.  **Own and shown places apart.** `ownLane`, `momentAt` and the table above, with a `sideBySide` that changes nothing yet. Files: `layout.ts`, `places.ts`, `restore.ts`, `App.tsx`, `Timeline.tsx`. Nothing to be seen.
+1.  **Own and shown places apart.** `ownLane`, `placeOfSpot` and the table above, with a `sideBySide` that changes nothing yet. Files: `layout.ts`, `places.ts`, `restore.ts`, `App.tsx`, `Timeline.tsx`. Nothing to be seen.
 2.  **Side by side.** `src/core/sideBySide.ts` (new), the line without room in Compact, rows, folding, dragging and dropping, and the wheel that holds a card.
 3.  **Faint lines.** `Timeline.tsx`, `styles.css`, and the room beside the line. It is released only together with step 2.
 4.  **Levels** (point 17). The end of zooming out and "Fit" (`zoomLimit.ts`), and the level that comes back (`model.ts`, `format.ts`, `synced.ts`, `App.tsx`).
