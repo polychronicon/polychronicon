@@ -23,10 +23,11 @@ export const MIN_ORDER_GAP = 36;
 //
 // 'true' scale: x is strictly proportional to time.
 // 'compact' scale: piecewise-linear through every date in use. Each gap between two
-// consecutive dates gets its true width, but never less than a card (so a sequence of
-// dated events never piles up) and never more than MAX_GAP_PX (long empty stretches of
-// history are compressed; the axis shows how much time each compressed gap covers).
-// 'room' scale ("Room for the lines"): as 'compact', but long stretches keep their true width, so it only widens.
+// consecutive dates gets its true width, but above MAX_GAP_PX it grows slowly (long empty stretches of
+// history are compressed; the axis shows how much time each compressed gap covers). It makes no room
+// for cards: those that have none at their dates are shown side by side (sideBySide.ts).
+// 'room' scale ("Room for the lines"): long stretches keep their true width, but no gap is narrower than a card,
+// so a sequence of dated events never piles up.
 
 export type ScaleMode = 'compact' | 'true' | 'room';
 export const MAX_GAP_PX = 520;
@@ -43,36 +44,30 @@ export interface Segment {
 export interface TimeScale {
   mode: ScaleMode;
   pxPerDay: number;
-  /** the pixels per day by which the marks and the badge read the whole line; null: every stretch is read by its own width */
-  level: number | null;
   originDay: number;
   /** the last date in use; null when there is none */
   lastDay: number | null;
   segments: Segment[];
   dayToX(d: number): number;
   xToDay(x: number): number;
-  /** local pixels per day at a given day (for choosing tick granularity) */
-  localPx(d: number): number;
 }
 
 /** Width of a gap that would be `lin` pixels at true scale: long gaps grow slowly, so zooming still opens them up. */
-export function compressGap(lin: number, minW = MIN_DATED_GAP_PX): number {
-  const w = lin <= MAX_GAP_PX ? lin : MAX_GAP_PX * Math.pow(lin / MAX_GAP_PX, 0.25);
-  return Math.max(minW, w);
-}
+export const compressGap = (lin: number) => (lin <= MAX_GAP_PX ? lin : MAX_GAP_PX * Math.pow(lin / MAX_GAP_PX, 0.25));
 
-export function makeTimeScale(days: number[], pxPerDay: number, mode: ScaleMode, minGaps?: Map<string, number>): TimeScale {
+/** `minGaps`: the room for cards without a date. `wide`: also the compact scale makes room, as it did up to 1.0.1 */
+export function makeTimeScale(days: number[], pxPerDay: number, mode: ScaleMode, minGaps?: Map<string, number>, wide = mode === 'room'): TimeScale {
   const uniq = [...new Set(days)].sort((a, b) => a - b);
   const originDay = uniq[0] ?? 0;
   const segments: Segment[] = [];
   if (mode !== 'true') {
     const widths = uniq.slice(1).map((d1, i) => {
       const lin = (d1 - uniq[i]) * pxPerDay;
-      return mode === 'compact' ? compressGap(lin) : Math.max(MIN_DATED_GAP_PX, lin);
+      return Math.max(wide ? MIN_DATED_GAP_PX : 0, mode === 'compact' ? compressGap(lin) : lin);
     });
     // Room for undated cards between two dates, also when other dates lie between those. Short stretches first.
     const at = new Map(uniq.map((d, i) => [d, i]));
-    const rooms = [...(minGaps ?? [])].flatMap(([key, width]) => {
+    const rooms = [...((wide && minGaps) || [])].flatMap(([key, width]) => {
       const [from, to] = key.split('|').map((d) => at.get(Number(d))!);
       return from < to ? [{ from, to, width }] : [];
     });
@@ -112,13 +107,7 @@ export function makeTimeScale(days: number[], pxPerDay: number, mode: ScaleMode,
     const s = segments.find((g) => x <= g.x1) ?? segments[segments.length - 1];
     return s.d0 + ((x - s.x0) / (s.x1 - s.x0)) * (s.d1 - s.d0);
   };
-  const localPx = (d: number) => {
-    if (mode === 'true' || !segments.length || d < originDay || d > lastDay) return pxPerDay;
-    const s = segments.find((g) => d <= g.d1) ?? segments[segments.length - 1];
-    return (s.x1 - s.x0) / Math.max(1e-9, s.d1 - s.d0);
-  };
-  const level = mode === 'compact' ? null : pxPerDay;
-  return { mode, pxPerDay, level, originDay, lastDay: uniq.length ? lastDay : null, segments, dayToX, xToDay, localPx };
+  return { mode, pxPerDay, originDay, lastDay: uniq.length ? lastDay : null, segments, dayToX, xToDay };
 }
 
 /** Where a place is on the canvas. */
@@ -180,10 +169,20 @@ export interface LayoutInput {
   asBefore?: boolean;
   /** leave all cards in one row: for asking where they stand sideways at many zooms, which the rows take most of the time of */
   xOnly?: boolean;
+  /** the compact scale with room for the cards, as it was when the places of 1.0.1 were taken over. The cards stand by that then */
+  wide?: boolean;
+  /** the rows in the compact scale, when they are known: they are the same at every zoom */
+  rows?: Rows;
   /** cards without a date that stood on the right side of the cards they are connected with: one that no longer does goes there */
   stoodRight?: Set<string>;
   /** by hand: the room on the line as it was when connections last changed. Without it, it is worked out from the connections */
   room?: Room[];
+}
+
+/** The compact scale: all cards in the order of time, and the row of each. */
+export interface Rows {
+  order: string[];
+  lanes: Map<string, number>;
 }
 
 export interface LayoutResult {
@@ -193,6 +192,10 @@ export interface LayoutResult {
   scale: TimeScale;
   /** the cards stand at the places of free placement (`shownLayout`) */
   free?: true;
+  /** in the compact scale: all cards in the order of time, which is the same at every zoom */
+  order?: string[];
+  /** how many rows there is height for, when cards are shown side by side */
+  fits?: number;
 }
 
 export function laneToY(lane: number, axisHalf = AXIS_HALF): number {
@@ -532,13 +535,42 @@ function placeLanes(
   return lanes;
 }
 
+/** the closest zoom there is: the order of time is told there, where a place beside a card is hardly any time away from it */
+const CLOSEST = 300;
+
+/** Does a card keep its own spot? See `held` in `layoutTimeline`. */
+const holds = ({ graph, manual, autoLayout }: LayoutInput, id: string) =>
+  !!manual[id] && (!autoLayout || !!manual[id].pinned || (!graph.preds.get(id)!.length && !graph.succs.get(id)!.length));
+
+/**
+ * The rows of the compact scale. They don't depend on the zoom: the cards are taken in the order of time, each with room for itself, so
+ * close dates send no card out of the row of its line.
+ */
+export function rowsOf(input: LayoutInput): Rows {
+  const { graph } = input;
+  const topo = topoOrder(graph);
+  const nth = new Map(topo.map((id, i) => [id, i]));
+  const { pos } = layoutTimeline({ ...input, scaleMode: 'true', pxPerDay: CLOSEST, xOnly: true });
+  const order = [...topo].sort((a, b) => pos.get(a)!.own - pos.get(b)!.own || nth.get(a)! - nth.get(b)!);
+  const rank = new Map(order.map((id, i) => [id, i]));
+  const lanes = placeLanes(
+    graph, topo, new Map(order.map((id, i) => [id, i * MIN_DATED_GAP_PX])), (id) => (holds(input, id) ? input.manual[id].lane : null), input.axisAlign ?? 'middle',
+    (p, id) => rank.get(p)! > rank.get(id)!, () => false, (id) => input.autoLayout && !!input.manual[id]?.pinned,
+  );
+  return { order, lanes };
+}
+
 export function layoutTimeline(input: LayoutInput): LayoutResult {
   const { graph, dayOf, pxPerDay, autoLayout, manual } = input;
   const align: AxisAlign = input.axisAlign ?? 'middle';
   const order = topoOrder(graph);
   const days = graph.ids.map(dayOf).filter((d): d is number => d !== null);
   const room = (!autoLayout && !input.asBefore && Array.isArray(input.room) && input.room) || roomNeeds(graph, order, dayOf).map((n) => n.room);
-  const scale = makeTimeScale(days, pxPerDay, input.scaleMode ?? 'compact', roomWidths(room, dayOf));
+  const mode = input.scaleMode ?? 'compact';
+  const wide = mode === 'room' || !!input.wide || !!input.asBefore;
+  /** the cards are at their own places here, and `sideBySide` shows them beside those */
+  const rows = mode === 'compact' && !wide ? (input.rows ?? rowsOf(input)) : null;
+  const scale = makeTimeScale(days, pxPerDay, mode, roomWidths(room, dayOf), wide);
   const axisHalf = input.axisHalf ?? AXIS_HALF;
   const originDay = scale.originDay;
   const hasDates = days.length > 0;
@@ -548,11 +580,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   // auto mode the entries excluded from auto-arrange (pinned) plus loose, unconnected
   // entries that were put somewhere on purpose.
   const isLoose = (id: string) => !graph.preds.get(id)!.length && !graph.succs.get(id)!.length;
-  const held = (id: string) => {
-    const m = manual[id];
-    if (!m) return false;
-    return !autoLayout || !!m.pinned || isLoose(id);
-  };
+  const held = (id: string) => holds(input, id);
 
   if (!input.asBefore) {
     const loose = graph.ids.filter((id) => dayOf(id) === null && isLoose(id) && !held(id));
@@ -596,7 +624,11 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     push.set(id, dateX.get(id) ?? (away(id) ? from - MIN_ORDER_GAP : from));
   }
 
-  if (input.asBefore) placeAsBefore();
+  if (rows) {
+    keepInOrder(rows);
+    for (const id of order) xs.set(id, own.get(id)!);
+    for (const id of dateX.keys()) dateX.set(id, autoX.get(id)!);
+  } else if (input.asBefore) placeAsBefore();
   else for (const id of order) xs.set(id, place(id));
 
   function place(id: string): number {
@@ -640,6 +672,28 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     return lo > -Infinity ? lo + STEP_PX : hi - STEP_PX;
   }
 
+  /**
+   * A card that has no saved place stands a step beside another one, which is many years far out. Where that is past the next card of its
+   * row, such cards share the way between the two that they stand between. The row of loose cards has its own places.
+   */
+  function keepInOrder({ order: all, lanes }: Rows) {
+    const byRow = new Map<number, string[]>();
+    for (const id of all) if (held(id) || !isLoose(id) || dayOf(id) !== null) byRow.set(lanes.get(id)!, [...(byRow.get(lanes.get(id)!) ?? []), id]);
+    const free = (id: string) => dayOf(id) === null && (!held(id) || moved.has(id));
+    for (const row of byRow.values())
+      for (let i = 0; i < row.length; i++) {
+        if (!free(row[i])) continue;
+        let end = i;
+        while (end < row.length && free(row[end])) end++;
+        const [from, to] = [i ? own.get(row[i - 1])! : null, end < row.length ? own.get(row[end])! : null];
+        const between = row.slice(i, end);
+        const past = between.some((id) => (from !== null && own.get(id)! < from) || (to !== null && own.get(id)! > to));
+        if (past && from !== null && to !== null) between.forEach((id, n) => own.set(id, from + ((to - from) * (n + 1)) / (between.length + 1)));
+        else if (past) between.forEach((id, n) => own.set(id, from !== null ? from + (n + 1) * STEP_PX : to! - (between.length - n) * STEP_PX));
+        i = end;
+      }
+  }
+
   /** Up to 1.0.1 a card was never left of one before it, whatever its place or its date. */
   function placeAsBefore() {
     for (const id of order) {
@@ -665,7 +719,7 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
   const stepped = (id: string) => placed(id) && Math.abs(xs.get(id)! - own.get(id)!) > 0.5;
   // Of two cards placed by hand one stands at its place and one stepped aside, and at their places they would not cover each other.
   const byStep = (a: string, b: string) => placed(a) && placed(b) && stepped(a) !== stepped(b) && Math.abs(own.get(a)! - own.get(b)!) >= CARD_W + 8;
-  const lanes = input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align, input.asBefore ? () => false : back, byStep, input.asBefore ? () => false : pinned);
+  const lanes = rows ? rows.lanes : input.xOnly ? new Map(order.map((id) => [id, 0])) : placeLanes(graph, order, xs, (id) => (held(id) ? manual[id].lane : null), align, input.asBefore ? () => false : back, byStep, input.asBefore ? () => false : pinned);
 
   const pos = new Map<string, NodePos>();
   for (const id of order) {
@@ -677,5 +731,5 @@ export function layoutTimeline(input: LayoutInput): LayoutResult {
     if (stepped(id)) node.stepped = true;
     pos.set(id, node);
   }
-  return { pos, originDay, hasDates, scale };
+  return { pos, originDay, hasDates, scale, ...(rows ? { order: rows.order } : {}) };
 }

@@ -90,66 +90,6 @@ export function scalesOf(eng: CalendarEngine, min: number, max: number): ScaleSt
 /** The pixels per day on the screen that a jump to a scale aims at: well inside it. */
 export const scaleAim = ({ from, to }: ScaleStop) => Math.min(Math.sqrt(from * to), from * 1.5);
 
-/**
- * A zoom at which a line that is read by its zoom (the true scale, and Room for the lines) shows the level that `shown` pixels per day
- * on the screen name: `now` when that does already, else where a jump to it goes. `view`: the zoom of the view itself.
- */
-export function zoomOfLevel(eng: CalendarEngine, now: number, shown: number, view: number, min: number, max: number): number {
-  const name = chooseTickScale(eng, shown).description;
-  if (chooseTickScale(eng, now * view).description === name) return now;
-  const stop = scalesOf(eng, min * view, max * view).find((s) => s.name === name);
-  return stop ? Math.min(max, Math.max(min, scaleAim(stop) / view)) : now;
-}
-
-/** How many zooms, evenly apart between the closest and the widest, `zoomForScale` looks at before it narrows down. */
-const LOOKS = 60;
-
-const fits = (v: number, stop: ScaleStop) => v >= stop.from && v <= stop.to;
-const looks = (min: number, max: number) => Array.from({ length: LOOKS + 1 }, (_, i) => (i === LOOKS ? max : min * (max / min) ** (i / LOOKS)));
-
-/** Has `zoomForScale` a zoom? The same answer, without narrowing it down when one of the looks already has the scale. */
-export const hasZoom = (at: (zoom: number) => number, stop: ScaleStop, min: number, max: number) =>
-  looks(min, max).some((zoom) => fits(at(zoom), stop)) || zoomForScale(at, stop, min, max) !== null;
-
-/**
- * A zoom between `min` and `max` at which a place on the line has the scale `stop`, or null when the compact scale has none there.
- * `at` gives the pixels per day on the screen at that place for a zoom. It can fall when the zoom grows: a place that goes with a
- * card, such as its middle, can pass from a short stretch into a long one. So a zoom is only returned when `at` is in the scale there.
- * Of the zooms that will do, it takes the largest that is not past the aim: where a stretch stays as narrow as it can be, the rest is
- * not zoomed out for nothing. A range of zooms that lies wholly between two looks and on one side of the scale is not seen.
- */
-export function zoomForScale(at: (zoom: number) => number, stop: ScaleStop, min: number, max: number): number | null {
-  const zooms = looks(min, max);
-  const values = zooms.map(at);
-  const aim = Math.max(scaleAim(stop), values[0]);
-  /** between a zoom that is not past `goal` and one that is, or the other way round */
-  const narrow = (low: number, high: number, goal: number) => {
-    const rising = at(low) <= goal;
-    for (let i = 0; i < 30; i++) {
-      const mid = Math.sqrt(low * high);
-      if (at(mid) <= goal * (1 + 1e-9) === rising) low = mid;
-      else high = mid;
-    }
-    return rising ? low : high;
-  };
-  let last = values.length - 1;
-  while (last >= 0 && values[last] > aim) last--;
-  if (last >= 0) {
-    const zoom = last === LOOKS ? max : narrow(zooms[last], zooms[last + 1], aim);
-    if (fits(at(zoom), stop)) return zoom;
-  }
-  const off = (i: number) => Math.abs(Math.log(values[i] / aim));
-  const [best] = zooms.map((_, i) => i).filter((i) => fits(values[i], stop)).sort((i, j) => off(i) - off(j));
-  if (best !== undefined) return zooms[best];
-  for (let i = 0; i < LOOKS; i++) {
-    const [a, b] = [values[i], values[i + 1]];
-    if (Math.min(a, b) > stop.to || Math.max(a, b) < stop.from) continue; // the scale is not between these two
-    const zoom = narrow(zooms[i], zooms[i + 1], aim);
-    if (fits(at(zoom), stop)) return zoom;
-  }
-  return null;
-}
-
 /** Ticks covering [fromDay, toDay] of the shared day count, in calendar `id`. */
 export function generateTicks(sys: CalSystem, id: string, fromDay: number, toDay: number, scale: TickScale, max = 400): Tick[] {
   const eng = sys.engine(id);

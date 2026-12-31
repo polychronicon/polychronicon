@@ -1,9 +1,9 @@
-// How far the compact scale zooms out: to where every stretch between two dates is as narrow as the cards allow. Further out only the
-// axis outside the dates changes. docs/handover/2026-12-30-zoom-limit.md
+// How far the compact scale zooms out: to where the cards stand as close as they can, and at least to the widest level that a jump goes to.
+// Further out nothing changes that could be seen. docs/designs/compact-side-by-side.md
 import { CARD_W, type LayoutResult } from './layout';
 
 export interface ZoomInput {
-  /** the layout at so many pixels per day, in the compact scale */
+  /** the layout at so many pixels per day */
   layoutAt: (px: number) => LayoutResult;
   /** the widest zoom out and in that there are */
   min: number;
@@ -32,32 +32,36 @@ function widthAt({ layoutAt }: ZoomInput, px: number): number {
   return xs.length ? Math.max(...xs) + CARD_W - Math.min(...xs) : 0;
 }
 
-/** The limit, one and the same number for the wheel and for "Fit". */
-const limitOf = ({ min, max }: ZoomInput, at: (px: number) => boolean) => last(min, max, at);
-
-/**
- * The zoom after a step from `now`; `zoom` is the step. Out, it stops at the limit, and from there or beyond it nothing happens. In,
- * from beyond the limit, it counts from the limit. Where no zoom changes anything between the dates, as with one date, there is no limit.
- */
-export function zoomStep(input: ZoomInput, now: number, zoom: (px: number) => number): number {
-  const want = zoom(now);
-  const at = narrowest(input);
-  if (!at(want) || at(input.max)) return want;
-  // at the limit or beyond it: known without looking for it, which would take many layouts for each step of a trackpad
-  if (want <= now && at(now)) return now;
-  const limit = limitOf(input, at);
-  return want > now ? zoom(limit) : Math.max(want, limit); // `now` is further in than the limit here
+/** Do the cards stand as close as they can at `px`? The last bit of the way, which hardly shows, takes many steps, and is left out. */
+function closest(input: ZoomInput): (px: number) => boolean {
+  const floor = widthAt(input, input.min) * 1.02;
+  return (px) => widthAt(input, px) <= floor;
 }
 
 /**
- * The zoom for "Fit": `now`, or as far out as it takes for all cards to be within `width` (in the timeline's own units), but not
- * beyond the limit.
+ * The zoom after a step from `now` in the compact scale; `zoom` is the step. `widest`: the zoom of the widest level that a jump goes to.
+ * Out, it stops there, or later when the cards still come closer. From there or beyond it nothing happens. In, from beyond the limit, it
+ * counts from the limit.
+ */
+export function zoomStep(input: ZoomInput, widest: number, now: number, zoom: (px: number) => number): number {
+  const want = zoom(now);
+  if (Math.min(want, now) >= widest) return want;
+  const close = closest(input);
+  // at the limit or beyond it: known without looking for it, which would take many layouts for each step of a trackpad
+  if (!close(now)) return want >= now || !close(want) ? want : Math.min(widest, last(want, now, close));
+  if (want <= now) return now > widest ? Math.max(want, widest) : now;
+  return zoom(Math.min(widest, close(input.max) ? input.max : last(now, input.max, close)));
+}
+
+/**
+ * The zoom for "Fit" in the compact scale: `now`, or as far out as it takes for all cards to be within `width` (in the timeline's own
+ * units), but not further than they come closer.
  */
 export function zoomToShow(input: ZoomInput, now: number, width: number): number {
   const wide = (px: number) => widthAt(input, px);
-  const at = narrowest(input);
-  if (wide(now) <= width || at(now)) return now;
-  const limit = limitOf(input, at);
+  const close = closest(input);
+  if (wide(now) <= width || close(now)) return now;
+  const limit = last(input.min, now, close);
   return wide(limit) > width ? limit : last(limit, now, (px) => wide(px) <= width);
 }
 
@@ -69,6 +73,6 @@ export function zoomToShow(input: ZoomInput, now: number, width: number): number
 export function zoomToWidth(input: ZoomInput, width: number): number | null {
   const at = narrowest(input);
   if (at(input.max)) return null;
-  const limit = limitOf(input, at);
+  const limit = last(input.min, input.max, at);
   return widthAt(input, limit) > width ? limit : last(limit, input.max, (px) => widthAt(input, px) <= width);
 }

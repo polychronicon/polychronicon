@@ -1,11 +1,86 @@
 // Compact: cards that have no room at their dates stand side by side: docs/designs/compact-side-by-side.md
 //
 // What is worked out here is only drawn, and never saved. `own` of a card is its place on the line, and `x` is where it is shown.
-import { type AxisAlign, CARD_W, clampLane, H_GAP, type LayoutResult, type NodePos, placeAt, STEP_PX, yToLane } from './layout';
+import type { Graph } from './graph';
+import { type AxisAlign, AXIS_HALF, CARD_H, CARD_W, clampLane, H_GAP, type LayoutResult, laneToY, MIN_DATED_GAP_PX, MIN_ORDER_GAP, type NodePos, placeAt, ROW_H, STEP_PX, yToLane } from './layout';
 import type { ManualPos } from './model';
 
 /** Does the layout show cards beside their own places? */
 export const isSideBySide = (l: LayoutResult) => l.scale.mode === 'compact' && !l.free;
+
+/** How many rows of cards fit in `height`, which is without the line of years and what is beside it. At least one. */
+export const rowsIn = (height: number) => Math.max(1, Math.floor((height + ROW_H - CARD_H) / ROW_H));
+
+/** the number of rows above and below the line, up to the outermost card */
+const extent = (lanes: number[]) => ({ above: Math.max(0, ...lanes.map((n) => -n)), below: Math.max(0, ...lanes.map((n) => n + 1)) });
+
+/** Cards at least as far apart as they are wide, in the order they have, with the smallest sum of the squared distances to where they want to be. */
+function spread(want: number[]): number[] {
+  // Cards that are too close form a group, which stands around the middle of their places.
+  const groups: { sum: number; n: number }[] = [];
+  const mean = (g: { sum: number; n: number }) => g.sum / g.n;
+  want.forEach((w, i) => {
+    let g = { sum: w - i * MIN_DATED_GAP_PX, n: 1 };
+    while (groups.length && mean(groups[groups.length - 1]) > mean(g)) {
+      const before = groups.pop()!;
+      g = { sum: before.sum + g.sum, n: before.n + g.n };
+    }
+    groups.push(g);
+  });
+  return groups.flatMap((g) => Array<number>(g.n).fill(mean(g))).map((x, i) => x + i * MIN_DATED_GAP_PX);
+}
+
+/**
+ * The layout with its cards side by side where they have no room at their places, as it is shown. `fits`: how many rows there is height for.
+ * When there are more, the outermost row of the side with more of them is shown with the next one, until they fit.
+ */
+export function sideBySide(l: LayoutResult, graph: Graph, axisHalf = AXIS_HALF, fits?: number): LayoutResult {
+  const order = l.order!;
+  const { above, below } = extent([...l.pos.values()].map((q) => q.lane));
+  let [up, down] = [above, below];
+  // one row on each side of the line stays
+  if (fits !== undefined) while (up + down > fits && Math.max(up, down) > 1) up > down ? up-- : down--;
+  const lane = (id: string) => Math.max(-up, Math.min(down - 1, l.pos.get(id)!.lane));
+
+  const rows = new Map<number, string[]>();
+  for (const id of order) {
+    if (!rows.has(lane(id))) rows.set(lane(id), []);
+    rows.get(lane(id))!.push(id);
+  }
+  // what has to be left of a card, and by how much: the one before it in its row, and those that it follows
+  const before = new Map<string, [string, number][]>(order.map((id) => [id, []]));
+  const right = new Map<string, number>();
+  for (const row of rows.values())
+    spread(row.map((id) => l.pos.get(id)!.own)).forEach((x, i) => {
+      right.set(row[i], x);
+      if (i) before.get(row[i])!.push([row[i - 1], MIN_DATED_GAP_PX]);
+    });
+  const nth = new Map(order.map((id, i) => [id, i]));
+  for (const id of order) for (const p of graph.preds.get(id)!) if (nth.get(p)! < nth.get(id)!) before.get(id)!.push([p, MIN_ORDER_GAP]);
+
+  // Across rows: once only to the right, once only to the left. Both keep all distances, and so does the middle of the two.
+  const left = new Map(right);
+  for (const id of order) right.set(id, Math.max(right.get(id)!, ...before.get(id)!.map(([p, gap]) => right.get(p)! + gap)));
+  for (const id of [...order].reverse()) for (const [p, gap] of before.get(id)!) left.set(p, Math.min(left.get(p)!, left.get(id)! - gap));
+
+  const pos = new Map<string, NodePos>();
+  for (const [id, q] of l.pos) {
+    const n = lane(id);
+    pos.set(id, { ...q, x: (right.get(id)! + left.get(id)!) / 2, y: laneToY(n, axisHalf), lane: n, ...(n === q.lane ? {} : { ownLane: q.lane }) });
+  }
+  return { ...l, pos, ...(fits === undefined ? {} : { fits }) };
+}
+
+/**
+ * The row for something that is dropped at the height `y`. Side by side it is one that is shown: further out than the last one that fits
+ * it would be in that one anyway.
+ */
+export function rowAt(l: LayoutResult, y: number, align: AxisAlign, axisHalf: number, without: Set<string> = new Set()): number {
+  const row = clampLane(yToLane(y, axisHalf), align);
+  if (!isSideBySide(l) || l.fits === undefined) return row;
+  const { above, below } = extent([...l.pos].flatMap(([id, q]) => (without.has(id) ? [] : [q.lane])));
+  return row < 0 ? Math.max(row, -Math.max(1, above, l.fits - below)) : Math.min(row, Math.max(1, below, l.fits - above) - 1);
+}
 
 const offItsDate = (q: NodePos) => q.wrong?.kind === 'date';
 
@@ -74,8 +149,10 @@ export function placesOfDrop(l: LayoutResult, manual: Record<string, ManualPos>,
   for (const { id, x, y, offDate, still } of moves) {
     const was = l.pos.get(id);
     const m = manual[id];
-    const row = clampLane(yToLane(y, axisHalf), align);
-    const lane = was?.ownLane !== undefined && row === was.lane ? was.ownLane : row; // only shown in this row, so it keeps its own
+    const row = rowAt(l, y, align, axisHalf, dragged);
+    // only shown in this row, or pulled further out than there is one: it keeps its own
+    const own = was?.ownLane;
+    const lane = own !== undefined && own < 0 === row < 0 && (row === was!.lane || Math.abs(clampLane(yToLane(y, axisHalf), align)) > Math.abs(row)) ? own : row;
     // not moved sideways: the place it has, to the last digit
     const at =
       still && was

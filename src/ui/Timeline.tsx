@@ -53,8 +53,8 @@ interface Props {
   /** the point of a connection was dropped onto a card */
   onPutBetween: (linkId: string, id: string) => void;
   onMoveMany: (moves: Move[]) => void;
-  /** `zoom` gets the pixels per day as they are now, and returns the new ones */
-  onZoomTime: (zoom: (pxPerDay: number) => number, screenX: number) => void;
+  /** `zoom` gets the pixels per day as they are now, and returns the new ones; `at`: the pointer on the timeline */
+  onZoomTime: (zoom: (pxPerDay: number) => number, at: { x: number; y: number }) => void;
   /** the badge with the scale was clicked; `scale` is what it says */
   onScaleMenu: (scale: string, client: { x: number; y: number }) => void;
   onCreateAt: (x: number, y: number) => void;
@@ -169,7 +169,7 @@ export function Timeline(props: Props) {
         });
         return;
       }
-      props.onZoomTime((px) => Math.min(MAX_PX, Math.max(MIN_PX, px * factor)), cx);
+      props.onZoomTime((px) => Math.min(MAX_PX, Math.max(MIN_PX, px * factor)), { x: cx, y: cy });
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -457,7 +457,7 @@ export function Timeline(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, project, drag, drag?.kind === 'cards' && viewport, props.signs]);
 
-  // ---- axis ticks (screen space). With the compact scale every stretch between two
+  // ---- axis ticks (screen space). With the compact scale a shortened stretch between two
   // dates has its own density, so ticks are chosen per stretch.
   const ts = layout.scale;
   const sys = systemOf(project);
@@ -514,19 +514,18 @@ export function Timeline(props: Props) {
       }
       if (dTo > last.d1) regions.push({ d0: Math.max(last.d1, dFrom), d1: dTo, px: ts.pxPerDay });
     }
-    // Where the whole line is read by its zoom, no stretch gets finer marks than that, however wide it is. Stretches beside each
-    // other that are read alike are marked in one go.
-    const level = ts.level;
-    if (level !== null)
-      for (let i = 0; i < regions.length; i++) {
-        const r = regions[i];
-        if (r.px > level * (1 - 1e-6)) r.px = level;
-        const before = regions[i - 1];
-        if (before && before.px === r.px && before.d1 >= r.d0) {
-          before.d1 = Math.max(before.d1, r.d1);
-          regions.splice(i--, 1);
-        }
+    // The whole line is read by its zoom: no stretch gets finer marks than that, however wide it is. Stretches beside each other that
+    // are read alike are marked in one go.
+    const level = ts.pxPerDay;
+    for (let i = 0; i < regions.length; i++) {
+      const r = regions[i];
+      if (r.px > level * (1 - 1e-6)) r.px = level;
+      const before = regions[i - 1];
+      if (before && before.px === r.px && before.d1 >= r.d0) {
+        before.d1 = Math.max(before.d1, r.d1);
+        regions.splice(i--, 1);
       }
+    }
     const seen = new Set<number>();
     for (const r of regions) {
       if (!(r.d1 > r.d0)) continue;
@@ -553,8 +552,7 @@ export function Timeline(props: Props) {
   const sticky = align !== 'middle' && !free;
   const axisY = align === 'top' ? AXIS_EDGE : align === 'bottom' ? size.h - AXIS_EDGE : free ? Math.max(AXIS_EDGE, Math.min(size.h - AXIS_EDGE, viewport.y)) : viewport.y;
   const labelBelow = align === 'bottom';
-  const centerDay = ts.xToDay((size.w / 2 - lineX) / vs);
-  const scaleInfo = chooseTickScale(cal, (ts.level ?? ts.localPx(centerDay)) * vs);
+  const scaleInfo = chooseTickScale(cal, ts.pxPerDay * vs);
 
   // Thin out labels that would overlap each other. All stand on the counted stretch: the first and the last can reach past its
   // end, and the "undated" markers make way for them.
