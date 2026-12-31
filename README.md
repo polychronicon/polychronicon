@@ -68,7 +68,7 @@ To work on the app, begin with `CLAUDE.md` and `docs/INDEX.md`: the rules, and a
 - Scroll to zoom through time, Ctrl+scroll to zoom the view, drag empty space to pan, F to fit.
 - The **View** menu of the timeline's toolbar holds the choices of placement, scale and time axis, and ticks what is on.
 - **Compact** squeezes long empty stretches of history (the axis shows how much time each
-  squeezed gap covers); **True scale** keeps time strictly proportional.
+  squeezed gap covers), and cards that are close in time stand side by side, each with a faint line to its date; **True scale** keeps time strictly proportional.
 - Drag a card to place it. A dated card that is dragged away from its date gets an orange sign, and
   **Back to its date** in the side panel or the right-click menu returns it. **Re-arrange** tidies up all cards.
 - Turn **Auto-arrange** on to let the app place the cards.

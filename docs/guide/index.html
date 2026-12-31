@@ -251,17 +251,30 @@
       <tr><td>Move the view sideways only</td><td>Drag with the middle mouse button. It goes up and down only when there are more cards than fit, or some are out of sight, and never past the highest or lowest card.</td></tr>
       <tr><td>Zoom through time, from centuries to days</td><td>Scroll</td></tr>
       <tr><td><a href="#jump">Jump to a scale</a></td><td>Click the scale at the bottom left, or <b>View</b> at the top, then choose one</td></tr>
+      <tr><td><a href="#compact">See where a card belongs that has no room at its date</a></td><td>Follow the faint line from the card to the time axis</td></tr>
       <tr><td><a href="#room">Give the lines between close cards room</a></td><td>Click <b>View</b> at the top, or the scale at the bottom left, then <b>Room for the lines</b></td></tr>
       <tr><td>Make everything larger or smaller</td><td><kbd>Ctrl+scroll</kbd><span class="mac" hidden> or pinch</span></td></tr>
       <tr><td>Go back to the start of the story</td><td><kbd>F</kbd> or the <b>Fit</b> button. A short story fits on the screen as a whole. In the compact view, Fit also zooms out through time if the cards need that.</td></tr>
       <tr><td>Find one card</td><td>Click <b>Entries</b>, then the title</td></tr>
     </table>
     <h3 id="jump">Jumping to a scale</h3>
-    <p>The box at the bottom left says what scale the time axis has in the middle of the view, such as <b>Years</b> or <b>Centuries · compact</b>. Click it to go straight to another one: days, months, years, decades, centuries and so on. The list shows the scales of the calendar that you are viewing, and ticks the present one. The <a href="#view">View menu</a> ends with the same list.</p>
+    <p>The box at the bottom left says what scale the time axis has, such as <b>Years</b> or <b>Centuries · compact</b>. Click it to go straight to another one: days, months, years, decades, centuries and so on. The list shows the scales of the calendar that you are viewing, and ticks the present one. The <a href="#view">View menu</a> ends with the same list.</p>
     <ul>
       <li>The card that is nearest to the middle of the view comes to the middle, also when it is out of sight, so a jump never ends on an empty stretch. It keeps its height, unless it has to move up or down to be in view. A selected card does not count more than another. Choosing the scale that is ticked brings the nearest card to the middle too.</li>
-      <li>The compact view can't show every scale everywhere: it squeezes long empty times and keeps close cards apart. Such a scale says <b>in true scale</b> in the list, and choosing it switches to <b>True scale</b>. Choose <b>Compact</b> in the View menu to go back. <b>True scale</b> and <b>Room for the lines</b> show every scale, and a jump keeps whichever of the two is on.</li>
+      <li>Every scale can be had in <b>Compact</b>, <b>True scale</b> and <b>Room for the lines</b>. A jump keeps the view that is on, and choosing another view keeps the scale.</li>
+      <li>The scale is saved with the project, so it is the same when you open the project again.</li>
       <li>In <a href="#free">free placement</a> only the time axis changes, and the cards stand still.</li>
+    </ul>
+    <h3 id="compact">Compact: cards side by side</h3>
+    <p>In <b>Compact</b> the time axis shows time only, and makes no room for cards. Cards that don't fit at their dates stand side by side in their row, in the order of time. A <b>faint line</b> goes from each of them to its exact date on the axis.</p>
+    <figure><img src="images/compact.png" alt="Cards side by side in the compact view at centuries, each with a faint line to its date on the time axis" width="1100" height="260"></figure>
+    <ul>
+      <li>Put the pointer on a card, or select it, to see its faint line better. When you zoom in and the card has room at its date, it stands there and the line is gone.</li>
+      <li>A faint line is no connection: it has no arrow, and you can't click it. Cards without a date have none.</li>
+      <li>Zooming and scrolling move no card for good. Each keeps its date, or the place that you gave it, and is back there when there is room.</li>
+      <li>You can drop a card between two others in a row of cards. It then belongs between them in time as well, and the others make way on the screen. Their own places stay as they are.</li>
+      <li>When there are more rows than fit in the window, the outermost row is shown together with the next one. In a higher window it is back.</li>
+      <li>Zooming in or out keeps the card at the pointer where it is, if it stands beside its date. Otherwise the date at the pointer stays.</li>
     </ul>
     <h3 id="room">Room for the lines</h3>
     <p>When two connected cards are very close, the line between them has to bend round. <b>Room for the lines</b> is a third view, beside <b>Compact</b> and <b>True scale</b>: every stretch of time keeps its true length, except that two dates are never closer than a card needs. It stays on until you choose another view, and it is saved with the project.</p>
@@ -280,8 +293,8 @@
       <li>The menu stays open, so that you can set several things. <kbd>Esc</kbd>, a click elsewhere or <b>View</b> again closes it. A jump to a scale closes it too.</li>
       <li>What has no effect now is grey, and says why.</li>
       <li>With the keyboard: go to <b>View</b> with <kbd>Tab</kbd> and press <kbd>Enter</kbd>. The arrow keys move through the menu, <kbd>Enter</kbd> or <kbd>Space</kbd> chooses, and <kbd>Tab</kbd> or <kbd>Esc</kbd> leaves it.</li>
-      <li><b>Compact</b> squeezes long empty times together, and says on the time axis how much time each such stretch covers. <b>True scale</b> gives every year the same width. <b><a href="#room">Room for the lines</a></b> does too, but never draws two dates closer than a card needs. Choosing a view brings the card nearest to the middle of the view to the middle, like <a href="#jump">jumping to a scale</a>. Choosing <b>True scale</b> or <b>Room for the lines</b> keeps the scale that the box at the bottom left names. In free placement the cards stand still.</li>
-      <li>In the <b>Compact</b> view, zooming out through time stops when every stretch between two dates is as short as the cards allow.</li>
+      <li><b>Compact</b> squeezes long empty times together, and says on the time axis how much time each such stretch covers. <a href="#compact">Close cards stand side by side</a>. <b>True scale</b> gives every year the same width. <b><a href="#room">Room for the lines</a></b> does too, but never draws two dates closer than a card needs. Choosing a view brings the card nearest to the middle of the view to the middle, like <a href="#jump">jumping to a scale</a>. It keeps the scale that the box at the bottom left names. In free placement the cards stand still.</li>
+      <li>In the <b>Compact</b> view, zooming out through time stops at the widest scale in the list, or further out when the cards still come closer there.</li>
       <li>When you add, change or take away a date, the cards you are looking at stay where they are on the screen.</li>
       <li><b>Axis top</b>, <b>Middle</b> and <b>Bottom</b> choose where the time axis runs.</li>
     </ul>

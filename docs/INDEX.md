@@ -356,12 +356,17 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
     `docs/handover/2026-12-29-quick-zoom.md`
 *   **The drawing starts at the earliest date.** A layout effect in `App.tsx` moves the view along when dates change (`keepInPlace`), not on zoom or on switching the scale: those move it themselves.
     Which labels the axis writes is `labelsShown` (`cal/ticks.ts`). Open points for the author and faults left: `docs/handover/2026-12-29-compact-view.md`
-*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `zoomForScale` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). The three views follow the levels. The card nearest to the middle, selected or not, in view or not, comes to the middle (`scaleAnchor`,
-    `zoomTo`; also "Compact" and "True scale"; decided on 30 December 2026, no shortcut keys); where the compact scale can't show a scale, the view goes to the true scale. `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet, and for cards that are drawn wrong far out in the true scale
-*   **Room for the lines** is a third scale mode (`scaleMode: 'room'`, `layout.ts`): true lengths, but two dates never closer than a card, and rooms for cards without a date as in Compact. So a question about
-    `scaleMode` has three answers: what is not `'true'` makes room, and what is not `'compact'` has one level for the whole line (`TimeScale.level`; null in Compact). The axis shows no finer marks than that
+*   **Jumping to a scale** is a list that the badge at the bottom left opens (`scalesOf`, `scaleAim` in `cal/ticks.ts`, `jumpToScale` in `App.tsx`). The three views follow the levels. The card nearest to the middle, selected or not, in view or not, comes to the middle (`scaleAnchor`,
+    `zoomTo`; also "Compact" and "True scale"; decided on 30 December 2026, no shortcut keys). `docs/handover/2026-12-30-jump-to-scale.md`, also for the small choices, not seen by the author yet, and for cards that are drawn wrong far out in the true scale
+*   **Compact: the line of years makes no room; cards without room stand side by side,** with a faint line to their dates (`core/sideBySide.ts`). Decided on 31 December 2026. **What writes a place asks `layoutOf` (own places, `own`), what draws asks `shownLayout` (`x`):**
+    a drawn place that is saved moves a card for good, without a word. A spot of a drop goes through `placesOfDrop` or `placeOfSpot`. Rows do not depend on the zoom (`rowsOf`); rows that don't fit in the window are drawn with the next one (`fits`, `ownLane`).
+    `docs/handover/2026-12-31-compact-side-by-side.md`, also for the choices not seen by the author yet; the reasons are in `docs/designs/compact-side-by-side.md`
+*   **The date of a card is at its left edge** on the line of years, not at its middle.
+*   **The level** is the zoom through time (`view.pxPerDay`) with the zoom of the whole view (`view.zoom`), in all three views, for the whole line. Both are saved, and neither is a difference between two files. A project without `zoom` is fitted when it opens.
+*   **Room for the lines** is a third scale mode (`scaleMode: 'room'`, `layout.ts`): true lengths, but two dates never closer than a card, and rooms for cards without a date. It is the only view that makes room (`wide`). The axis shows no finer marks than the
     level, and the badge names it. It has no limit for zooming out. `docs/handover/2026-12-31-room-view.md`
-*   **The compact scale zooms out only to where every stretch between dates is as narrow as the cards allow** (`core/zoomLimit.ts`), by the wheel and by "Fit". A new way of zooming time out goes through `zoomStep`. The fit at opening never zooms there. `docs/handover/2026-12-30-zoom-limit.md`, also for the choices not seen by the author yet
+*   **The compact scale zooms out to the widest level, or further when its cards still come closer there** (`core/zoomLimit.ts`), by the wheel; "Fit" zooms out only as far as the cards need. A new way of zooming time out goes through `zoomStep`. The fit at opening never zooms there.
+    `docs/handover/2026-12-30-zoom-limit.md` has the limit as it was before
 *   Style rules win over attributes in a drawing (SVG): set `text-anchor` with inline `style`.
 *   Text in a drawing (SVG) does not wrap. The line "No dates yet" of a project without dates does, so it is a `foreignObject` with room for
     two lines between the axis and the edge: a longer text there needs more. The last step of `e2e-organise` checks it in an empty project,
@@ -401,6 +406,8 @@ All of it: `docs/handover/2026-12-26-scrollbars-wrapping-logo.md`
 
 ### Tests
 
+*   **`mouse.wheel` goes further than asked on a screen with display scaling** (1.25 times at 125%), which shows over long ways. `slideTo` in `scripts/testFolder.mjs` moves the timeline until a card is where a check wants it; `toLevel` jumps to a level.
+    In Compact a card can stand beside its date, so a check that needs it at its date goes to a level that is close enough
 *   `e2e-view-menu` is a suite of its own: the View menu of the toolbar, and how many rows the toolbar has. A test opens the menu (`view-menu`) before it uses a choice.
 *   Commands, the parts of `e2e-novel`, and times: H "Commands"
 *   `e2e-mistakes` is a suite of its own: the signs, the list, "meant", and a calendar with a fault. `e2e-fields` tries every way out of a field in which something was typed, and `e2e-damaged` works in a project with damaged files. The sign on a card waits until the fields

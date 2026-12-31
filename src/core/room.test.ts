@@ -35,17 +35,11 @@ describe('room for the lines', () => {
     expect(widths([0, 300, 900], 1, 'compact')[1]).toBeLessThan(600); // the compact scale shortens it
   });
 
-  it('makes the room for cards without a date, as the compact scale does', () => {
+  it('makes the room for cards without a date, which the other views do not', () => {
     const rooms = new Map([['0|10', 900]]);
     expect(widths([0, 10], 1, 'room', rooms)).toEqual([900]);
-    expect(widths([0, 10], 1, 'compact', rooms)).toEqual([900]);
+    expect(widths([0, 10], 1, 'compact', rooms)).toEqual([10]);
     expect(widths([0, 10], 1, 'true', rooms)).toEqual([]);
-  });
-
-  it('tells by which zoom the line is read: the whole line by one, but in the compact scale every stretch by its own', () => {
-    expect(makeTimeScale([0, 10], 0.5, 'room').level).toBe(0.5);
-    expect(makeTimeScale([0, 10], 0.5, 'true').level).toBe(0.5);
-    expect(makeTimeScale([0, 10], 0.5, 'compact').level).toBeNull();
   });
 
   it('needs no more bends at any zoom between cards of different dates, where the true scale does', () => {
